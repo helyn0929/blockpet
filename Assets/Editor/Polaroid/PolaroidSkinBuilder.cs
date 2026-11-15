@@ -14,7 +14,7 @@ namespace BlockPet.EditorTools.Polaroid
         const string SpriteFolder = "Assets/Art/UI/Polaroid/Sprites/";
         const string AssetPath = "Assets/Resources/UI/PolaroidSkin.asset";
         const string FontPath = "Assets/Art/Fonts/NotoSansCJKtc-Black SDF.asset";
-        const string PetPath = "Assets/Art/UI/Mainroom_UI/Zapup.png"; // 同旅行、圖鑑的寵物圖
+        const string PetPath = "Assets/Art/Characters/Pets/character_dog_00.png"; // 同旅行、圖鑑的寵物圖
         const string CampPath = "Assets/Art/UI/Mainroom_UI/forest1.jpeg"; // 營地底圖（同原本分割畫面）
         const string TopBarPath = "Assets/Data/TopBarConfig.asset";
 

@@ -13,7 +13,7 @@ namespace BlockPet.UI.Travel
 
         [Header("字型與圖")]
         public TMP_FontAsset font;
-        [Tooltip("大頭針裡的寵物（先用營地寵物 Zapup）")]
+        [Tooltip("大頭針裡的寵物（先用營地寵物 dog00）")]
         public Sprite pet;
         [Tooltip("大頭針裡的營地場景")]
         public Texture campBackground;

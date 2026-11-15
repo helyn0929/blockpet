@@ -14,7 +14,7 @@ namespace BlockPet.EditorTools.Travel
         const string SpriteFolder = "Assets/Art/UI/Travel/Sprites/";
         const string AssetPath = "Assets/Resources/UI/TravelSkin.asset";
         const string FontPath = "Assets/Art/Fonts/NotoSansCJKtc-Black SDF.asset";
-        const string PetPath = "Assets/Art/UI/Mainroom_UI/Zapup.png";
+        const string PetPath = "Assets/Art/Characters/Pets/character_dog_00.png";
         const string CampPath = "Assets/Art/UI/Mainroom_UI/forest1.jpeg";
 
         [InitializeOnLoadMethod]

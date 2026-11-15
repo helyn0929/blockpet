@@ -15,7 +15,7 @@ namespace BlockPet.EditorTools.Market
     public static class OutfitSnapshot
     {
         const int Scale = 3, Cols = 3, Cell = 130, Layer = 31;
-        const string PetPath = "Assets/Art/UI/Mainroom_UI/Zapup.png";
+        const string PetPath = "Assets/Art/Characters/Pets/character_dog_00.png";
 
         [MenuItem("BlockPet/Debug/穿搭截圖")]
         static void CaptureMenu() => EditorUtility.RevealInFinder(Capture());

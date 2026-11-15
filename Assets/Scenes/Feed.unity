@@ -1414,12 +1414,12 @@ SpriteRenderer:
   m_SortingLayerID: -136484715
   m_SortingLayer: 4
   m_SortingOrder: 0
-  m_Sprite: {fileID: 21300000, guid: ec0b9b3f7b311495b8cfbf2466f8448d, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 4.83, y: 3.94}
+  m_Size: {x: 4.6545453, y: 4.6545453}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
@@ -1901,13 +1901,13 @@ MonoBehaviour:
   skin: {fileID: 11400000, guid: 4f567c4b4617d4e879e7d7c9afb4d5ab, type: 2}
   background: {fileID: 2800000, guid: e1b8f608bd8a847858d38cb8261bd314, type: 3}
   petSprites:
-  - {fileID: 21300000, guid: dedc3d543ed8e4bfc9eadd298af4a442, type: 3}
-  - {fileID: 21300000, guid: f83f856b77534404fbbe2b36052f4e68, type: 3}
-  - {fileID: 21300000, guid: 706618373f135494094b5bc873a180dc, type: 3}
-  - {fileID: 21300000, guid: 981755e596548bc4faaff9aee916b43d, type: 3}
-  - {fileID: 21300000, guid: afb2198856756b7428cc4f91c860655d, type: 3}
-  - {fileID: 21300000, guid: d503b8969ef12c748b282b094ee7197e, type: 3}
-  - {fileID: 21300000, guid: 77f874e2b2659214787ea0faadc15d90, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
   sortingOrder: 40
   loginUIHandler: {fileID: 1083364129}
 --- !u!1 &330585543
@@ -3138,13 +3138,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   pageManager: {fileID: 177731950}
   petSprites:
-  - {fileID: 21300000, guid: dedc3d543ed8e4bfc9eadd298af4a442, type: 3}
-  - {fileID: 21300000, guid: f83f856b77534404fbbe2b36052f4e68, type: 3}
-  - {fileID: 21300000, guid: 706618373f135494094b5bc873a180dc, type: 3}
-  - {fileID: 21300000, guid: 981755e596548bc4faaff9aee916b43d, type: 3}
-  - {fileID: 21300000, guid: afb2198856756b7428cc4f91c860655d, type: 3}
-  - {fileID: 21300000, guid: d503b8969ef12c748b282b094ee7197e, type: 3}
-  - {fileID: 21300000, guid: 77f874e2b2659214787ea0faadc15d90, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
   petNames: []
 --- !u!114 &460450238
 MonoBehaviour:
@@ -3178,13 +3178,13 @@ MonoBehaviour:
   config: {fileID: 11400000, guid: 8fcf4a43f01ed42bb94a850edc86d172, type: 2}
   background: {fileID: 2800000, guid: e1b8f608bd8a847858d38cb8261bd314, type: 3}
   petSprites:
-  - {fileID: 21300000, guid: dedc3d543ed8e4bfc9eadd298af4a442, type: 3}
-  - {fileID: 21300000, guid: f83f856b77534404fbbe2b36052f4e68, type: 3}
-  - {fileID: 21300000, guid: 706618373f135494094b5bc873a180dc, type: 3}
-  - {fileID: 21300000, guid: 981755e596548bc4faaff9aee916b43d, type: 3}
-  - {fileID: 21300000, guid: afb2198856756b7428cc4f91c860655d, type: 3}
-  - {fileID: 21300000, guid: d503b8969ef12c748b282b094ee7197e, type: 3}
-  - {fileID: 21300000, guid: 77f874e2b2659214787ea0faadc15d90, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
   sortingOrder: 30
   newRoomName: "\u65B0\u86CB"
   inviteCodeLength: 6
@@ -3751,13 +3751,13 @@ MonoBehaviour:
   skin: {fileID: 11400000, guid: 4f567c4b4617d4e879e7d7c9afb4d5ab, type: 2}
   background: {fileID: 2800000, guid: e1b8f608bd8a847858d38cb8261bd314, type: 3}
   petSprites:
-  - {fileID: 21300000, guid: dedc3d543ed8e4bfc9eadd298af4a442, type: 3}
-  - {fileID: 21300000, guid: f83f856b77534404fbbe2b36052f4e68, type: 3}
-  - {fileID: 21300000, guid: 706618373f135494094b5bc873a180dc, type: 3}
-  - {fileID: 21300000, guid: 981755e596548bc4faaff9aee916b43d, type: 3}
-  - {fileID: 21300000, guid: afb2198856756b7428cc4f91c860655d, type: 3}
-  - {fileID: 21300000, guid: d503b8969ef12c748b282b094ee7197e, type: 3}
-  - {fileID: 21300000, guid: 77f874e2b2659214787ea0faadc15d90, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
   emojiSprites:
   - {fileID: 21300000, guid: 5b087bda8c10e4e369a599ca9a67e265, type: 3}
   - {fileID: 21300000, guid: 1c38cf253aef349e7b7eafd95dceee89, type: 3}
@@ -7416,13 +7416,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   pageManager: {fileID: 177731950}
   petSprites:
-  - {fileID: 21300000, guid: dedc3d543ed8e4bfc9eadd298af4a442, type: 3}
-  - {fileID: 21300000, guid: f83f856b77534404fbbe2b36052f4e68, type: 3}
-  - {fileID: 21300000, guid: 706618373f135494094b5bc873a180dc, type: 3}
-  - {fileID: 21300000, guid: 981755e596548bc4faaff9aee916b43d, type: 3}
-  - {fileID: 21300000, guid: afb2198856756b7428cc4f91c860655d, type: 3}
-  - {fileID: 21300000, guid: d503b8969ef12c748b282b094ee7197e, type: 3}
-  - {fileID: 21300000, guid: 77f874e2b2659214787ea0faadc15d90, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
 --- !u!114 &1431013796
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7454,13 +7454,13 @@ MonoBehaviour:
   skin: {fileID: 11400000, guid: 4f567c4b4617d4e879e7d7c9afb4d5ab, type: 2}
   background: {fileID: 2800000, guid: e1b8f608bd8a847858d38cb8261bd314, type: 3}
   petSprites:
-  - {fileID: 21300000, guid: dedc3d543ed8e4bfc9eadd298af4a442, type: 3}
-  - {fileID: 21300000, guid: f83f856b77534404fbbe2b36052f4e68, type: 3}
-  - {fileID: 21300000, guid: 706618373f135494094b5bc873a180dc, type: 3}
-  - {fileID: 21300000, guid: 981755e596548bc4faaff9aee916b43d, type: 3}
-  - {fileID: 21300000, guid: afb2198856756b7428cc4f91c860655d, type: 3}
-  - {fileID: 21300000, guid: d503b8969ef12c748b282b094ee7197e, type: 3}
-  - {fileID: 21300000, guid: 77f874e2b2659214787ea0faadc15d90, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
   sortingOrder: 35
   pageManager: {fileID: 177731950}
 --- !u!1 &1435701881
@@ -8912,13 +8912,13 @@ MonoBehaviour:
   avatarImage: {fileID: 1941152235}
   petNameLabel: {fileID: 488749772}
   petSprites:
-  - {fileID: 21300000, guid: dedc3d543ed8e4bfc9eadd298af4a442, type: 3}
-  - {fileID: 21300000, guid: f83f856b77534404fbbe2b36052f4e68, type: 3}
-  - {fileID: 21300000, guid: 706618373f135494094b5bc873a180dc, type: 3}
-  - {fileID: 21300000, guid: 981755e596548bc4faaff9aee916b43d, type: 3}
-  - {fileID: 21300000, guid: afb2198856756b7428cc4f91c860655d, type: 3}
-  - {fileID: 21300000, guid: d503b8969ef12c748b282b094ee7197e, type: 3}
-  - {fileID: 21300000, guid: 77f874e2b2659214787ea0faadc15d90, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
   pageManager: {fileID: 177731950}
 --- !u!114 &1569305988
 MonoBehaviour:
@@ -9676,13 +9676,13 @@ MonoBehaviour:
   skin: {fileID: 11400000, guid: 4f567c4b4617d4e879e7d7c9afb4d5ab, type: 2}
   background: {fileID: 2800000, guid: e1b8f608bd8a847858d38cb8261bd314, type: 3}
   petSprites:
-  - {fileID: 21300000, guid: dedc3d543ed8e4bfc9eadd298af4a442, type: 3}
-  - {fileID: 21300000, guid: f83f856b77534404fbbe2b36052f4e68, type: 3}
-  - {fileID: 21300000, guid: 706618373f135494094b5bc873a180dc, type: 3}
-  - {fileID: 21300000, guid: 981755e596548bc4faaff9aee916b43d, type: 3}
-  - {fileID: 21300000, guid: afb2198856756b7428cc4f91c860655d, type: 3}
-  - {fileID: 21300000, guid: d503b8969ef12c748b282b094ee7197e, type: 3}
-  - {fileID: 21300000, guid: 77f874e2b2659214787ea0faadc15d90, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
   sprites:
   - {fileID: 21300000, guid: 2ae7d8eedd4824d0d9850f1e08749078, type: 3}
   - {fileID: 21300000, guid: d3b2ce41138604783963e1375d41bee6, type: 3}
@@ -10355,13 +10355,13 @@ MonoBehaviour:
   skin: {fileID: 11400000, guid: 4f567c4b4617d4e879e7d7c9afb4d5ab, type: 2}
   background: {fileID: 2800000, guid: e1b8f608bd8a847858d38cb8261bd314, type: 3}
   petSprites:
-  - {fileID: 21300000, guid: dedc3d543ed8e4bfc9eadd298af4a442, type: 3}
-  - {fileID: 21300000, guid: f83f856b77534404fbbe2b36052f4e68, type: 3}
-  - {fileID: 21300000, guid: 706618373f135494094b5bc873a180dc, type: 3}
-  - {fileID: 21300000, guid: 981755e596548bc4faaff9aee916b43d, type: 3}
-  - {fileID: 21300000, guid: afb2198856756b7428cc4f91c860655d, type: 3}
-  - {fileID: 21300000, guid: d503b8969ef12c748b282b094ee7197e, type: 3}
-  - {fileID: 21300000, guid: 77f874e2b2659214787ea0faadc15d90, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
+  - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
   sortingOrder: 35
   pageManager: {fileID: 177731950}
   loginUIHandler: {fileID: 1083364129}

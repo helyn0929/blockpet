@@ -14,8 +14,8 @@ namespace BlockPet.EditorTools.Dex
         const string SpriteFolder = "Assets/Art/UI/Dex/Sprites/";
         const string AssetPath = "Assets/Resources/UI/DexSkin.asset";
         const string FontPath = "Assets/Art/Fonts/NotoSansCJKtc-Black SDF.asset";
-        /// <summary>寵物圖與剪影先用營地寵物 Zapup（2026-11-05；各外型的圖還沒畫）。</summary>
-        const string PetPath = "Assets/Art/UI/Mainroom_UI/Zapup.png";
+        /// <summary>寵物圖與剪影先用營地寵物 dog00（2026-11-15 由 Zapup 換成 dog00；各外型的圖還沒畫）。</summary>
+        const string PetPath = "Assets/Art/Characters/Pets/character_dog_00.png";
         const string CampPath = "Assets/Art/UI/Mainroom_UI/forest1.jpeg";
 
         [InitializeOnLoadMethod]

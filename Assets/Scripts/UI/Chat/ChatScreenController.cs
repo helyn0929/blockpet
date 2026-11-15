@@ -339,7 +339,7 @@ namespace BlockPet.UI.Chat
         {
             if (petSprites == null || petSprites.Length == 0) return null;
             int i = PetCollectionManager.Instance != null ? PetCollectionManager.Instance.CurrentPetIndex : 0;
-            return petSprites[Mathf.Abs(i) % petSprites.Length];
+            return BlockPet.UI.PetBreedArt.ForCurrentRoom(i) ?? petSprites[Mathf.Abs(i) % petSprites.Length];
         }
 
         static string PetName()

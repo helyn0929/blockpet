@@ -21,6 +21,8 @@ namespace BlockPet.UI.Home
     /// - 收起來（5.28 ④-5，2026-11-09；decorate_spec.json put_away）：場上的家具往下拖到「還沒擺出來的家具」面板；
     ///   移動不到 8 算點一下。拖曳中放大 1.08 倍、面板淡綠＋綠色陰影；家具中心進到面板 → 縮到 0.6 倍、綠色虛線框「放開就收起來」；
     ///   在面板放開＝收起來（DecorationManager.PutAway，格子空出來、存檔），在別處放開＝回原位。不做「全部收起來」。
+    /// - 環境（2026-11-15 使用者決定，設計文件沒有）：面板上方「家具／環境」兩個分類；環境＝森林（免費）＋商店買過的背景，
+    ///   點一下就換整個營地的背景（DecorationManager.SetScene，大家看到一樣），新背景的格子放不下的家具自動收起來（暫定）。
     /// - 按「完成」→ 回到平常的營地。
     /// 編輯鎖、Firebase 讀寫在 DecorationManager；格子規則在 GridMath；格子表 CampGrid（Resources/Camp）。
     /// </summary>
@@ -87,7 +89,11 @@ namespace BlockPet.UI.Home
         // 畫面
         Canvas _canvas;
         RectTransform _root, _top, _panel, _cards, _tag, _toast;
-        TMP_Text _usedText, _tagText, _toastText, _emptyText;
+        TMP_Text _usedText, _tagText, _toastText, _emptyText, _panelHint, _envHint;
+        bool _envTab;                                   // 面板現在是「環境」分類
+        Image _tabFurnBg, _tabEnvBg;
+        TMP_Text _tabFurnText, _tabEnvText;
+        readonly List<(RectTransform rt, CampGrid grid)> _envViews = new List<(RectTransform, CampGrid)>();
         float _toastUntil;
         readonly List<(RectTransform rt, DecorationItem item, string legacyId, Image ring)> _cardViews = new List<(RectTransform, DecorationItem, string, Image)>();
         GameObject _world;
@@ -149,6 +155,8 @@ namespace BlockPet.UI.Home
 
         public void EnterEditMode()
         {
+            // 新空間的蛋還沒開：沒有背景就沒有格子（2026-11-15）
+            if (FirebaseManager.Instance != null && FirebaseManager.Instance.IsEgg) { Toast("蛋打開之後才能佈置"); return; }
             if (IsEditing) return;
             var dm = DecorationManager.Instance;
             if (dm == null) return;
@@ -166,6 +174,8 @@ namespace BlockPet.UI.Home
                 if (!ok) { Toast("別人正在佈置，等一下再試"); return; }
                 IsEditing = true;
                 AnyEditModeActive = true;
+                _envTab = false; // 每次進來先看家具
+                SetTabLook();
                 SetFrozen(true);
                 SetPetFaded(true);
                 dm.SetAllDecorationsEditMode(true);
@@ -238,6 +248,7 @@ namespace BlockPet.UI.Home
 
         void RefreshAll()
         {
+            if (DM != null && DM.Grid != null) _grid = DM.Grid; // 換了背景就換格子表
             var owned = new List<string>(_owned.Keys);
             _cells = _grid.ActiveCells(owned);
             _blocked = _grid.ActiveBlocked(owned);
@@ -353,6 +364,11 @@ namespace BlockPet.UI.Home
 
         void OnTap(Vector2 screen)
         {
+            if (_envTab)
+            {
+                int e = EnvCardAt(screen);
+                if (e >= 0) { PickScene(_envViews[e].grid); return; }
+            }
             if (_downCard >= 0)
             {
                 if (_selCard == _downCard) Deselect(); else SelectCard(_downCard);
@@ -713,7 +729,10 @@ namespace BlockPet.UI.Home
             _panelBg = Fill(Place(_panel, "Bg", 0, 0, DesignW, PanelH), _skin?.panel, true, Paper, 24);
             _panelBg.raycastTarget = true;
             _panelBgColor = _panelBg.color;
-            Label(_panel, 16, 12, 260, 20, "還沒擺出來的家具", 13, Ink, TextAlignmentOptions.Left);
+            // 分類「家具／環境」（2026-11-15 使用者決定）：選到的綠底白字，沒選到的只有字
+            BuildTab(16f, "家具", false, out _tabFurnBg, out _tabFurnText);
+            BuildTab(16f + 56f + 6f, "環境", true, out _tabEnvBg, out _tabEnvText);
+            _panelHint = Label(_panel, 140, 12, DesignW - 156f, 20, "", 11, Sub, TextAlignmentOptions.Right);
             var view = Place(_panel, "Cards", 0, 38, DesignW, CardH + 10f);
             view.gameObject.AddComponent<RectMask2D>();
             view.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0);
@@ -721,6 +740,9 @@ namespace BlockPet.UI.Home
             _scroll = view.gameObject.AddComponent<ScrollRect>();
             _scroll.content = _cards; _scroll.viewport = view; _scroll.vertical = false; _scroll.movementType = ScrollRect.MovementType.Elastic;
             _emptyText = Label(_panel, 0, 70, DesignW, 20, "家具都擺出來了！去商店可以買新的", 12, Sub, TextAlignmentOptions.Center);
+            _envHint = Label(_panel, 16f + 2f * (CardW + CardGap), 70, 200, 20, "去商店「環境」可以買新的背景", 12, Sub, TextAlignmentOptions.Left);
+            _envHint.gameObject.SetActive(false);
+            SetTabLook();
 
             // 拖到面板上：綠色虛線框（2.5 #6FA45F、底 rgba(227,238,217,0.92)）＋往下箭頭「放開就收起來」16 Black #3F6E33
             _putAwayBox = Place(_panel, "PutAway", 10, 10, DesignW - 20f, PanelH - 20f);
@@ -758,13 +780,19 @@ namespace BlockPet.UI.Home
         {
             foreach (var v in _cardViews) Destroy(v.rt.gameObject);
             _cardViews.Clear();
+            foreach (var v in _envViews) Destroy(v.rt.gameObject);
+            _envViews.Clear();
             _selCard = -1;
+            _envHint.gameObject.SetActive(false);
+            if (_envTab) { BuildEnvCards(); return; }
             if (DM == null || DM.Database == null) return;
             // 每件家具：買了幾個 − 已經擺在格子上的；舊的自由擺放（沒有格子座標）也算還沒擺出來
             float x = 16f;
             foreach (var item in DM.Database.GetAll())
             {
                 if (item == null || item.category != DecorationCategory.Furniture || item.hangPoint) continue;
+                // 照寵物分（2026-11-15）：狗的房間看不到海底家具，魚的房間看不到狗的家具
+                if (!BlockPet.Feed.PetBreeds.KindMatches(BlockPet.UI.Market.MarketCatalog.Get(item.itemId)?.petKind, DecorationManager.PetKind())) continue;
                 int placed = 0;
                 var legacy = new List<string>();
                 foreach (var kv in DM.Spawned)
@@ -783,6 +811,106 @@ namespace BlockPet.UI.Home
             }
             _cards.sizeDelta = new Vector2(Mathf.Max(DesignW, x + 6f), CardH);
             _emptyText.gameObject.SetActive(_cardViews.Count == 0);
+        }
+
+        // ─── 環境（換營地背景）─────────────────────────────────────────
+
+        void BuildTab(float left, string text, bool env, out Image bg, out TMP_Text label)
+        {
+            var rt = Place(_panel, "Tab_" + text, left, 9, 56, 26);
+            bg = UIShapes.AddRounded(rt.gameObject, Green, 13);
+            label = Label(rt, 0, 0, 56, 26, text, 13, Color.white, TextAlignmentOptions.Center);
+            Btn(rt, bg, () => SetEnvTab(env));
+        }
+
+        void SetEnvTab(bool env)
+        {
+            if (_envTab == env) return;
+            Deselect();
+            _envTab = env;
+            SetTabLook();
+            BuildCards();
+            if (_scroll != null) _scroll.horizontalNormalizedPosition = 0f;
+        }
+
+        void SetTabLook()
+        {
+            _tabFurnBg.color = _envTab ? new Color(1, 1, 1, 0) : Green;
+            _tabEnvBg.color = _envTab ? Green : new Color(1, 1, 1, 0);
+            _tabFurnText.color = _envTab ? Sub : Color.white;
+            _tabEnvText.color = _envTab ? Color.white : Sub;
+            _panelHint.text = _envTab ? "點一下換營地背景" : "還沒擺出來的家具";
+        }
+
+        /// <summary>能用的背景（寵物的免費背景＋商店買過的，只列出給目前寵物用的），照 CampSceneRules.Available 的順序。</summary>
+        List<CampGrid> AvailableScenes()
+        {
+            var all = CampGrid.LoadAll();
+            var pairs = new List<(string id, string unlock, string kind)>();
+            foreach (var g in all) if (g != null) pairs.Add((g.sceneId, g.unlockItemId, g.petKind));
+            var list = new List<CampGrid>();
+            foreach (var id in CampSceneRules.Available(pairs, _owned.Keys, DecorationManager.PetKind())) // 照寵物分（2026-11-15）
+                foreach (var g in all) if (g != null && g.sceneId == id) { list.Add(g); break; }
+            return list;
+        }
+
+        void BuildEnvCards()
+        {
+            float x = 16f;
+            string current = DM != null ? DM.SceneId : CampSceneRules.Default;
+            var scenes = AvailableScenes();
+            foreach (var g in scenes)
+            {
+                _envViews.Add((BuildEnvCard(g, g.sceneId == current, x), g));
+                x += CardW + CardGap;
+            }
+            _cards.sizeDelta = new Vector2(Mathf.Max(DesignW, x + 6f), CardH);
+            _emptyText.gameObject.SetActive(false);
+            _envHint.gameObject.SetActive(scenes.Count <= 1);
+        }
+
+        RectTransform BuildEnvCard(CampGrid g, bool current, float x)
+        {
+            var c = Place(_cards, "Env_" + g.sceneId, x, 0, CardW, CardH);
+            var ring = Fill(Place(c, "Ring", -3, -3, CardW + 6f, CardH + 6f), _skin?.cardRing, false, new Color(0.965f, 0.788f, 0.271f), 16);
+            ring.raycastTarget = false;
+            ring.enabled = current;
+            Fill(Place(c, "Bg", 0, 0, CardW, CardH), _skin?.card, false, Color.white, 14).raycastTarget = true;
+            // 縮圖：背景圖寬度撐滿、裁掉上下，看得到地面
+            var box = Place(c, "Thumb", 8, 8, CardW - 16f, 50);
+            box.gameObject.AddComponent<RectMask2D>();
+            var sprite = g.background;
+            if (sprite != null)
+            {
+                float tw = CardW - 16f, th = tw * sprite.rect.height / Mathf.Max(1f, sprite.rect.width);
+                var img = Img(box, sprite, 0, -th * 0.35f, tw, th);
+                img.preserveAspect = false;
+            }
+            var name = Label(c, 4, 60, CardW - 8f, 16, g.displayName, 11, Ink, TextAlignmentOptions.Center);
+            name.overflowMode = TextOverflowModes.Ellipsis;
+            Label(c, 4, 74, CardW - 8f, 16, current ? "使用中" : "點一下換", 10, current ? GreenEdge : Sub, TextAlignmentOptions.Center);
+            return c;
+        }
+
+        int EnvCardAt(Vector2 screen)
+        {
+            if (!OverPanel(screen)) return -1;
+            for (int i = 0; i < _envViews.Count; i++)
+                if (RectTransformUtility.RectangleContainsScreenPoint(_envViews[i].rt, screen, null)) return i;
+            return -1;
+        }
+
+        void PickScene(CampGrid g)
+        {
+            if (g == null || DM == null || g.sceneId == DM.SceneId) return;
+            Deselect();
+            DM.SetScene(g.sceneId, _owned.Keys, (ok, putAway) =>
+            {
+                if (!ok) Toast("換背景失敗，再試一次");
+                else Toast(putAway > 0 ? $"換成{g.displayName}了・{putAway} 件家具收起來了" : $"換成{g.displayName}了");
+                if (IsEditing) RefreshAll();
+            });
+            if (IsEditing) RefreshAll();
         }
 
         (RectTransform, DecorationItem, string, Image) BuildCard(DecorationItem item, string legacyId, float x)

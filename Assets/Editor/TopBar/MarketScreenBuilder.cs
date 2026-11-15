@@ -127,6 +127,14 @@ namespace BlockPet.EditorTools.TopBar
             Debug.Log($"[Market] 完成：{page.name} 已改用新版商店；{sprites.Count} 張素材、DecorationDatabase 新增 {added} 件家具（{ItemFolder}）。記得存檔場景。");
         }
 
+        /// <summary>命令列用：打開 Feed 場景、建置、存檔（Unity -batchmode -executeMethod ...BuildBatch）。</summary>
+        public static void BuildBatch()
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/Feed.unity");
+            Build();
+            EditorSceneManager.SaveOpenScenes();
+        }
+
         static DecorationDatabase FindDatabase()
         {
             if (Object.FindObjectOfType<DecorationManager>(true) is DecorationManager dm && dm.Database != null) return dm.Database;

@@ -25,6 +25,14 @@ namespace BlockPet.Decoration
     public class CampGrid : ScriptableObject
     {
         public string sceneId = "forest";
+        [Tooltip("佈置「環境」分類裡顯示的名字（例 森林、大草地）")]
+        public string displayName = "森林";
+        [Tooltip("營地背景圖；空的＝用場景裡原本的背景")]
+        public Sprite background;
+        [Tooltip("商店的環境 id（例 env_meadow）；空白＝免費（森林）")]
+        public string unlockItemId;
+        [Tooltip("給哪種寵物用：dog／fish（空白算 dog）。佈置「環境」分類只列出和目前寵物一樣的（2026-11-15）")]
+        public string petKind = "dog";
         [Tooltip("格子 (0,0) 上頂點的世界座標（設計稿的 OX, OY）")]
         public Vector2 worldOrigin;
         [Tooltip("一格的世界寬度（設計 60 @1x）；高度是一半")]
@@ -74,6 +82,9 @@ namespace BlockPet.Decoration
             c.ExceptWith(ActiveBlocked(owned));
             return c.Count;
         }
+
+        /// <summary>全部的背景（Resources/Camp 裡每一張格子表）。</summary>
+        public static CampGrid[] LoadAll() => Resources.LoadAll<CampGrid>("Camp");
 
         public static CampGrid Load(string sceneId) => Resources.Load<CampGrid>("Camp/CampGrid_" + (string.IsNullOrEmpty(sceneId) ? "forest" : sceneId));
     }

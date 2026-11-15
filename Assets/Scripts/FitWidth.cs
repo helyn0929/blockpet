@@ -4,7 +4,7 @@ public class FitWidth : MonoBehaviour
 {
     void Start() => Fit();
 
-    void Fit()
+    public void Fit()
     {
         var cam = Camera.main;
         if (cam == null) return;

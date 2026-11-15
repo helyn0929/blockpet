@@ -233,7 +233,7 @@ public class RoomUIController : MonoBehaviour
         if (isCurrent) img.AddToClassList("pet-sprite--active");
         if (petSprites != null && petSprites.Length > 0)
         {
-            var sprite = petSprites[room.petIndex % petSprites.Length];
+            var sprite = BlockPet.UI.PetBreedArt.For(room.petIndex) ?? petSprites[room.petIndex % petSprites.Length];
             if (sprite != null)
                 img.style.backgroundImage = new StyleBackground(sprite);
         }

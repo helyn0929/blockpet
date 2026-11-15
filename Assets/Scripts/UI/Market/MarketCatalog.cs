@@ -20,6 +20,7 @@ namespace BlockPet.UI.Market
         public string requires;    // 要先買過哪個商品才解鎖（例如投影幕要先有湖畔環境）
         public string lockText;
         public string outfitSlot;  // 穿搭：部位（head／face／neck／side）；其他分頁是 null
+        public string petKind;     // 給哪種寵物：null／dog＝狗、fish＝魚（2026-11-15 背景與家具照寵物分）；穿搭不分
     }
 
     /// <summary>
@@ -41,13 +42,35 @@ namespace BlockPet.UI.Market
             F("furn_easel", "大照片畫架", "營地中央放一張大照片", 500, 0xF1E8D6),
             F("furn_lantern", "燈籠", "照亮營地的小角落", 120, 0xFFF0D0),
             F("furn_mailbox", "明信片信箱", "朋友寄來的明信片放這裡", 260, 0xE3EAF9),
+            F("furn_bone", "骨頭", "狗狗最愛的玩具", 100, 0xF1E8D6), // 2026-11-15 使用者新增：底座 1×1，美術 Assets/Art/Furniture/furniture_bone_00.png
             new MarketEntry { id = "furn_screen", tab = MarketTab.Furniture, name = "露天投影幕", desc = "晚上輪播營地照片", price = 600,
                               sprite = "furn_screen", tone = Hex(0xDCE4F0), requires = Lake, lockText = "先解鎖湖畔環境" },
+
+            // 海底家具（2026-11-15 使用者決定：只有魚的房間看得到；名字、格子、價格照 docs/superpowers/specs/2026-11-15-new-room-egg-hatch-design.md）
+            // 美術 Assets/Art/Furniture/furniture_*_00.png；管珊瑚、海草石頭底座 2×1（Assets/Data/Market/*.asset），其他 1×1
+            Sea("furn_anemone", "海葵", "軟軟的，小魚最愛躲", 100),
+            Sea("furn_clam_pearl", "珍珠貝", "裡面藏著一顆珍珠", 50),
+            Sea("furn_coral_brain_pink", "腦珊瑚", "粉粉的，花紋像迷宮", 100),
+            Sea("furn_coral_branch_orange", "橘色樹枝珊瑚", "像一棵小樹", 100),
+            Sea("furn_coral_branch_red", "紅色樹枝珊瑚", "像一棵小樹", 100),
+            Sea("furn_coral_fan_purple", "紫色扇珊瑚", "一把大扇子", 100),
+            Sea("furn_coral_tube_orange", "管珊瑚", "一根一根的小煙囪", 150),
+            Sea("furn_kelp_bush", "海草叢", "跟著水流搖來搖去", 100),
+            Sea("furn_rock_seaweed", "海草石頭", "長了海草的石頭", 150),
+            Sea("furn_sea_urchin", "海膽", "刺刺的，別碰", 50),
+            Sea("furn_shell_scallop", "扇貝", "粉紅色的貝殼", 50),
+            Sea("furn_shell_spiral", "螺貝", "捲捲的大海螺", 50),
+            Sea("furn_starfish_blue", "藍色海星", "趴在沙地上", 50),
+            Sea("furn_starfish_pink", "粉紅海星", "趴在沙地上", 50),
+            Sea("furn_starfish_yellow", "黃色海星", "趴在沙地上", 50),
 
             // 環境（2026-10-23「擴建」改名「環境」；id 沿用 exp_*，已買的不受影響）
             new MarketEntry { id = Lake, tab = MarketTab.Environment, name = "湖畔", desc = "營地往右多一塊，空位 +4", price = 1200, sprite = "exp_lake", tone = Hex(0xDDEFF6), petLikes = true },
             new MarketEntry { id = "exp_tree", tab = MarketTab.Environment, name = "樹屋", desc = "多一層，寵物可以爬上去", price = 1800, sprite = "exp_tree", tone = Hex(0xE3EED9) },
             new MarketEntry { id = "exp_flower", tab = MarketTab.Environment, name = "花田", desc = "營地往左多一塊，空位 +3", price = 1200, sprite = "exp_flower", tone = Hex(0xE3EED9) },
+            // 2026-11-15 使用者新增：大草地背景（Assets/Art/Background/bg_forest.jpg）。買了之後在佈置的「環境」分類換
+            // （格子表 Resources/Camp/CampGrid_meadow，草地上全部格子都能擺家具）。
+            new MarketEntry { id = "env_meadow", tab = MarketTab.Environment, name = "大草地", desc = "一整片空曠的草地", price = 100, sprite = "env_meadow", tone = Hex(0xE3EED9) },
 
             // 寵物蛋（抽蛋機率與保底還沒定案：先直接買選中的那一種蛋）
             new MarketEntry { id = "egg_forest", tab = MarketTab.Egg, name = "森林蛋", desc = "比較容易孵出自然系的寵物", price = 600, sprite = "egg_forest", tone = Hex(0xE3EED9) },
@@ -75,6 +98,12 @@ namespace BlockPet.UI.Market
 
         public static List<MarketEntry> InTab(MarketTab tab) => tab == MarketTab.Outfit ? Outfits : All.FindAll(e => e.tab == tab);
 
+        /// <summary>這個分頁裡給這種寵物的商品（家具、環境照寵物分；穿搭、寵物蛋不分）。</summary>
+        public static List<MarketEntry> InTab(MarketTab tab, string petKind) =>
+            tab == MarketTab.Furniture || tab == MarketTab.Environment
+                ? InTab(tab).FindAll(e => BlockPet.Feed.PetBreeds.KindMatches(e.petKind, petKind))
+                : InTab(tab);
+
         static List<MarketEntry> _outfits;
 
         /// <summary>
@@ -95,6 +124,14 @@ namespace BlockPet.UI.Market
                     });
                 return _outfits;
             }
+        }
+
+        /// <summary>海底家具：給魚的房間（卡片底色淡水藍）。</summary>
+        static MarketEntry Sea(string id, string name, string desc, int price)
+        {
+            var e = F(id, name, desc, price, 0xD8ECF4);
+            e.petKind = "fish";
+            return e;
         }
 
         static MarketEntry F(string id, string name, string desc, int price, int tone, bool like = false) =>

@@ -47,6 +47,8 @@ public class HomeTopBar : MonoBehaviour
     /// <summary>寵物圖（與舊頭像同樣的對應方式），給新版頂部狀態欄用。</summary>
     public Sprite GetPetSprite(int petIndex)
     {
+        var breed = BlockPet.UI.PetBreedArt.ForCurrentRoom(petIndex); // 品種圖；還是蛋就是蛋（2026-11-15）
+        if (breed != null) return breed;
         if (petSprites == null || petSprites.Length == 0) return null;
         return petSprites[Mathf.Abs(petIndex) % petSprites.Length];
     }
@@ -60,7 +62,7 @@ public class HomeTopBar : MonoBehaviour
         // Set pet sprite — same mapping as RoomUIController (petIndex % length)
         if (avatarImage != null && petSprites != null && petSprites.Length > 0)
         {
-            avatarImage.sprite = petSprites[petIndex % petSprites.Length];
+            avatarImage.sprite = GetPetSprite(petIndex);
             avatarImage.preserveAspect = true;
         }
 

@@ -16,6 +16,8 @@ public class AIController : MonoBehaviour, IEditModeFreezable
     [Header("Bounds")]
     [Tooltip("拖入 WalkableBounds 物件的 PolygonCollider2D")]
     [SerializeField] Collider2D walkableBounds;
+    [Tooltip("魚游的範圍（水面以下、沙地以上；拖入 SwimBounds 的 PolygonCollider2D）")]
+    [SerializeField] Collider2D swimBounds;
 
     [Header("Heart Level (1–5)")]
     [Tooltip("Higher level → shorter idle wait and faster movement")]
@@ -45,6 +47,36 @@ public class AIController : MonoBehaviour, IEditModeFreezable
 
     /// <summary>昏倒時停住不動（規格 3.2 暫用值），醒來再繼續走。</summary>
     public void SetStill(bool still) => _still = still;
+
+    // ─── 魚用游的（2026-11-15）：位置照常走，身體另外上下浮動、左右輕擺（只是看起來，不影響目的地） ───
+    bool _swimming;
+    Vector3 _swimOffset;
+    const float SwimBobPeriod = 2f, SwimBobAmp = 0.08f;
+    const float SwimSwayPeriod = 0.8f, SwimSwayDeg = 4f;
+
+    Collider2D ActiveBounds => _swimming && swimBounds != null ? swimBounds : walkableBounds;
+
+    /// <summary>品種是魚：在水裡游（範圍換成 swimBounds，身體上下浮動、左右輕擺）。</summary>
+    public void SetSwimming(bool on)
+    {
+        if (_swimming == on) return;
+        transform.position -= _swimOffset;
+        _swimOffset = Vector3.zero;
+        transform.rotation = Quaternion.identity;
+        _swimming = on;
+        var b = ActiveBounds;
+        if (b != null)
+        {
+            _startPos = b.bounds.center;
+            Vector2 p = transform.position;
+            if (!b.OverlapPoint(p)) { Vector2 c = b.ClosestPoint(p); transform.position = new Vector3(c.x, c.y, transform.position.z); }
+        }
+        _target = transform.position;
+    }
+
+    bool _egg;
+    /// <summary>新空間的蛋還沒開：寵物停住不動（CampEggView；跟昏倒分開，免得愛心變化把它放開）。</summary>
+    public void SetEgg(bool egg) => _egg = egg;
 
     /// <summary>
     /// 閒晃結束時先問一下要不要做別的事（例如走去喜歡的家具，PetFurnitureVisits）：回傳 true＝這次不自己亂走，
@@ -135,12 +167,21 @@ public class AIController : MonoBehaviour, IEditModeFreezable
 
     void Update()
     {
-        if (!_frozen && !_still && _state == State.Walking)
+        transform.position -= _swimOffset; // 浮動只是看起來：先拿掉再走
+        if (!_frozen && !_still && !_egg && _state == State.Walking)
         {
             transform.position = Vector3.MoveTowards(transform.position, _target, _speed * Time.deltaTime);
             ApplyFlip();
         }
         ApplyYSort();
+        if (_swimming && !_frozen)
+        {
+            float t = Time.time;
+            _swimOffset = new Vector3(0f, Mathf.Sin(t * Mathf.PI * 2f / SwimBobPeriod) * SwimBobAmp, 0f);
+            transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * Mathf.PI * 2f / SwimSwayPeriod) * SwimSwayDeg);
+        }
+        else _swimOffset = Vector3.zero;
+        transform.position += _swimOffset;
     }
 
     IEnumerator StateMachine()
@@ -158,20 +199,20 @@ public class AIController : MonoBehaviour, IEditModeFreezable
     {
         int lvl = Mathf.Clamp(heartLevel, 1, 5) - 1;
         yield return new WaitForSeconds(Random.Range(IdleMin[lvl], IdleMax[lvl]));
-        while (_still) yield return null; // 昏倒中：不找新的目的地
+        while (_still || _egg) yield return null; // 昏倒中：不找新的目的地
         if (TryDirectedIdle != null && TryDirectedIdle()) yield break;
 
         Vector2 candidate = (Vector2)_startPos + Random.insideUnitCircle * wanderRadius;
-        if (walkableBounds != null)
+        if (ActiveBounds != null)
         {
             // 最多試8次找一個在範圍內的點，找不到就用最近合法點
             bool found = false;
             for (int i = 0; i < 8; i++)
             {
                 candidate = (Vector2)_startPos + Random.insideUnitCircle * wanderRadius;
-                if (walkableBounds.OverlapPoint(candidate)) { found = true; break; }
+                if (ActiveBounds.OverlapPoint(candidate)) { found = true; break; }
             }
-            if (!found) candidate = walkableBounds.ClosestPoint(candidate);
+            if (!found) candidate = ActiveBounds.ClosestPoint(candidate);
         }
 
         _target = new Vector3(candidate.x, candidate.y, transform.position.z);

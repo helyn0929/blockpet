@@ -83,6 +83,7 @@ namespace BlockPet.UI.TopBar
         int _livePhotoCount = -1;
         string _liveWant;
         int _livePetIndex = int.MinValue;
+        bool _liveEgg;
         string _livePetName;
         // 進到寵物昏倒的空間：自動跳一次復活視窗（每次進空間最多一次，關掉就不再煩）
         string _revivePromptedRoom;
@@ -144,9 +145,11 @@ namespace BlockPet.UI.TopBar
                     _livePetName = petName;
                     SetPetName(petName);
                 }
-                if (pets.CurrentPetIndex != _livePetIndex)
+                bool egg = FirebaseManager.Instance != null && FirebaseManager.Instance.IsEgg;
+                if (pets.CurrentPetIndex != _livePetIndex || egg != _liveEgg) // 開蛋後同一個編號也要換圖（2026-11-15）
                 {
                     _livePetIndex = pets.CurrentPetIndex;
+                    _liveEgg = egg;
                     var sprite = _legacyTopBar != null ? _legacyTopBar.GetPetSprite(_livePetIndex) : null;
                     if (sprite != null) SetPetSprite(sprite);
                 }

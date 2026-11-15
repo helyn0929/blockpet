@@ -742,6 +742,7 @@ public partial class FirebaseManager : MonoBehaviour
         public float hearts;      // 上次餵食（或復活）時的愛心
         public long heartsAt;     // 那時的伺服器時間（Unix 毫秒）；0＝舊資料還沒搬移
         public int startingPhotoCount; // 這隻寵物從相簿第幾張開始算進化
+        public string egg;        // "egg"＝新空間的蛋還沒開（EggRules）；沒有＝已孵化
     }
 
     DatabaseReference UserRoomsRoot()
@@ -804,6 +805,7 @@ public partial class FirebaseManager : MonoBehaviour
         var initPet = new RoomPetState
         {
             petIndex = 0,
+            egg = BlockPet.Feed.EggRules.EggValue, // 新空間先出現蛋（2026-11-15）
             startingPhotoCount = 0,
             hearts = BlockPet.Feed.PetHearts.Max,
             heartsAt = ServerNowMs,
@@ -819,7 +821,7 @@ public partial class FirebaseManager : MonoBehaviour
                 return;
             }
 
-            // Initialize pet as kirby (petIndex 0). Fire-and-forget.
+            // 新空間的寵物是一顆蛋（petIndex 開蛋時才決定）。Fire-and-forget.
             roomRoot.Child("petState").SetRawJsonValueAsync(JsonUtility.ToJson(initPet));
 
             // Join as a member + add to "my rooms" list.
@@ -1134,7 +1136,8 @@ public partial class FirebaseManager : MonoBehaviour
                     lastUpdateTime = pet != null ? pet.lastUpdateTime : null,
                     hearts = pet != null ? pet.hearts : 0f,
                     heartsAt = pet != null ? pet.heartsAt : 0,
-                    startingPhotoCount = pet != null ? pet.startingPhotoCount : 0
+                    startingPhotoCount = pet != null ? pet.startingPhotoCount : 0,
+                    egg = pet != null ? pet.egg : null
                 });
             };
 
@@ -1758,6 +1761,7 @@ public partial class FirebaseManager : MonoBehaviour
         public int startingPhotoCount;
         public float hearts;          // 上次餵食（或復活）時的愛心（0～5，半顆）
         public long heartsAt;         // 那時的伺服器時間（Unix 毫秒）；0＝舊資料，載入時補成 5 顆
+        public string egg;            // "egg"＝新空間的蛋還沒開，開房間的人餵第一張照片時開（EggRules）；沒有這個欄位＝已孵化（舊房間）
     }
 
     DatabaseReference RoomRoot()
@@ -2736,6 +2740,7 @@ public partial class FirebaseManager : MonoBehaviour
             {
                 // Push pet index/progress directly into PetCollectionManager.
                 PetCollectionManager.Instance?.ApplyRoomPetState(st.petIndex, st.startingPhotoCount);
+                OnPetStateApplied?.Invoke();
             });
         }
     }
@@ -2874,6 +2879,57 @@ public partial class FirebaseManager : MonoBehaviour
     }
 
     bool _heartsMigrating;
+
+    // ───── 新空間開蛋（2026-11-15，docs/superpowers/specs/2026-11-15-new-room-egg-hatch-design.md） ─────
+
+    /// <summary>每次房間寵物狀態（petState）套用到本機之後（主執行緒）：品種、蛋的狀態可能變了。</summary>
+    public static event Action OnPetStateApplied;
+
+    /// <summary>目前房間還是一顆蛋（還沒載入寵物狀態時是 false）。</summary>
+    public bool IsEgg => _petState != null && BlockPet.Feed.EggRules.IsEgg(_petState.egg);
+
+    /// <summary>目前房間寵物的品種（PetBreeds：0 一般牧羊犬、1 茶色牧羊犬、2 小丑魚）。</summary>
+    public int CurrentBreed => BlockPet.Feed.PetBreeds.Normalize(_petState != null ? _petState.petIndex : 0);
+
+    /// <summary>開房間的人（Rooms/{room}/meta/ownerUserId）；meta 還沒載入是 null。</summary>
+    public string RoomOwnerId => _roomMeta?.ownerUserId;
+
+    public bool IsRoomOwner => !string.IsNullOrEmpty(RoomOwnerId) && RoomOwnerId == GetUserId();
+
+    /// <summary>
+    /// 開蛋：在 petState 跑 transaction（EggRules.Hatch）。還是蛋就寫入抽到的品種並移除 egg；
+    /// 已經孵化（別台手機先開了）就不寫，回呼帶現有的品種。背景不另外寫：沒存過背景時由品種推（PetBreeds.DefaultScene）。
+    /// 回呼在主執行緒：(成功, 品種)。
+    /// </summary>
+    public void HatchEgg(int rolled, Action<bool, int> done)
+    {
+        if (_petRef == null) { done?.Invoke(false, 0); return; }
+        int result = rolled;
+        bool wrote = false;
+        // fireLocalEvents: false——伺服器確定之前不要讓營地先換成寵物（不然開蛋畫面還沒出來就先劇透，或先顯示本機抽的再跳成別台的）
+        _petRef.RunTransaction(mutable =>
+        {
+            var dict = mutable.Value as Dictionary<string, object>;
+            // 本機還沒快取時先送空值，伺服器會拿真正的值再跑一次
+            if (dict == null) { wrote = true; return TransactionResult.Success(mutable); }
+            string egg = dict.TryGetValue("egg", out var e) ? e as string : null;
+            var h = BlockPet.Feed.EggRules.Hatch(egg, (int)ReadLong(dict, "petIndex"), rolled);
+            result = h.breed;
+            wrote = h.write;
+            if (!h.write) return TransactionResult.Abort();
+            dict["petIndex"] = (long)h.breed;
+            dict.Remove("egg");
+            mutable.Value = dict;
+            return TransactionResult.Success(mutable);
+        }, false).ContinueWith(t =>
+        {
+            bool ok = !t.IsFaulted && !t.IsCanceled;
+            // Abort（已經孵化）也算成功：用現有品種
+            if (!ok) Debug.LogWarning("[FirebaseManager] 開蛋失敗：" + t.Exception?.GetBaseException().Message);
+            int breed = BlockPet.Feed.PetBreeds.Normalize(result);
+            lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => done?.Invoke(ok || !wrote, breed));
+        });
+    }
 
     /// <summary>舊房間（24 小時秒數制）搬到愛心制：直接補成 5 顆滿、從現在開始計時（只做一次，誰先載入誰做）。</summary>
     void MigratePetHearts()

@@ -66,7 +66,9 @@
 ### 寵物（移動、動畫、收集）
 - Scene：Feed.unity
 - 主要 Prefab：無；寵物是場景物件 `Zapup`（掛 `AIController`）。`Assets/Prefabs/PetBase.prefab`（狗，舊餵食動畫用）2026-11-05 已從 Feed.unity 移除，檔案保留；`shiba.prefab` 沒有被任何場景引用
-- 主要腳本：`Scripts/AIController.cs`（待機移動；速度＝基本 1.5 × `EconomyRules` 愛心乘數，昏倒時停住）、`Scripts/PetAnimationEvents.cs`、`Scripts/PetCollectionManager.cs`（寵物資料、進化能量）、`Scripts/PetEatTest.cs`（測試用，待確認）
+- 主要腳本：`Scripts/AIController.cs`（待機移動；速度＝基本 1.5 × `EconomyRules` 愛心乘數，昏倒時停住；蛋還沒開時停住 `SetEgg`；魚用游的 `SetSwimming`：範圍換成場景的 `SwimBounds`，身體上下浮動、左右輕擺）、`Scripts/PetAnimationEvents.cs`、`Scripts/PetCollectionManager.cs`（寵物資料、進化能量；名字用品種名）、`Scripts/PetEatTest.cs`（測試用，待確認）
+- 品種（新空間開蛋，2026-11-15 使用者決定，和設計 5.24 ⑦ 不同，以 `docs/superpowers/specs/2026-11-15-new-room-egg-hatch-design.md` 為準）：`Rooms/{room}/petState/petIndex`＝品種（0 一般牧羊犬 `character_dog_00`、1 茶色牧羊犬 `character_dog_01`、2 小丑魚 `character_fish_00`），品種表 `Scripts/Economy/PetBreeds.cs`（名字、狗或魚、預設背景、抽品種各 1/3）；品種圖 `Scripts/UI/PetBreedArt.cs` ＋ `Resources/Pets/PetBreedArt.asset`（頭像、轉盤、設定、空間資訊、聊天、商店、拍立得、圖鑑、旅行路上的寵物都從這裡拿圖；各畫面原本的 petSprites 只當備用）
+- 新空間開蛋：建立空間時 `petState.egg = "egg"`（沒有這個欄位＝已孵化，舊房間都是）；規則 `Scripts/Economy/EggRules.cs`（測試 `Tests/EditMode/PetBreedsTests.cs`）。蛋還沒開：營地素色底 #FFF8EC、寵物位置放一顆搖晃的蛋（`Scripts/UI/Home/CampEggView.cs`，掛在 Zapup；也負責照品種換營地寵物的圖、魚切成游的）、不能佈置、只有開房間的人能餵（`FeedGate`；其他人點蛋說「等○○來打開我」）。開房間的人餵完第一張照片 → `Scripts/UI/Home/EggHatchFlow.cs` 抽品種 → `FirebaseManager.HatchEgg`（petState transaction，已孵化就沿用）→ 開蛋畫面 `Scripts/UI/Home/HatchScreen.cs`；其他家人不播。轉盤上還是蛋的空間顯示蛋、「還沒孵化」；目前空間還是蛋時，頭像等畫面也顯示蛋（`PetBreedArt.ForCurrentRoom`），沒取名時名字是「新蛋」；寵物狀態還沒載入時先不給餵。場景元件由選單「BlockPet/Build Egg Hatch」（`Editor/Pets/EggSceneBuilder.cs`）接好
 
 ### 拍照
 - Scene：Feed.unity
@@ -131,9 +133,13 @@
 - 格子規則：`Scripts/Decoration/Grid/CampGridRules.cs`（獨立組件 `BlockPet.CampGrid`：`GridMath` 座標、底座、放得下、前後、圖片位置；測試 `Tests/EditMode/CampGridRulesTests.cs`）
 - 格子表：`Scripts/Decoration/Grid/CampGrid.cs`，檔案 `Assets/Resources/Camp/CampGrid_forest.asset`；在 Unity 選到它，在 Scene 畫面用滑鼠點格子標「存在／不能放／擴建」（`Assets/Editor/Decorate/CampGridEditor.cs`，選單 BlockPet/Decorate/Create Forest Camp Grid）
 - 家具底座：`DecorationItem` 的 `footprintW`／`footprintD`／`hangPoint`（`Assets/Data/Market/furn_*.asset`）
+- 骨頭 `furn_bone`（2026-11-15 使用者新增，100 金幣、1×1，美術 `Assets/Art/Furniture/furniture_bone_00.png`，商店卡片 `Art/UI/Market/Sprites/furn_bone.png`）
 - 素材：`Assets/Resources/UI/DecorateSkin.asset`（`Assets/Editor/Decorate/DecorateSkinBuilder.cs` 從 `Assets/Art/UI/Decorate/Sprites/` 自動填）
 - 資料：`Rooms/{room}/decorations/{id}` 多了 `gi`、`gj`（底座最上面那格）；沒有格子座標的舊家具不顯示，佈置時列在「還沒擺出來的家具」
 - 寵物和家具前後用同一套：`AIController.SortOrderForY`
+- 環境（換營地背景，2026-11-15 使用者決定，設計文件沒有）：佈置面板上方「家具／環境」兩個分類；環境＝森林（免費）＋商店買過的背景，點一下換整個營地（`DecorationManager.SetScene`），新格子放不下的家具自動收起來（暫定）。每個背景是一張格子表（`CampGrid` 的 `displayName`／`background`／`unlockItemId`）：森林 `CampGrid_forest`、大草地 `CampGrid_meadow`（商店 `env_meadow`，草地上全部能放）。資料 `Rooms/{room}/campScene`；背景圖由 `Scripts/Decoration/CampBackground.cs`（掛在 MainRoomBackground_world）換；規則 `CampSceneRules`（測試 `CampSceneRulesTests.cs`）。拍立得寵物頁、商店試擺預覽、圖鑑的小營地圖跟著換（`CampBackground.CurrentTexture`／`CampTextureFollower`）；旅行地圖不換（使用者決定）
+- 背景與家具照寵物分（2026-11-15）：`CampGrid.petKind`、`MarketEntry.petKind`（空白算狗）。狗＝森林、大草地、原本的家具；魚＝水族館 `CampGrid_aquarium`（免費、沒存過背景時魚的預設；格子只在沙地上，15 格）、15 件海底家具（`MarketCatalog` 的 `Sea(...)`，50／100／150 金幣，管珊瑚和海草石頭 2×1）。沒存過背景或存的背景不是給目前寵物的，就用品種的預設背景（`DecorationManager`，寵物狀態變了會重選）。佈置的環境、家具面板與商店家具／環境分頁只列出給目前寵物的
+- 水族館背景小魚群：`Scripts/Decoration/AquariumFishSchool.cs`（掛在 MainRoomBackground_world；6 色 × 2 張影格 `Art/Background/AquariumFish/`，只在水族館出現、點不到）。水族館的匯入設定、格子表、小魚群、`SwimBounds` 由選單「BlockPet/Build Aquarium」（`Editor/Pets/AquariumBuilder.cs`）建立；素材原檔 `docs/aquarium/`
 - 舊的自由擺放（`DecorationPickerController`、`DecorationPicker.uxml/.uss`）2026-11-08 已刪除
 - `Assets/Prefabs/Livingroom.prefab` 沒有被引用，待確認
 

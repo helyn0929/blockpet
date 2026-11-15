@@ -143,6 +143,10 @@ namespace BlockPet.UI.Polaroid
             camp.raycastTarget = false;
             if (camp.texture != null) camp.uvRect = ChatAspectFill(camp.texture.width, camp.texture.height, 356f, 704f);
             else camp.color = PUI.Hex(0x8FA868);
+            // 營地換背景時跟著換（2026-11-15）
+            var follow = camp.gameObject.AddComponent<BlockPet.Decoration.CampTextureFollower>();
+            follow.fallback = camp.texture;
+            follow.uv = tex => ChatAspectFill(tex.width, tex.height, 356f, 704f);
             var frame = PUI.Fill(PUI.Stretch(page, "Frame"), _skin?.petFrame, true, new Color(0, 0, 0, 0), 20);
             frame.raycastTarget = false;
             if (_skin == null || _skin.petFrame == null) UIShapes.AddThinRing(PUI.Stretch(page, "Edge").gameObject, Cream, 20).raycastTarget = false;
@@ -153,7 +157,7 @@ namespace BlockPet.UI.Polaroid
             _petBody.pivot = new Vector2(0.5f, 0f); // 以腳底為軸
             _petBody.anchoredPosition = new Vector2(128f + 50f, -(80f + 88f));
             var pet = PUI.Stretch(_petBody, "Img").gameObject.AddComponent<Image>();
-            pet.sprite = _skin != null ? _skin.pet : null;
+            pet.sprite = BlockPet.UI.PetBreedArt.Or(_skin != null ? _skin.pet : null); // 品種圖（2026-11-15）
             pet.preserveAspect = true;
             pet.raycastTarget = false;
             if (pet.sprite == null) pet.color = PUI.Hex(0xF6C945);

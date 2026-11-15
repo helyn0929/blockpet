@@ -112,4 +112,55 @@ namespace BlockPet.Decoration
             return n;
         }
     }
+
+    /// <summary>
+    /// 營地背景（2026-11-15 使用者決定：在佈置裡多一個「環境」分類換背景，營地大家看到一樣）。
+    /// 每個背景是一張格子表（Resources/Camp/CampGrid_{場景}）；unlock 空白＝免費（森林），不然要先在商店買那個環境。
+    /// </summary>
+    public static class CampSceneRules
+    {
+        public const string Default = "forest";
+
+        /// <summary>
+        /// 這個營地能用的背景（免費的排前面，其他照清單順序）。照寵物分（2026-11-15）：只留 kind 和寵物一樣的；
+        /// 沒標種類的算狗的（同 BlockPet.Feed.PetBreeds.KindMatches，這個組件看不到 Economy，所以這裡另寫一份）。
+        /// </summary>
+        public static List<string> Available(IEnumerable<(string id, string unlock, string kind)> scenes, ICollection<string> owned, string petKind)
+        {
+            var free = new List<string>();
+            var bought = new List<string>();
+            if (scenes == null) return free;
+            foreach (var s in scenes)
+            {
+                if (string.IsNullOrEmpty(s.id) || !KindMatches(s.kind, petKind)) continue;
+                if (string.IsNullOrEmpty(s.unlock)) free.Add(s.id);
+                else if (owned != null && owned.Contains(s.unlock)) bought.Add(s.id);
+            }
+            free.AddRange(bought);
+            return free;
+        }
+
+        static bool KindMatches(string a, string b) =>
+            (string.IsNullOrEmpty(a) ? "dog" : a) == (string.IsNullOrEmpty(b) ? "dog" : b);
+
+        /// <summary>存的背景能用就用，不然回寵物的預設背景（狗 forest、魚 aquarium）。</summary>
+        public static string Resolve(string stored, IList<string> available, string fallback) =>
+            !string.IsNullOrEmpty(stored) && available != null && available.Contains(stored) ? stored
+            : string.IsNullOrEmpty(fallback) ? Default : fallback;
+
+        /// <summary>換到新的格子表時，哪些場上的家具放不下（超出格子或蓋到不能放的格子），要收起來。</summary>
+        public static List<string> ToPutAway(IEnumerable<(string id, Cell anchor, int w, int d)> placed, ICollection<Cell> cells, ICollection<Cell> blocked)
+        {
+            var result = new List<string>();
+            if (placed == null) return result;
+            foreach (var p in placed)
+            {
+                foreach (var c in GridMath.Footprint(p.anchor, p.w, p.d))
+                {
+                    if (cells == null || !cells.Contains(c) || (blocked != null && blocked.Contains(c))) { result.Add(p.id); break; }
+                }
+            }
+            return result;
+        }
+    }
 }

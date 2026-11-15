@@ -155,7 +155,7 @@ namespace BlockPet.UI.Polaroid
                 var petRt = PUI.Stretch(body, "Pet");
                 petRt.pivot = new Vector2(0.5f, 0.5f);
                 var img = petRt.gameObject.AddComponent<Image>();
-                img.sprite = skin != null ? skin.pet : null;
+                img.sprite = BlockPet.UI.PetBreedArt.Or(skin != null ? skin.pet : null); // 品種圖（2026-11-15）
                 img.preserveAspect = true;
                 img.raycastTarget = false;
                 if (img.sprite == null) { img.enabled = false; UIShapes.AddRounded(PUI.Stretch(petRt, "Fallback").gameObject, PUI.Hex(0xF6C945), size / 2f).raycastTarget = false; }

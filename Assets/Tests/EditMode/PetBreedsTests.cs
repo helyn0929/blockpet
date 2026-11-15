@@ -1,0 +1,113 @@
+using BlockPet.Feed;
+using NUnit.Framework;
+
+namespace BlockPet.Tests
+{
+    /// <summary>新空間開蛋：品種表與蛋的規則（docs/superpowers/specs/2026-11-15-new-room-egg-hatch-design.md）。</summary>
+    public class PetBreedsTests
+    {
+        class FixedRandom : System.Random
+        {
+            readonly double _v;
+            public FixedRandom(double v) { _v = v; }
+            protected override double Sample() => _v;
+        }
+
+        [Test]
+        public void 名字照品種()
+        {
+            Assert.AreEqual(3, PetBreeds.Count);
+            Assert.AreEqual("一般牧羊犬", PetBreeds.Name(0));
+            Assert.AreEqual("茶色牧羊犬", PetBreeds.Name(1));
+            Assert.AreEqual("小丑魚", PetBreeds.Name(2));
+        }
+
+        [Test]
+        public void 種類和預設背景()
+        {
+            Assert.AreEqual(PetBreeds.Dog, PetBreeds.Kind(0));
+            Assert.AreEqual(PetBreeds.Dog, PetBreeds.Kind(1));
+            Assert.AreEqual(PetBreeds.Fish, PetBreeds.Kind(2));
+            Assert.AreEqual("forest", PetBreeds.DefaultScene(0));
+            Assert.AreEqual("forest", PetBreeds.DefaultScene(1));
+            Assert.AreEqual("aquarium", PetBreeds.DefaultScene(2));
+        }
+
+        [Test]
+        public void 超出範圍的編號當一般牧羊犬()
+        {
+            Assert.AreEqual(0, PetBreeds.Normalize(5));
+            Assert.AreEqual(0, PetBreeds.Normalize(-1));
+            Assert.AreEqual(2, PetBreeds.Normalize(2));
+            Assert.AreEqual("一般牧羊犬", PetBreeds.Name(7));
+            Assert.AreEqual(PetBreeds.Dog, PetBreeds.Kind(-3));
+        }
+
+        [Test]
+        public void 抽品種各三分之一()
+        {
+            Assert.AreEqual(0, PetBreeds.Roll(new FixedRandom(0.0)));
+            Assert.AreEqual(0, PetBreeds.Roll(new FixedRandom(0.33)));
+            Assert.AreEqual(1, PetBreeds.Roll(new FixedRandom(0.34)));
+            Assert.AreEqual(2, PetBreeds.Roll(new FixedRandom(0.67)));
+            Assert.AreEqual(2, PetBreeds.Roll(new FixedRandom(0.9999999)));
+        }
+
+        [Test]
+        public void 沒標種類的東西算狗的()
+        {
+            Assert.IsTrue(PetBreeds.KindMatches(null, PetBreeds.Dog));
+            Assert.IsTrue(PetBreeds.KindMatches("", PetBreeds.Dog));
+            Assert.IsFalse(PetBreeds.KindMatches(null, PetBreeds.Fish));
+            Assert.IsFalse(PetBreeds.KindMatches(PetBreeds.Fish, PetBreeds.Dog));
+            Assert.IsTrue(PetBreeds.KindMatches(PetBreeds.Fish, PetBreeds.Fish));
+        }
+
+        [Test]
+        public void 沒有蛋欄位就是已經孵化()
+        {
+            Assert.IsTrue(EggRules.IsEgg(EggRules.EggValue));
+            Assert.IsTrue(EggRules.IsEgg("egg"));
+            Assert.IsFalse(EggRules.IsEgg(null));
+            Assert.IsFalse(EggRules.IsEgg(""));
+        }
+
+        [Test]
+        public void 開蛋_還是蛋才寫_已經孵化就沿用()
+        {
+            var a = EggRules.Hatch("egg", 0, 2);
+            Assert.IsTrue(a.write);
+            Assert.AreEqual(2, a.breed);
+            var b = EggRules.Hatch(null, 1, 2);
+            Assert.IsFalse(b.write);
+            Assert.AreEqual(1, b.breed);
+        }
+
+        [Test]
+        public void 蛋還沒開只有開房間的人能餵()
+        {
+            Assert.IsTrue(EggRules.CanFeed(true, true));
+            Assert.IsFalse(EggRules.CanFeed(true, false));
+            Assert.IsTrue(EggRules.CanFeed(false, false));
+            Assert.IsTrue(EggRules.CanFeed(false, true));
+        }
+
+        [Test]
+        public void 寵物狀態還沒載入時不能餵()
+        {
+            Assert.IsTrue(EggRules.FeedBlocked(false, false, true));
+            Assert.IsTrue(EggRules.FeedBlocked(false, false, false));
+            Assert.IsTrue(EggRules.FeedBlocked(true, true, false));
+            Assert.IsFalse(EggRules.FeedBlocked(true, true, true));
+            Assert.IsFalse(EggRules.FeedBlocked(true, false, false));
+        }
+
+        [Test]
+        public void 等人開蛋的話()
+        {
+            Assert.AreEqual("等小美來打開我", EggRules.WaitLine("小美"));
+            Assert.AreEqual("等開房間的人來打開我", EggRules.WaitLine(""));
+            Assert.AreEqual("等開房間的人來打開我", EggRules.WaitLine(null));
+        }
+    }
+}

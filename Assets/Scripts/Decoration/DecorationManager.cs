@@ -37,16 +37,25 @@ namespace BlockPet.Decoration
         public IReadOnlyDictionary<string, DecorationObject> Spawned => _spawned;
         public DecorationDatabase Database => database;
 
-        /// <summary>這個營地的格子表（設計文件 5.28；Resources/Camp/CampGrid_forest，之後依營地場景換）。</summary>
+        /// <summary>這個營地的格子表（設計文件 5.28；Resources/Camp/CampGrid_{SceneId}）。</summary>
         public CampGrid Grid
         {
             get
             {
-                if (_grid == null) _grid = CampGrid.Load("forest");
+                if (_grid == null) _grid = CampGrid.Load(SceneId) ?? CampGrid.Load(PetDefaultScene()) ?? CampGrid.Load(CampSceneRules.Default);
                 return _grid;
             }
         }
         CampGrid _grid;
+
+        /// <summary>
+        /// 營地背景（2026-11-15 使用者決定：佈置裡的「環境」分類換，營地大家看到一樣）。
+        /// 存在 Rooms/{room}/campScene；沒存過＝森林。背景圖在格子表的 background（CampBackground 換圖）。
+        /// </summary>
+        public string SceneId { get; private set; } = CampSceneRules.Default;
+        /// <summary>背景換了（格子表跟著換）。</summary>
+        public event Action OnSceneChanged;
+        DatabaseReference _sceneRef;
 
         /// <summary>家具擺好、移動、收回時（佈置畫面重算格子用）。</summary>
         public event Action OnLayoutChanged;
@@ -70,6 +79,8 @@ namespace BlockPet.Decoration
             FirebaseManager.OnLoginSuccess += OnFirebaseReady;
             // 切換房間時跟著換監聽，並清掉上一個房間的家具
             FirebaseManager.OnRoomChanged += OnRoomChanged;
+            // 品種決定背景（魚住水族館）：寵物狀態載入或開蛋後重新選背景（2026-11-15）
+            FirebaseManager.OnPetStateApplied += ReapplyScene;
 
             // 若已登入（重新進主頁）直接啟動
             string roomId = FirebaseManager.Instance?.RoomId ?? "";
@@ -109,6 +120,7 @@ namespace BlockPet.Decoration
         {
             FirebaseManager.OnLoginSuccess -= OnFirebaseReady;
             FirebaseManager.OnRoomChanged -= OnRoomChanged;
+            FirebaseManager.OnPetStateApplied -= ReapplyScene;
             StopListening();
             if (Instance == this) Instance = null;
         }
@@ -125,6 +137,8 @@ namespace BlockPet.Decoration
             {
                 ReleaseEditLock();   // 用舊房間的 editingBy ref 釋放
                 ClearSpawned();
+                _storedScene = null;
+                ApplyScene(null); // 新房間的背景讀到之前先用寵物的預設背景
             }
             _roomId = roomId;
 
@@ -133,6 +147,8 @@ namespace BlockPet.Decoration
             var roomRef = FirebaseDatabase.DefaultInstance.GetReference("Rooms").Child(roomId);
             _decorRef      = roomRef.Child("decorations");
             _editingByRef  = roomRef.Child("editingBy");
+            _sceneRef      = roomRef.Child("campScene");
+            _sceneRef.ValueChanged += OnSceneValue;
 
             _decorRef.ChildAdded   += OnChildAdded;
             _decorRef.ChildChanged += OnChildChanged;
@@ -146,7 +162,87 @@ namespace BlockPet.Decoration
             _decorRef.ChildAdded   -= OnChildAdded;
             _decorRef.ChildChanged -= OnChildChanged;
             _decorRef.ChildRemoved -= OnChildRemoved;
+            if (_sceneRef != null) _sceneRef.ValueChanged -= OnSceneValue;
             _isListening = false;
+        }
+
+        // ─── 營地背景 ──────────────────────────────────────────────────
+
+        void OnSceneValue(object sender, ValueChangedEventArgs e)
+        {
+            if (e.DatabaseError != null) { Debug.LogWarning($"[DecorationManager] campScene error: {e.DatabaseError}"); return; }
+            string room = e.Snapshot?.Reference?.Parent?.Key;
+            string id = e.Snapshot?.Value?.ToString();
+            lock (_mainQueue) _mainQueue.Enqueue(() => { if (_isListening && room == _roomId) ApplyScene(id); });
+        }
+
+        string _storedScene; // Firebase 上存的 campScene（沒存過是 null）
+
+        /// <summary>目前寵物的種類（dog／fish）。</summary>
+        public static string PetKind() => BlockPet.Feed.PetBreeds.Kind(FirebaseManager.Instance != null ? FirebaseManager.Instance.CurrentBreed : 0);
+
+        /// <summary>目前寵物沒存過背景時用的背景（狗 forest、魚 aquarium）。</summary>
+        public static string PetDefaultScene() => BlockPet.Feed.PetBreeds.DefaultScene(FirebaseManager.Instance != null ? FirebaseManager.Instance.CurrentBreed : 0);
+
+        void ReapplyScene()
+        {
+            if (FirebaseManager.Instance != null && FirebaseManager.Instance.RoomId == _roomId) ApplyScene(_storedScene);
+        }
+
+        /// <summary>
+        /// 本地換成這個背景的格子表，家具照新格子表重新擺（格子座標不變）。
+        /// 存的背景不是給目前寵物用的（或沒存過）就用寵物的預設背景（2026-11-15：背景照寵物分）。
+        /// </summary>
+        void ApplyScene(string stored)
+        {
+            _storedScene = stored;
+            string fallback = PetDefaultScene();
+            var g = string.IsNullOrEmpty(stored) ? null : CampGrid.Load(stored);
+            string sceneId = g != null && BlockPet.Feed.PetBreeds.KindMatches(g.petKind, PetKind()) ? stored : fallback;
+            if (sceneId == SceneId && _grid != null) return;
+            if (g == null || g.sceneId != sceneId) g = CampGrid.Load(sceneId);
+            if (g == null) { sceneId = CampSceneRules.Default; g = CampGrid.Load(sceneId); }
+            SceneId = sceneId;
+            _grid = g;
+            if (g != null)
+                foreach (var kv in _spawned)
+                    if (kv.Value != null) DecorationLayout.Apply(kv.Value, database.GetById(kv.Value.ItemId), g);
+            OnSceneChanged?.Invoke();
+            OnLayoutChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// 換營地背景（佈置的「環境」分類）：新格子表放不下的家具自動收起來（2026-11-15 暫定，回傳收了幾件），
+        /// 背景和收起來的家具一次寫進 Firebase，營地成員一起換。owned＝營地買過的商品（擴建格子用）。
+        /// </summary>
+        public void SetScene(string sceneId, ICollection<string> owned, Action<bool, int> onDone)
+        {
+            var g = CampGrid.Load(sceneId);
+            if (g == null || _decorRef == null) { onDone?.Invoke(false, 0); return; }
+            var placed = new List<(string id, Cell anchor, int w, int d)>();
+            foreach (var kv in _spawned)
+            {
+                var o = kv.Value;
+                if (o == null || !o.HasGrid) continue;
+                var it = database.GetById(o.ItemId);
+                if (it == null || it.hangPoint) continue;
+                placed.Add((kv.Key, o.Anchor, Mathf.Max(1, it.footprintW), Mathf.Max(1, it.footprintD)));
+            }
+            var away = CampSceneRules.ToPutAway(placed, g.ActiveCells(owned), g.ActiveBlocked(owned));
+
+            var data = new Dictionary<string, object> { { "campScene", sceneId } };
+            foreach (var id in away)
+            {
+                if (_spawned.TryGetValue(id, out var o) && o != null) o.SetGrid(false, default);
+                data[$"decorations/{id}/gi"] = null;
+                data[$"decorations/{id}/gj"] = null;
+            }
+            ApplyScene(sceneId);
+            _decorRef.Parent.UpdateChildrenAsync(data).ContinueWith(task =>
+            {
+                bool ok = !task.IsFaulted && !task.IsCanceled;
+                lock (_mainQueue) _mainQueue.Enqueue(() => onDone?.Invoke(ok, away.Count));
+            });
         }
 
         // ─── Firebase → scene ──────────────────────────────────────────

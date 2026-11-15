@@ -244,7 +244,7 @@ public class PetCollectionManager : MonoBehaviour
         if (progressCountText != null)
             progressCountText.text = $"{progress} / {target}";
 
-        // Dynamic name by current pet index (Dog for 0–4, Cat for 5–9); updates immediately when pet changes
+        // 品種名（PetBreeds）；換品種時馬上更新
         if (petNameText != null)
             petNameText.text = GetPetDisplayName(currentPetIndex);
     }
@@ -253,11 +253,14 @@ public class PetCollectionManager : MonoBehaviour
     public string GetPetDisplayName()
     {
         string named = FirebaseManager.Instance != null ? FirebaseManager.Instance.CurrentPetName : null;
-        return !string.IsNullOrEmpty(named) ? named : GetPetDisplayName(currentPetIndex);
+        if (!string.IsNullOrEmpty(named)) return named;
+        // 蛋還沒開：不要先說出品種（2026-11-15，用轉盤的「新蛋」標籤）
+        if (FirebaseManager.Instance != null && FirebaseManager.Instance.IsEgg) return "新蛋";
+        return GetPetDisplayName(currentPetIndex);
     }
 
     static string GetPetDisplayName(int petIndex)
     {
-        return petIndex >= 5 ? "Cat" : "Dog";
+        return BlockPet.Feed.PetBreeds.Name(petIndex); // 品種名（2026-11-15）
     }
 }

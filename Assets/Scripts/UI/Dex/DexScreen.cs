@@ -486,7 +486,7 @@ namespace BlockPet.UI.Dex
             var img = rt.gameObject.AddComponent<Image>();
             img.raycastTarget = false;
             img.preserveAspect = true;
-            img.sprite = _skin != null ? _skin.petPlaceholder : null;
+            img.sprite = BlockPet.UI.PetBreedArt.Or(_skin != null ? _skin.petPlaceholder : null); // 品種圖（2026-11-15）
             if (img.sprite == null) { img.enabled = false; return; }
             // 剪影：寵物圖上成黑色、透明度 22%（設計文件 5.23 ⑦；Image 顏色是乘上去的，乘黑色就全黑，只留形狀）
             img.color = silhouette ? Silhouette : (FormTint.TryGetValue(formKey, out var c) ? c : Color.white);
@@ -559,7 +559,7 @@ namespace BlockPet.UI.Dex
             var mask = Img(hero, _skin?.photoMask, true, Hex(0x8FA868), 20);
             mask.color = Hex(0x8FA868);
             hero.gameObject.AddComponent<Mask>().showMaskGraphic = true;
-            var camp = _skin != null ? _skin.campBackground : null;
+            var camp = BlockPet.Decoration.CampBackground.CurrentTexture(_skin != null ? _skin.campBackground : null); // 跟著營地背景（2026-11-15）
             if (camp != null)
             {
                 var raw = Stretch(hero, "Camp").gameObject.AddComponent<RawImage>();

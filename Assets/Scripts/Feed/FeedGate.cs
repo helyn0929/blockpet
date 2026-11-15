@@ -12,6 +12,14 @@ namespace BlockPet.Feed
         /// <summary>可以餵回傳 true；昏倒中回傳 false，並打開復活視窗。</summary>
         public static bool Check()
         {
+            // 新空間的蛋還沒開：只有開房間的人能餵（2026-11-15）；其他人蛋說「等○○來打開我」
+            if (BlockPet.UI.Home.CampEggView.BlockedForMe)
+            {
+                // 寵物狀態還沒載入：先不給餵（不說話）；載入了是蛋：蛋說等人來開
+                if (FirebaseManager.Instance != null && FirebaseManager.Instance.HasRoomPetState)
+                    Object.FindObjectOfType<BlockPet.Hand.HandController>()?.SayEggWait();
+                return false;
+            }
             var health = Object.FindObjectOfType<PetHealthManager>();
             if (health == null || EconomyRules.CanFeed(health.Hearts)) return true;
             var top = Object.FindObjectOfType<TopBarView>();

@@ -253,7 +253,7 @@ namespace BlockPet.UI.Settings
             if (tex != null)
                 _avatarPhoto.uvRect = AspectFill(tex.width, tex.height, 1f, 1f);
             int pet = PetCollectionManager.Instance != null ? PetCollectionManager.Instance.CurrentPetIndex : 0;
-            _avatarPet.sprite = petSprites != null && petSprites.Length > 0 ? petSprites[Mathf.Abs(pet) % petSprites.Length] : null;
+            _avatarPet.sprite = BlockPet.UI.PetBreedArt.ForCurrentRoom(pet) ?? (petSprites != null && petSprites.Length > 0 ? petSprites[Mathf.Abs(pet) % petSprites.Length] : null);
             _avatarPet.gameObject.SetActive(tex == null && _avatarPet.sprite != null);
         }
 

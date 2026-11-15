@@ -265,7 +265,7 @@ namespace BlockPet.UI.Market
         {
             get
             {
-                var list = MarketCatalog.InTab(_tab);
+                var list = MarketCatalog.InTab(_tab, PetKind());
                 if (list.Count == 0) return null;
                 return list[Mathf.Clamp(_sel[_tab], 0, list.Count - 1)];
             }
@@ -285,7 +285,7 @@ namespace BlockPet.UI.Market
 
             foreach (var c in _cards) Destroy(c.rt.gameObject);
             _cards.Clear();
-            var list = MarketCatalog.InTab(tab);
+            var list = MarketCatalog.InTab(tab, PetKind());
             // 家具左上紅色愛心＝這隻寵物現在喜歡（5.18 ⑤；進化後依主色會換）
             var likes = PetFurnitureVisits.CurrentLikes();
             foreach (var e in list) if (e.tab == MarketTab.Furniture) e.petLikes = BlockPet.Feed.FurnitureLikeRules.Likes(likes, e.id);
@@ -342,7 +342,7 @@ namespace BlockPet.UI.Market
 
         void Select(int index)
         {
-            var list = MarketCatalog.InTab(_tab);
+            var list = MarketCatalog.InTab(_tab, PetKind());
             if (list.Count == 0) return;
             index = Mathf.Clamp(index, 0, list.Count - 1);
             _sel[_tab] = index;
@@ -605,7 +605,7 @@ namespace BlockPet.UI.Market
             var e = MarketCatalog.Get(_pendingItem);
             _pendingItem = null;
             if (e == null) return;
-            _sel[e.tab] = Mathf.Max(0, MarketCatalog.InTab(e.tab).IndexOf(e));
+            _sel[e.tab] = Mathf.Max(0, MarketCatalog.InTab(e.tab, PetKind()).IndexOf(e));
             _tab = e.tab;
         }
 
@@ -642,11 +642,14 @@ namespace BlockPet.UI.Market
             return null;
         }
 
+        /// <summary>目前寵物的種類：家具、環境照寵物分（2026-11-15）。</summary>
+        static string PetKind() => BlockPet.Decoration.DecorationManager.PetKind();
+
         Sprite PetSprite()
         {
             if (petSprites == null || petSprites.Length == 0) return null;
             int i = PetCollectionManager.Instance != null ? PetCollectionManager.Instance.CurrentPetIndex : 0;
-            return petSprites[Mathf.Abs(i) % petSprites.Length];
+            return BlockPet.UI.PetBreedArt.ForCurrentRoom(i) ?? petSprites[Mathf.Abs(i) % petSprites.Length];
         }
 
         static string PetName()
@@ -745,6 +748,10 @@ namespace BlockPet.UI.Market
             img.texture = background;
             img.raycastTarget = false;
             if (background != null) img.uvRect = AspectFill(background.width, background.height, DesignW, 772f);
+            // 營地換背景時跟著換（2026-11-15）
+            var follow = img.gameObject.AddComponent<BlockPet.Decoration.CampTextureFollower>();
+            follow.fallback = background;
+            follow.uv = tex => AspectFill(tex.width, tex.height, DesignW, 772f);
             var shade = Place(pv, "TopShade", 0, 0, DesignW, 110).gameObject.AddComponent<RawImage>();
             shade.texture = Gradient(new Color(30f / 255f, 40f / 255f, 20f / 255f, 0.45f), new Color(30f / 255f, 40f / 255f, 20f / 255f, 0f));
             shade.raycastTarget = false;

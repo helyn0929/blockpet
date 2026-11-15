@@ -40,7 +40,7 @@ namespace BlockPet.Hand
         // 設計稿寵物 (128, 430) 134×124；找不到寵物時泡泡放這裡
         static readonly Rect DefaultPetRect = new Rect(128f - DesignW / 2f, DesignH - 430f - 124f, 134f, 124f);
 
-        enum Say { None, Hungry, Full, Reaction, Clean, Evolve, Preview, Like }
+        enum Say { None, Hungry, Full, Reaction, Clean, Evolve, Preview, Like, Egg, Line }
 
         RectTransform _petHit;
         RectTransform _bubble;
@@ -110,10 +110,27 @@ namespace BlockPet.Hand
 
         // ─── 點寵物 ────────────────────────────────────────────────────
 
+        /// <summary>新空間的蛋還沒開、我不是開房間的人：蛋說「等○○來打開我」（2026-11-15）。</summary>
+        public void SayEggWait()
+        {
+            SayFor(Say.Egg, ReactionHold);
+            _shownBubble = null;
+        }
+
+        string _line;
+
+        /// <summary>寵物泡泡說一句話（例：開蛋失敗）。</summary>
+        public void SayLine(string line)
+        {
+            _line = line;
+            SayFor(Say.Line, ReactionHold);
+            _shownBubble = null;
+        }
+
         void OnPetTapped()
         {
             if (_dealt || _selected != null) return;
-            if (!BlockPet.Feed.FeedGate.Check()) return; // 昏倒：打開復活視窗
+            if (!BlockPet.Feed.FeedGate.Check()) return; // 昏倒：打開復活視窗；蛋還沒開又不是房主：蛋說等人來開
             if (CanEvolveNow()) { BlockPet.UI.Home.EvolutionFlow.Request(); return; } // 進化優先（5.25 ①、5.17 ④-2）
             if (PhotoCooldown.IsActive)
             {
@@ -226,17 +243,18 @@ namespace BlockPet.Hand
 
             if (_health == null) _health = FindObjectOfType<PetHealthManager>();
             bool alive = _health == null || BlockPet.Feed.EconomyRules.CanFeed(_health.Hearts);
-            bool hungry = petVisible && alive && !cooling && !_dealt;
+            bool isEgg = FirebaseManager.Instance != null && FirebaseManager.Instance.IsEgg;
+            bool hungry = petVisible && alive && !cooling && !_dealt && !isEgg; // 蛋不會餓
 
             // 泡泡要說什麼：反應 > 乾淨了 > 飽飽的 > 可以進化了 > 進化預告（80%，取代「好餓」那句）> 好餓
             var pcm = PetCollectionManager.Instance;
-            bool evolveReady = alive && CanEvolveNow();
-            bool preview = alive && pcm != null && !PetCollectionManager.IsEvolved && BlockPet.Feed.EvolutionRules.ShowPreview(pcm.FedCount);
+            bool evolveReady = alive && !isEgg && CanEvolveNow();
+            bool preview = alive && !isEgg && pcm != null && !PetCollectionManager.IsEvolved && BlockPet.Feed.EvolutionRules.ShowPreview(pcm.FedCount);
             Say say = _say != Say.None ? _say
                 : evolveReady ? Say.Evolve
                 : preview ? Say.Preview
                 : (hungry ? Say.Hungry : Say.None);
-            if (BlockPet.UI.Home.EvolutionFlow.Playing) say = Say.None;
+            if (BlockPet.UI.Home.EvolutionFlow.Playing || BlockPet.UI.Home.HatchScreen.IsOpen) say = Say.None;
             string title = null, sub = null;
             Color color = Ink, subColor = Muted;
             Color? dot = null;
@@ -251,6 +269,8 @@ namespace BlockPet.Hand
                 case Say.Full: title = "飽飽的～"; sub = "等一下再餵我"; break;
                 case Say.Evolve: title = "可以進化了！"; sub = "點我進化"; break; // 【暫定】5.17 ④-2
                 case Say.Like: title = _likeTitle; break;
+                case Say.Egg: title = BlockPet.UI.Home.CampEggView.WaitLine(); size = 15f; break;
+                case Say.Line: title = _line; size = 15f; break;
                 case Say.Preview:
                     title = BlockPet.Feed.EvolutionRules.PreviewLine(pcm.Palette(), pcm.LastFed());
                     if (hungry)

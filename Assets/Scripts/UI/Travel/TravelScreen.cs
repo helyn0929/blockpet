@@ -603,7 +603,7 @@ namespace BlockPet.UI.Travel
                 if (_skin != null && _skin.pet != null)
                 {
                     var pi = Place(_walker, "Pet", 0, 0, 56, 48).gameObject.AddComponent<Image>();
-                    pi.sprite = _skin.pet;
+                    pi.sprite = BlockPet.UI.PetBreedArt.Or(_skin.pet); // 自己的寵物：品種圖（2026-11-15）
                     pi.preserveAspect = true;
                     pi.raycastTarget = false;
                     if (phase == TripPhase.Returning) pi.rectTransform.localScale = new Vector3(-1f, 1f, 1f);

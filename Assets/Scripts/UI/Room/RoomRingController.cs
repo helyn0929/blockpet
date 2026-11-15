@@ -85,6 +85,7 @@ namespace BlockPet.UI.Room
             public string name;       // 寵物名字（沒取名時用空間名稱）
             public string place;      // 空間名稱
             public int petIndex;
+            public bool egg;             // 新空間的蛋還沒開（2026-11-15）
             public float hearts = -1f;   // < 0：不知道
             public float[] energy;       // 進化條各類別色段（0～100）；null：不顯示（新增、空位）
             public string createdAt;     // 空間建立時間（算「幾天大」）
@@ -360,6 +361,7 @@ namespace BlockPet.UI.Room
                     name = !string.IsNullOrEmpty(pet) ? pet : (string.IsNullOrEmpty(room) ? r.roomId : room),
                     place = string.IsNullOrEmpty(room) ? r.roomId : room,
                     petIndex = r.petIndex,
+                    egg = isCurrent && fb != null && fb.HasRoomPetState ? fb.IsEgg : BlockPet.Feed.EggRules.IsEgg(r.egg),
                     hearts = hearts,
                     energy = EnergyOf(r, isCurrent),
                     photo = PhotoFor(r.roomId),
@@ -498,7 +500,7 @@ namespace BlockPet.UI.Room
             // 沒照片的空間：小寵物 50 × 43；新增／空位：虛線圓 44（設計稿 10-31）
             bool showPet = !selected && item.photo == null && (item.kind == Kind.Room || item.kind == Kind.Join);
             bool showPlus = !selected && add;
-            if (showPet) s.pet.sprite = PetSprite(item.petIndex);
+            if (showPet) s.pet.sprite = PetSprite(item);
             s.pet.gameObject.SetActive(showPet && s.pet.sprite != null);
             s.plus.gameObject.SetActive(showPlus);
             float iconH = s.pet.gameObject.activeSelf ? 43f : (showPlus ? 44f : 0f);
@@ -564,7 +566,7 @@ namespace BlockPet.UI.Room
                 SetSize(_infoBadge, bw, 18f, pw + 8f, 0f);
             }
             _name.text = isNew ? "新增空間" : item.name;
-            string age = isNew ? null : AgeText(item.createdAt);
+            string age = isNew ? null : item.egg ? "還沒孵化" : AgeText(item.createdAt); // 新蛋（5.8）
             _ageChip.gameObject.SetActive(age != null);
             if (age != null)
             {
@@ -588,7 +590,7 @@ namespace BlockPet.UI.Room
             _infoTime = 0f;
 
             // 寵物：新增／空位顯示淡淡的剪影；肚子餓變灰、不跳
-            _petImage.sprite = PetSprite(item.petIndex);
+            _petImage.sprite = PetSprite(item);
             _petImage.enabled = _petImage.sprite != null;
             _petImage.color = isNew ? new Color(1f, 1f, 1f, 0.35f) : (item.Hungry ? new Color(0.78f, 0.78f, 0.76f) : Color.white);
 
@@ -603,8 +605,13 @@ namespace BlockPet.UI.Room
             return item.photo != null ? item.photo : background;
         }
 
+        /// <summary>轉盤上的寵物：還是蛋的空間顯示蛋（5.8 E-4）。</summary>
+        Sprite PetSprite(Item item) => item.egg && BlockPet.UI.PetBreedArt.Egg() != null ? BlockPet.UI.PetBreedArt.Egg() : PetSprite(item.petIndex);
+
         Sprite PetSprite(int index)
         {
+            var breed = BlockPet.UI.PetBreedArt.For(index); // 品種圖（2026-11-15）
+            if (breed != null) return breed;
             if (petSprites == null || petSprites.Length == 0) return null;
             return petSprites[Mathf.Abs(index) % petSprites.Length];
         }

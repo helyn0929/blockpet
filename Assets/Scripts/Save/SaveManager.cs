@@ -203,6 +203,28 @@ public class SaveManager : MonoBehaviour
         catch (Exception e) { Debug.LogError("[SaveManager] ImportPhotoFromCloud failed: " + e.Message); return false; }
     }
 
+    /// <summary>
+    /// 從目前營地的相簿清單拿掉這些照片（跑錯營地的照片清理，2026-11-30）：先把存檔複製一份
+    /// save_{營地}.backup-日期.json，再移除；照片檔案本身不刪。回傳備份檔路徑，失敗回 null。
+    /// </summary>
+    public string RemovePhotosFromCurrentRoom(ICollection<string> fileNames, out int removed)
+    {
+        removed = 0;
+        if (fileNames == null || fileNames.Count == 0 || data?.photos == null || string.IsNullOrEmpty(_roomJsonPath)) return null;
+        try
+        {
+            SaveRoomData();
+            string backup = _roomJsonPath.Replace(".json", ".backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json");
+            File.Copy(_roomJsonPath, backup, overwrite: false);
+            removed = data.photos.RemoveAll(p => p != null && fileNames.Contains(p.fileName));
+            Save();
+            Debug.Log($"[SaveManager] 從營地 {_currentRoomId} 的相簿拿掉 {removed} 張跑錯營地的照片，備份 {backup}");
+            OnSaveDataChanged?.Invoke();
+            return backup;
+        }
+        catch (Exception e) { Debug.LogError("[SaveManager] 清理照片失敗：" + e.Message); return null; }
+    }
+
     public Texture2D LoadPhoto(PhotoMeta meta)
     {
         if (meta == null || string.IsNullOrEmpty(meta.fileName)) return null;

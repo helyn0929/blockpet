@@ -78,6 +78,20 @@ namespace BlockPet.Tests
         }
 
         [Test]
+        public void 還不知道誰開的房間_先擋住但不說等人來開()
+        {
+            // 2026-11-30 修：寵物狀態先載入、營地 meta（開房間的人）晚到，開房間的人會被當成別人而看到「等○○來打開我」
+            Assert.IsTrue(EggRules.FeedBlocked(loaded: true, isEgg: true, ownerKnown: false, isOwner: false), "還不知道就先擋");
+            Assert.IsFalse(EggRules.SayWait(loaded: true, isEgg: true, ownerKnown: false, isOwner: false), "還不知道不說話");
+            Assert.IsTrue(EggRules.SayWait(true, true, ownerKnown: true, isOwner: false), "知道了、不是開房間的人：說等人來開");
+            Assert.IsFalse(EggRules.SayWait(true, true, true, isOwner: true));
+            Assert.IsFalse(EggRules.FeedBlocked(true, true, ownerKnown: true, isOwner: true), "開房間的人可以餵");
+            Assert.IsFalse(EggRules.FeedBlocked(true, isEgg: false, ownerKnown: false, isOwner: false), "孵化了誰都能餵，不用等 meta");
+            Assert.IsTrue(EggRules.FeedBlocked(loaded: false, isEgg: false, ownerKnown: true, isOwner: true), "寵物狀態沒載入先擋");
+            Assert.IsFalse(EggRules.SayWait(loaded: false, isEgg: true, ownerKnown: true, isOwner: false));
+        }
+
+        [Test]
         public void 沒有蛋欄位就是已經孵化()
         {
             Assert.IsTrue(EggRules.IsEgg(EggRules.EggValue));

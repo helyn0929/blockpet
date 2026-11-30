@@ -722,6 +722,10 @@ namespace BlockPet.UI.Settings
             var hit = ver.gameObject.AddComponent<Image>();
             hit.color = new Color(0, 0, 0, 0);
             ver.gameObject.AddComponent<Button>().onClick.AddListener(OnVersionTapped);
+            // 跑錯營地照片的檢查工具（2026-11-30）：按住版本號 2 秒（不跟連點 7 下的 Crashlytics 測試衝突）
+            var hold = ver.gameObject.AddComponent<LongPressTrigger>();
+            hold.seconds = 2f;
+            hold.onLongPress = () => { _versionTaps = 0; WrongRoomPhotoTool.Open(); };
 #endif
         }
 

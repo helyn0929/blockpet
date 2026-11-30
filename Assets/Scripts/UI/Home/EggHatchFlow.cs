@@ -23,10 +23,13 @@ namespace BlockPet.UI.Home
             var fb = FirebaseManager.Instance;
             if (_hatching || r.dead || fb == null || !fb.IsEgg || !fb.IsRoomOwner) return;
             _hatching = true;
+            string room = fb.RoomId;
             int rolled = PetBreeds.Roll(new System.Random());
             fb.HatchEgg(rolled, (ok, breed) =>
             {
                 _hatching = false;
+                // 結果回來時已經換到別的營地：不播開蛋畫面、不說話（2026-11-30 修）；回到那個營地會直接看到寵物
+                if (FirebaseManager.Instance == null || FirebaseManager.Instance.RoomId != room) return;
                 if (!ok)
                 {
                     Debug.LogWarning("[EggHatch] 開蛋失敗，下次餵照片再試");

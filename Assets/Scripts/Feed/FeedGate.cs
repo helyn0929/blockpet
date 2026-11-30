@@ -15,8 +15,8 @@ namespace BlockPet.Feed
             // 新空間的蛋還沒開：只有開房間的人能餵（2026-11-15）；其他人蛋說「等○○來打開我」
             if (BlockPet.UI.Home.CampEggView.BlockedForMe)
             {
-                // 寵物狀態還沒載入：先不給餵（不說話）；載入了是蛋：蛋說等人來開
-                if (FirebaseManager.Instance != null && FirebaseManager.Instance.HasRoomPetState)
+                // 寵物狀態或開房間的人還沒載入：先不給餵（不說話）；確定是蛋、我不是開房間的人：蛋說等人來開
+                if (BlockPet.UI.Home.CampEggView.ShouldSayWait)
                     Object.FindObjectOfType<BlockPet.Hand.HandController>()?.SayEggWait();
                 return false;
             }

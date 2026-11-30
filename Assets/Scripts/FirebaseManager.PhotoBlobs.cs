@@ -82,6 +82,67 @@ public partial class FirebaseManager
         }
     }
 
+    // ─── 找跑錯營地的照片（2026-11-30；換營地時舊營地晚到的照片曾被放進新營地）────────
+
+    readonly HashSet<string> _roomRecordFiles = new HashSet<string>();
+    string _roomRecordRoom;
+    long _roomRecordOldest;
+    long _roomRecordLastUtc; // 最後收到紀錄的時間（判斷是不是收完了）
+
+    /// <summary>照片監聽收到一筆紀錄（背景執行緒）：記下這個營地有哪些照片、最舊的時間。</summary>
+    void NoteRoomRecord(string room, string fileName, string timestamp)
+    {
+        long t = DateTime.TryParse(timestamp, out var dt) ? dt.Ticks : 0L;
+        lock (_roomRecordFiles)
+        {
+            if (_roomRecordRoom != room) { _roomRecordFiles.Clear(); _roomRecordOldest = 0; _roomRecordRoom = room; }
+            _roomRecordFiles.Add(fileName);
+            _roomRecordLastUtc = DateTime.UtcNow.Ticks;
+            if (t > 0 && (_roomRecordOldest == 0 || t < _roomRecordOldest)) _roomRecordOldest = t;
+        }
+    }
+
+    void ResetRoomRecords()
+    {
+        lock (_roomRecordFiles) { _roomRecordFiles.Clear(); _roomRecordOldest = 0; _roomRecordRoom = null; }
+    }
+
+    /// <summary>這個營地的照片紀錄收完了嗎：有收到、而且 5 秒沒有新的（還在收時檢查，沒收到的新照片會被誤判成跑錯營地）。</summary>
+    public bool RoomRecordsSettled
+    {
+        get
+        {
+            lock (_roomRecordFiles)
+                return _roomRecordRoom == _roomId && _roomRecordFiles.Count > 0
+                    && DateTime.UtcNow.Ticks - _roomRecordLastUtc > TimeSpan.FromSeconds(5).Ticks;
+        }
+    }
+
+    /// <summary>
+    /// 檢查目前營地手機存檔裡跑錯營地的照片（只檢查，不改任何東西）。
+    /// 比對的是這次進營地照片監聽收到的紀錄（最新 200 筆）；比最舊紀錄還舊的列為「不知道」。
+    /// </summary>
+    public WrongRoomReport CheckWrongRoomPhotos(out string room, out int recordCount)
+    {
+        room = _roomId;
+        recordCount = 0;
+        var photos = SaveManager.Instance?.data?.photos;
+        var local = new List<LocalPhoto>();
+        if (photos != null)
+            foreach (var p in photos)
+                if (p != null) local.Add(new LocalPhoto(p.fileName, DateTime.TryParse(p.timestamp, out var dt) ? dt.Ticks : 0L, p.takerUserId));
+        HashSet<string> records;
+        long oldest;
+        lock (_roomRecordFiles)
+        {
+            bool same = _roomRecordRoom == _roomId;
+            records = same ? new HashSet<string>(_roomRecordFiles) : new HashSet<string>();
+            oldest = same ? _roomRecordOldest : 0;
+        }
+        recordCount = records.Count;
+        return PhotoSync.FindWrongRoomPhotos(local, records, oldest, GetUserId());
+    }
+
     // ─── 舊照片複製到 PhotoBlobs（2.2 A；只複製，不刪 SharedPhotos 的 imageBase64Jpg）────
 
     /// <summary>複製結果：copied＝寫進 PhotoBlobs 的張數；skipped＝已經是新格式（沒有圖片欄位）的紀錄；failed＝寫入失敗。</summary>

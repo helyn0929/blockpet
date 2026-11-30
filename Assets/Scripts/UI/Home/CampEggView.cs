@@ -50,7 +50,18 @@ namespace BlockPet.UI.Home
             get
             {
                 var fb = FirebaseManager.Instance;
-                return fb != null && !string.IsNullOrEmpty(fb.RoomId) && EggRules.FeedBlocked(fb.HasRoomPetState, fb.IsEgg, fb.IsRoomOwner);
+                return fb != null && !string.IsNullOrEmpty(fb.RoomId)
+                    && EggRules.FeedBlocked(fb.HasRoomPetState, fb.IsEgg, !string.IsNullOrEmpty(fb.RoomOwnerId), fb.IsRoomOwner);
+            }
+        }
+
+        /// <summary>擋住時要不要說「等○○來打開我」（還不知道誰開的房間就不說，2026-11-30）。</summary>
+        public static bool ShouldSayWait
+        {
+            get
+            {
+                var fb = FirebaseManager.Instance;
+                return fb != null && EggRules.SayWait(fb.HasRoomPetState, fb.IsEgg, !string.IsNullOrEmpty(fb.RoomOwnerId), fb.IsRoomOwner);
             }
         }
 
@@ -65,6 +76,10 @@ namespace BlockPet.UI.Home
             bool egg = fb != null && fb.IsEgg;
             if (egg != _showing) SetShowing(egg);
             ApplyBreed(fb);
+            // 進營地時寵物狀態還沒載入：先不顯示寵物（不然會先閃一下預設的狗，再變成蛋或魚，2026-11-30 修）
+            bool loading = fb != null && !string.IsNullOrEmpty(fb.RoomId) && !fb.HasRoomPetState;
+            float alpha = _showing || loading ? 0f : 1f;
+            if (!Mathf.Approximately(_pet.color.a, alpha)) { var c = _pet.color; c.a = alpha; _pet.color = c; }
             if (!_showing || _egg == null) return;
 
             _egg.sortingLayerID = _pet.sortingLayerID;
@@ -97,9 +112,6 @@ namespace BlockPet.UI.Home
             _showing = on;
             if (on && _egg == null) Build();
             if (_pivot != null) _pivot.gameObject.SetActive(on);
-            var c = _pet.color;
-            c.a = on ? 0f : 1f;
-            _pet.color = c;
             var ai = GetComponent<AIController>();
             if (ai != null) ai.SetEgg(on);
         }

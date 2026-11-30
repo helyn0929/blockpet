@@ -157,7 +157,7 @@ public class AIController : MonoBehaviour, IEditModeFreezable
         _speed  = LevelSpeed;
         _state  = State.Walking;
 
-        while (Vector3.Distance(transform.position, _target) > 0.05f)
+        while (Vector3.Distance(BasePosition, _target) > 0.05f)
             yield return null;
 
         _state = State.Idle;
@@ -186,7 +186,12 @@ public class AIController : MonoBehaviour, IEditModeFreezable
             _swimOffset = new Vector3(0f, Mathf.Sin(t * Mathf.PI * 2f / SwimBobPeriod) * SwimBobAmp, 0f);
             transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * Mathf.PI * 2f / SwimSwayPeriod) * SwimSwayDeg);
         }
-        else _swimOffset = Vector3.zero;
+        else
+        {
+            _swimOffset = Vector3.zero;
+            // 魚暫停（佈置等）時擺動停在歪的角度：擺正（2026-11-30 修）
+            if (_swimming && transform.rotation != Quaternion.identity) transform.rotation = Quaternion.identity;
+        }
         transform.position += _swimOffset;
     }
 
@@ -207,11 +212,17 @@ public class AIController : MonoBehaviour, IEditModeFreezable
         float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
         Vector3 c = cam.transform.position;
         float minX = c.x - halfW + left + ScreenMargin, maxX = c.x + halfW - right - ScreenMargin;
-        float minY = c.y - halfH + down + ScreenMargin, maxY = c.y + halfH - up - ScreenMargin;
         float x = minX <= maxX ? Mathf.Clamp(p.x, minX, maxX) : c.x;
-        float y = minY <= maxY ? Mathf.Clamp(p.y, minY, maxY) : c.y;
+        // 上下：畫面邊緣，再加上狀態欄下緣、底部按鈕上緣（2026-11-30；PetWalkArea，沒顯示就只看畫面）
+        float bottom = c.y - halfH + ScreenMargin, top = c.y + halfH - ScreenMargin;
+        if (PetWalkArea.TopScreenY.HasValue) top = Mathf.Min(top, cam.ScreenToWorldPoint(new Vector3(0f, PetWalkArea.TopScreenY.Value, 0f)).y - ScreenMargin);
+        if (PetWalkArea.BottomScreenY.HasValue) bottom = Mathf.Max(bottom, cam.ScreenToWorldPoint(new Vector3(0f, PetWalkArea.BottomScreenY.Value, 0f)).y + ScreenMargin);
+        float y = BlockPet.Data.WalkLimits.ClampY(p.y, bottom, top, down, up);
         return new Vector3(x, y, p.z);
     }
+
+    /// <summary>不含游泳上下浮動的位置（判斷走到了沒用；浮動只是看起來，2026-11-30 修：以前魚要等浮到剛好的高度才算到）。</summary>
+    Vector3 BasePosition => transform.position - _swimOffset;
 
     IEnumerator StateMachine()
     {
@@ -251,7 +262,7 @@ public class AIController : MonoBehaviour, IEditModeFreezable
 
     IEnumerator RunWalking()
     {
-        while (Vector3.Distance(transform.position, _target) > 0.05f)
+        while (Vector3.Distance(BasePosition, _target) > 0.05f)
             yield return null;
         _state = State.Idle;
     }

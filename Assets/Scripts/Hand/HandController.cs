@@ -179,6 +179,7 @@ namespace BlockPet.Hand
 
         void OnDisable()
         {
+            PetWalkArea.BottomScreenY = null; // 首頁關掉：不再限制寵物下緣
             if (_selected != null) PutBack();
             Collect();
             StopWobble();
@@ -528,6 +529,8 @@ namespace BlockPet.Hand
             _barOut = Mathf.MoveTowards(_barOut, _dealt ? 1f : 0f, Time.unscaledDeltaTime / BarTime);
             float e = _barOut * _barOut * (3f - 2f * _barOut);
             _bar.anchoredPosition = new Vector2(50f, -664f - BarDrop * e);
+            // 寵物不走到底部按鈕底下（2026-11-30）：按鈕在原位時回報上緣；收起來、不在首頁就不限制
+            PetWalkArea.BottomScreenY = _home && e < 0.5f && PetWalkArea.ScreenYRange(_bar, out _, out float barTop) ? barTop : (float?)null;
             _barGroup.alpha = 1f - e;
             _barGroup.blocksRaycasts = !_dealt && _barOut < 0.5f;
 

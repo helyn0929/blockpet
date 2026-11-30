@@ -28,11 +28,16 @@ namespace BlockPet.UI
             var a = Asset();
             if (a == null || a.sprites == null || a.sprites.Length == 0) return null;
             int i = PetBreeds.Normalize(breed);
-            return i < a.sprites.Length ? a.sprites[i] : a.sprites[0];
+            var s = i < a.sprites.Length ? a.sprites[i] : a.sprites[0];
+            return s != null ? s : null; // 缺圖時回真正的 null（Unity 的假 null 不能用 ??，2026-11-30 修）
         }
 
         /// <summary>蛋的圖；沒設定回 null。</summary>
-        public static Sprite Egg() => Asset() != null ? Asset().egg : null;
+        public static Sprite Egg()
+        {
+            var a = Asset();
+            return a != null && a.egg != null ? a.egg : null;
+        }
 
         /// <summary>目前房間寵物的圖；還是蛋就是蛋（不要先露出狗）。</summary>
         public static Sprite Current()
@@ -51,6 +56,10 @@ namespace BlockPet.UI
         }
 
         /// <summary>有品種圖就用品種圖，沒有就用 fallback。</summary>
-        public static Sprite Or(Sprite fallback) => Current() ?? fallback;
+        public static Sprite Or(Sprite fallback)
+        {
+            var s = Current();
+            return s != null ? s : fallback; // 不用 ??：Unity 物件缺圖是「假 null」，?? 判斷不到（2026-11-30 修）
+        }
     }
 }

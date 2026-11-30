@@ -932,36 +932,27 @@ public partial class FirebaseManager : MonoBehaviour
 
     void DeleteRoomNode(string id, Action<bool, string> done)
     {
-        // Read members list first so we can clean up every user's room index.
-        dbRef.Child("Rooms").Child(id).Child("members").GetValueAsync().ContinueWith(tMembers =>
+        var removeTasks = new System.Collections.Generic.List<System.Threading.Tasks.Task>();
+
+        // 只刪自己的營地列表（安全規則不讓改別人的 Users/{uid}/rooms）；其他成員下次載入列表時發現營地不存在會自己移除（2026-11-30）
+        var myRooms = UserRoomsRoot();
+        if (myRooms != null) removeTasks.Add(myRooms.Child(id).RemoveValueAsync());
+
+        // Delete the entire room node.
+        removeTasks.Add(dbRef.Child("Rooms").Child(id).RemoveValueAsync());
+
+        System.Threading.Tasks.Task.WhenAll(removeTasks).ContinueWith(t =>
         {
-            var removeTasks = new System.Collections.Generic.List<System.Threading.Tasks.Task>();
-
-            if (tMembers.IsCompleted && !tMembers.IsFaulted && tMembers.Result != null && tMembers.Result.Exists)
+            bool ok = t.IsCompleted && !t.IsFaulted && !t.IsCanceled;
+            lock (_mainThreadQueue)
             {
-                foreach (var child in tMembers.Result.Children)
+                _mainThreadQueue.Enqueue(() =>
                 {
-                    string uid = child.Key;
-                    removeTasks.Add(dbRef.Child(UsersNode).Child(uid).Child("rooms").Child(id).RemoveValueAsync());
-                }
+                    if (_roomId == id)
+                        SetRoomId("");
+                    done?.Invoke(ok, ok ? null : t.Exception?.ToString());
+                });
             }
-
-            // Delete the entire room node.
-            removeTasks.Add(dbRef.Child("Rooms").Child(id).RemoveValueAsync());
-
-            System.Threading.Tasks.Task.WhenAll(removeTasks).ContinueWith(t =>
-            {
-                bool ok = t.IsCompleted && !t.IsFaulted && !t.IsCanceled;
-                lock (_mainThreadQueue)
-                {
-                    _mainThreadQueue.Enqueue(() =>
-                    {
-                        if (_roomId == id)
-                            SetRoomId("");
-                        done?.Invoke(ok, ok ? null : t.Exception?.ToString());
-                    });
-                }
-            });
         });
     }
 
@@ -1154,6 +1145,19 @@ public partial class FirebaseManager : MonoBehaviour
                 }
             }
             catch { }
+
+            // 營地已經被刪掉（meta 讀到了但不存在）：從自己的列表移除（2026-11-30；刪的人不能改別人的 Users/{uid}/rooms）
+            if (id != currentRoom)
+            {
+                bool readOk = tMeta.IsCompleted && !tMeta.IsFaulted && !tMeta.IsCanceled && tMeta.Result != null;
+                if (BlockPet.Data.RoomIndexRules.ShouldRemoveFromMyList(readOk, readOk && tMeta.Result.Exists))
+                {
+                    Debug.Log("[FirebaseManager] 營地 " + id + " 已經不存在，從我的營地列表移除");
+                    UserRoomsRoot()?.Child(id).RemoveValueAsync();
+                    done(null);
+                    return;
+                }
+            }
 
             Action<RoomPetState> finish = pet =>
             {
@@ -1675,6 +1679,7 @@ public partial class FirebaseManager : MonoBehaviour
         string room = args.Snapshot.Reference?.Parent?.Parent?.Key;
         if (string.IsNullOrEmpty(room) || room != PhotoSyncNow.ListeningRoom) return;
         lock (_photoKeys) _photoKeys[rec.fileName] = photoId;
+        NoteRoomRecord(room, rec.fileName, rec.timestamp); // 找跑錯營地的照片用（2026-11-30）
 
         // Mark seen before import to prevent re-upload echo.
         lock (_seenPhotoFileNames) _seenPhotoFileNames.Add(rec.fileName);
@@ -1831,6 +1836,7 @@ public partial class FirebaseManager : MonoBehaviour
         }
         _photoListening = false;
         _photoSyncImpl?.MarkStopped();
+        ResetRoomRecords();
     }
 
     void TryStartListeningForPetState()
@@ -2906,8 +2912,8 @@ public partial class FirebaseManager : MonoBehaviour
         }, false).ContinueWith(t =>
         {
             bool ok = !t.IsFaulted && !t.IsCanceled;
-            // Abort（已經孵化）也算成功：用現有品種
-            if (!ok) Debug.LogWarning("[FirebaseManager] 開蛋失敗：" + t.Exception?.GetBaseException().Message);
+            // Abort（已經孵化）SDK 也當成失敗，但其實是成功：用現有品種，不記警告（2026-11-30 修）；真的要寫卻失敗才警告
+            if (!ok && wrote) Debug.LogWarning("[FirebaseManager] 開蛋失敗：" + t.Exception?.GetBaseException().Message);
             int breed = BlockPet.Feed.PetBreeds.Normalize(result);
             string hatchRoom = _roomId;
             lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() =>

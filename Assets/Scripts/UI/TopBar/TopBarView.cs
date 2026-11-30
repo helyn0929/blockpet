@@ -185,7 +185,11 @@ namespace BlockPet.UI.TopBar
 
         readonly System.Collections.Generic.List<GameObject> _hiddenLegacy = new System.Collections.Generic.List<GameObject>();
 
-        void OnDisable() => SetLegacyHudVisible(true);
+        void OnDisable()
+        {
+            SetLegacyHudVisible(true);
+            PetWalkArea.TopScreenY = null; // 狀態欄關掉：不再限制寵物上緣（2026-11-30）
+        }
 
         void OnDestroy() => FirebaseManager.OnRoomChanged -= ResetRevivePrompt;
 
@@ -427,6 +431,10 @@ namespace BlockPet.UI.TopBar
             PollLiveData();
             ApplySafeArea();
             if (bar != null && !Mathf.Approximately(bar.rect.width, _lastBarWidth)) Relayout();
+
+            // 寵物不走到狀態欄底下（2026-11-30）：回報狀態欄下緣；沒顯示就不限制
+            bool barShown = home && bar != null && bar.gameObject.activeInHierarchy && !(decorating && decor.hideTopBar);
+            PetWalkArea.TopScreenY = barShown && PetWalkArea.ScreenYRange(bar, out float barMin, out _) ? barMin : (float?)null;
         }
 
         static void SetGroupVisible(CanvasGroup g, bool visible)

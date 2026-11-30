@@ -1,6 +1,6 @@
 # BlockPet 功能地圖
 
-最後掃描：2026-11-05（掃描 `Assets/` 的場景、Prefab、腳本引用）。
+最後掃描：2026-11-05（掃描 `Assets/` 的場景、Prefab、腳本引用）；2026-11-30 依程式盤點補上進化、資料分流、Analytics 等。
 新增或搬移功能時同步更新這份文件。找不到或無法從專案確認的標「待確認」。
 
 ## 場景
@@ -28,7 +28,7 @@
 ### 房間（空間）資料與選擇
 - Scene：Feed.unity（RoomPage）
 - 主要 Prefab：無（執行時建立）
-- 主要腳本：`Scripts/UI/Room/RoomRingController.cs`（轉盤選空間：點格子直接進去、搖桿推過去也能進去；彈幕；窗內固定 3 格＝選中的＋左右各一，每格 30°，2026-11-26 使用者決定，和設計 E-7 的 4 格 22.5° 不同）、`Scripts/UI/Room/RoomJoystick.cs`、`Scripts/UI/Room/RoomRingInput.cs`、`Scripts/UI/Room/RingSectorGraphic.cs`、`Scripts/FirebaseManager.cs`（建立／加入／離開／刪除空間）
+- 主要腳本：`Scripts/UI/Room/RoomRingController.cs`（轉盤選空間：點格子直接進去、搖桿推過去也能進去；彈幕；窗內固定 3 格＝選中的＋左右各一，每格 30°，2026-11-26 使用者決定，和設計 E-7 的 4 格 22.5° 不同）、`Scripts/UI/Room/RoomJoystick.cs`、`Scripts/UI/Room/RoomRingInput.cs`、`Scripts/UI/Room/RingSectorGraphic.cs`、`Scripts/FirebaseManager.cs`（建立／加入／離開／刪除空間；刪除時只刪自己的 `Users/{uid}/rooms`，其他成員載入營地列表時發現營地不存在自己移除，`RoomIndexRules`，2026-11-30）
 - 舊版：`Scripts/UI/Room/RoomUIController.cs`、`Scripts/UI/Room/RoomSelectPageController.cs`、`Scripts/UI/Room/WebView/RoomWebViewBridge.cs`、`Art/UI/Room_UI/RoomScreen.uxml`；是否還在使用待確認
 
 ### 空間資訊（點寵物頭像：成員、邀請碼、營地代碼、改名、離開）
@@ -66,16 +66,16 @@
 
 ### 寵物（移動、動畫、收集）
 - Scene：Feed.unity
-- 主要 Prefab：無；寵物是場景物件 `Zapup`（掛 `AIController`；大小＝場景裡的 scale 0.3288，2026-11-26 使用者要求放大 1.5 倍，原本 0.2192；狗和魚都是這隻，蛋跟著寵物圖一起變大）。整隻寵物一定留在畫面裡（`AIController.KeepOnScreen`，用寵物圖範圍和主相機畫面算，位置和目的地都往內推；2026-11-26）。`Assets/Prefabs/PetBase.prefab`（狗，舊餵食動畫用）2026-11-05 已從 Feed.unity 移除，檔案保留；`shiba.prefab` 沒有被任何場景引用
+- 主要 Prefab：無；寵物是場景物件 `Zapup`（掛 `AIController`；大小＝場景裡的 scale 0.3288，2026-11-26 使用者要求放大 1.5 倍，原本 0.2192；狗和魚都是這隻，蛋跟著寵物圖一起變大）。整隻寵物一定留在畫面裡（`AIController.KeepOnScreen`，用寵物圖範圍和主相機畫面算，位置和目的地都往內推；2026-11-26），也不走到狀態欄、底部按鈕底下（`PetWalkArea`：`TopBarView`、`HandController` 每幀回報邊緣，收起來就不限制；夾的算法 `WalkLimits.ClampY`；2026-11-30）。`Assets/Prefabs/PetBase.prefab`（狗，舊餵食動畫用）2026-11-05 已從 Feed.unity 移除，檔案保留；`shiba.prefab` 沒有被任何場景引用
 - 主要腳本：`Scripts/AIController.cs`（待機移動；速度＝基本 1.5 × `EconomyRules` 愛心乘數，昏倒時停住；蛋還沒開時停住 `SetEgg`；魚用游的 `SetSwimming`：範圍換成場景的 `SwimBounds`，身體上下浮動、左右輕擺）、`Scripts/PetAnimationEvents.cs`、`Scripts/PetCollectionManager.cs`（寵物資料、進化能量；名字用品種名）、`Scripts/PetEatTest.cs`（測試用，待確認）
 - 品種（新空間開蛋，2026-11-15 使用者決定，和設計 5.24 ⑦ 不同，以 `docs/superpowers/specs/2026-11-15-new-room-egg-hatch-design.md` 為準）：`Rooms/{room}/petState/petIndex`＝品種（0 一般牧羊犬 `character_dog_00`、1 茶色牧羊犬 `character_dog_01`、2 小丑魚 `character_fish_00`），品種表 `Scripts/Economy/PetBreeds.cs`（名字、狗或魚、預設背景、抽品種各 1/3）；品種圖 `Scripts/UI/PetBreedArt.cs` ＋ `Resources/Pets/PetBreedArt.asset`（頭像、轉盤、設定、空間資訊、聊天、商店、拍立得、圖鑑、旅行路上的寵物都從這裡拿圖；各畫面原本的 petSprites 只當備用）
-- 新空間開蛋：建立空間時 `petState.egg = "egg"`（沒有這個欄位＝已孵化，舊房間都是）；規則 `Scripts/Economy/EggRules.cs`（測試 `Tests/EditMode/PetBreedsTests.cs`）。蛋還沒開：營地素色底 #FFF8EC、寵物位置放一顆搖晃的蛋（`Scripts/UI/Home/CampEggView.cs`，掛在 Zapup；也負責照品種換營地寵物的圖、魚切成游的）、不能佈置、只有開房間的人能餵（`FeedGate`；其他人點蛋說「等○○來打開我」）。開房間的人餵完第一張照片 → `Scripts/UI/Home/EggHatchFlow.cs` 抽品種 → `FirebaseManager.HatchEgg`（petState transaction，已孵化就沿用）→ 開蛋畫面 `Scripts/UI/Home/HatchScreen.cs`；其他家人不播。轉盤上還是蛋的空間顯示蛋、「還沒孵化」；目前空間還是蛋時，頭像等畫面也顯示蛋（`PetBreedArt.ForCurrentRoom`），沒取名時名字是「新蛋」；寵物狀態還沒載入時先不給餵。場景元件由選單「BlockPet/Build Egg Hatch」（`Editor/Pets/EggSceneBuilder.cs`）接好
+- 新空間開蛋：建立空間時 `petState.egg = "egg"`（沒有這個欄位＝已孵化，舊房間都是）；規則 `Scripts/Economy/EggRules.cs`（測試 `Tests/EditMode/PetBreedsTests.cs`）。蛋還沒開：營地素色底 #FFF8EC、寵物位置放一顆搖晃的蛋（`Scripts/UI/Home/CampEggView.cs`，掛在 Zapup；也負責照品種換營地寵物的圖、魚切成游的）、不能佈置、只有開房間的人能餵（`FeedGate`；其他人點蛋說「等○○來打開我」）。開房間的人餵完第一張照片 → `Scripts/UI/Home/EggHatchFlow.cs` 抽品種 → `FirebaseManager.HatchEgg`（petState transaction，已孵化就沿用）→ 開蛋畫面 `Scripts/UI/Home/HatchScreen.cs`；其他家人不播。轉盤上還是蛋的空間顯示蛋、「還沒孵化」；目前空間還是蛋時，頭像等畫面也顯示蛋（`PetBreedArt.ForCurrentRoom`），沒取名時名字是「新蛋」；寵物狀態還沒載入時先不給餵、寵物先不顯示（不會閃一下狗）；還不知道開房間的人（營地 meta 晚到）也先擋、不說「等○○來打開我」（`EggRules.FeedBlocked`／`SayWait`）；開蛋結果回來時已經換營地就不播開蛋畫面（2026-11-30）。場景元件由選單「BlockPet/Build Egg Hatch」（`Editor/Pets/EggSceneBuilder.cs`）接好
 
 ### 拍照
 - Scene：Feed.unity
 - 主要 Prefab：無
 - 主要腳本：`Scripts/CameraController.cs`（WebCamTexture 拍照；數位縮放 1×～5×（裁切中間，預覽和照片一樣，兩指縮放，翻轉鏡頭回 1×）、魚眼開關（PlayerPrefs 記住））、`Scripts/CameraLensBar.cs`（快門上方的鏡頭列：魚眼｜1× 2× 3×，執行時建立，設計文件 5.27）、`Scripts/CameraUIManager.cs`（首頁／相機／相簿／聊天模式切換）
-- 照片同步（2026-11-28 資料分工規格 2.2 A）：新照片圖片寫 `PhotoBlobs/{roomId}/{photoId}`（Base64 JPEG），紀錄 `Rooms/{roomId}/SharedPhotos/{photoId}` 只有文字（`CloudPhotoText`）；收到紀錄時手機上沒有才讀一次圖片，舊紀錄還帶 `imageBase64Jpg` 就直接用；照片監聽同一個營地只啟動一次。規則 `Scripts/Data/PhotoSync.cs`（測試 `Tests/EditMode/PhotoSyncTests.cs`），Firebase 實作 `Scripts/FirebaseManager.PhotoBlobs.cs`；舊照片複製選單「BlockPet/資料/複製舊照片到 PhotoBlobs」（`Editor/Data/PhotoBlobCopyMenu.cs`，Play 模式，只複製不刪）。SharedPhotos 的 `imageBase64Jpg` 移除要 Helyn 同意（先備份 JSON）。照片屬於哪個營地看紀錄路徑，換營地後舊營地晚到的照片不放進新營地（`PhotoSync.BelongsToCurrentRoom`，2026-11-30）；刪除營地時先刪 `PhotoBlobs/{roomId}` 再刪 `Rooms/{roomId}`（`DeleteRoom`）
+- 照片同步（2026-11-28 資料分工規格 2.2 A）：新照片圖片寫 `PhotoBlobs/{roomId}/{photoId}`（Base64 JPEG），紀錄 `Rooms/{roomId}/SharedPhotos/{photoId}` 只有文字（`CloudPhotoText`）；收到紀錄時手機上沒有才讀一次圖片，舊紀錄還帶 `imageBase64Jpg` 就直接用；照片監聽同一個營地只啟動一次。規則 `Scripts/Data/PhotoSync.cs`（測試 `Tests/EditMode/PhotoSyncTests.cs`），Firebase 實作 `Scripts/FirebaseManager.PhotoBlobs.cs`；舊照片複製選單「BlockPet/資料/複製舊照片到 PhotoBlobs」（`Editor/Data/PhotoBlobCopyMenu.cs`，Play 模式，只複製不刪）。SharedPhotos 的 `imageBase64Jpg` 移除要 Helyn 同意（先備份 JSON）。照片屬於哪個營地看紀錄路徑，換營地後舊營地晚到的照片不放進新營地（`PhotoSync.BelongsToCurrentRoom`，2026-11-30）。修好之前跑錯的照片：開發工具 `Scripts/UI/Settings/WrongRoomPhotoTool.cs`（設定頁按住版本號 2 秒，只在 Development Build 和編輯器）：比對這次進營地收到的紀錄（最新 200 筆），列出跑錯的筆數；清除只從目前營地的相簿清單拿掉、先自動備份 `save_{營地}.backup-日期.json`、照片檔不刪（`PhotoSync.FindWrongRoomPhotos`、`SaveManager.RemovePhotosFromCurrentRoom`）；刪除營地時先刪 `PhotoBlobs/{roomId}` 再刪 `Rooms/{roomId}`（`DeleteRoom`）
 - 魚眼（5.27 ③；11-08 改成全片幅魚眼，沒有圓形暗角）：shader `Assets/Resources/Shaders/UIFisheye.shader`＋`Scripts/UI/FisheyeImage.cs`（套在 RawImage 上）；照片存原圖＋`PhotoMeta.fisheye` 標記（同步到營地），辨識用原圖；照片貼紙、最新貼紙、相簿縮圖、拍立得（先裁正方形、套顏色濾鏡，再套魚眼；下載的圖也有）顯示魚眼版
 - 相機模式的按鈕：沿用首頁舊按鈕物件 HomePage / Button(album)、Button(chat)，由 `CameraUIManager` 換圖示和功能：Button(album)＝關閉相機（拍完是重拍），Button(chat)＝翻轉鏡頭。使用中（2026-11-05 確認）；首頁模式下這兩顆不再使用
 
@@ -211,12 +211,14 @@
 
 ### 測試
 - Scene：無
-- 主要腳本：`Assets/Tests/EditMode/`（`BlockPet.Tests.EditMode.asmdef`，引用 `BlockPet.Economy`、`BlockPet.Travel`、`BlockPet.Home`、`BlockPet.Polaroid`、`BlockPet.Outfit`）：`SampleTest.cs`、`EconomyRulesTests.cs`（經濟規格第 2 節驗收條件）、`WantScheduleTests.cs`（現在想吃時段）、`DexRulesTests.cs`（圖鑑規則）、`TravelMapGenTests.cs`（旅行地圖生成，期望值用設計稿原程式算）、`CampFriendRulesTests.cs`（地圖格子）、`PostcardRulesTests.cs`（寄明信片）、`TripRulesTests.cs`（旅行時間與階段）、`StickerRulesTests.cs`（首頁照片貼紙）、`PolaroidRulesTests.cs`（拍立得規則與濾鏡）、`OutfitRulesTests.cs`（穿搭部位、限定月份、商店狀態）；執行 `scripts/run-tests.sh`
+- 主要腳本：`Assets/Tests/EditMode/`（`BlockPet.Tests.EditMode.asmdef`，引用 `BlockPet.Economy`、`BlockPet.Travel`、`BlockPet.Home`、`BlockPet.Polaroid`、`BlockPet.Outfit`、`BlockPet.CampGrid`、`BlockPet.Data`）：`PhotoSyncTests.cs`（照片下載、跑錯營地）、`ChatFeedTests.cs`（聊天讀取）、`AnalyticsEventsTests.cs`（Analytics 事件）、`RoomCleanupTests.cs`（營地列表善後、跑錯營地照片、寵物走路範圍）、`PetBreedsTests.cs`（品種、開蛋）、`EvolutionRulesTests.cs`、`FurnitureLikeRulesTests.cs`、`CampGridRulesTests.cs`、`CampSceneRulesTests.cs`、`SampleTest.cs`、`EconomyRulesTests.cs`（經濟規格第 2 節驗收條件）、`WantScheduleTests.cs`（現在想吃時段）、`DexRulesTests.cs`（圖鑑規則）、`TravelMapGenTests.cs`（旅行地圖生成，期望值用設計稿原程式算）、`CampFriendRulesTests.cs`（地圖格子）、`PostcardRulesTests.cs`（寄明信片）、`TripRulesTests.cs`（旅行時間與階段）、`StickerRulesTests.cs`（首頁照片貼紙）、`PolaroidRulesTests.cs`（拍立得規則與濾鏡）、`OutfitRulesTests.cs`（穿搭部位、限定月份、商店狀態）；執行 `scripts/run-tests.sh`
 
 ## 規劃中、專案裡找不到程式的功能
 
 | 功能 | 狀態 |
 |---|---|
-| 進化分支 | 待確認（找不到；`PetCollectionManager` 只有進化能量） |
-| 抽蛋 | 待確認（找不到） |
-| 推播 | 有 `Editor/com.unity.mobile.notifications` 設定資料夾；遊戲腳本待確認（找不到） |
+| 抽蛋、蛋籃（5.24 ①～⑥） | 沒做；商店寵物蛋分頁只能直接買指定的蛋，買了沒地方用 |
+| 畢業、下一代（5.18 ②③） | 沒做（Analytics 事件 `pet_graduate` 先定義） |
+| 營地數量上限與付費解鎖（5.18 ①、5.24 ⑧） | 沒做 |
+| 特殊反應（5.2：派對、殭屍、過胖、拉肚子、每日活動） | 沒做 |
+| 推播 | 沒做（有 `Editor/com.unity.mobile.notifications` 設定資料夾；設定頁通知開關只存在手機）；目前只有 App 內通知 |

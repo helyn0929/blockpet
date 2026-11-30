@@ -10,6 +10,26 @@ namespace BlockPet.Data
         void Fetch(string roomId, string photoId, Action<byte[]> done);
     }
 
+    /// <summary>手機存檔裡的一張照片（找跑錯營地的照片用）：time＝拍照時間（可比大小的數字）。</summary>
+    public readonly struct LocalPhoto
+    {
+        public readonly string fileName;
+        public readonly long time;
+        public readonly string takerUserId;
+        public LocalPhoto(string fileName, long time, string takerUserId) { this.fileName = fileName; this.time = time; this.takerUserId = takerUserId; }
+    }
+
+    /// <summary>找跑錯營地照片的結果。</summary>
+    public sealed class WrongRoomReport
+    {
+        /// <summary>別人拍的、不屬於這個營地：可以清。</summary>
+        public readonly List<string> wrongRoom = new List<string>();
+        /// <summary>自己拍的、營地紀錄裡沒有：可能跑錯，也可能是上傳失敗，讓使用者決定。</summary>
+        public readonly List<string> wrongRoomMine = new List<string>();
+        /// <summary>比收到的最舊紀錄還舊：無法確認，不清。</summary>
+        public readonly List<string> unknown = new List<string>();
+    }
+
     /// <summary>照片紀錄收到後要做什麼。</summary>
     public enum PhotoSyncAction
     {
@@ -56,6 +76,27 @@ namespace BlockPet.Data
         /// </summary>
         public static bool BelongsToCurrentRoom(string recordRoom, string currentRoom, string saveRoom) =>
             !string.IsNullOrEmpty(recordRoom) && recordRoom == currentRoom && recordRoom == saveRoom;
+
+        /// <summary>
+        /// 找出這個營地手機存檔裡跑錯營地的照片（2026-11-30，換營地時舊營地晚到的照片被放進新營地）：
+        /// records＝這次監聽收到的營地照片紀錄（fileName）；oldestRecordTime＝收到的紀錄裡最舊的時間（0＝還沒收到）。
+        /// 在紀錄裡＝屬於這裡；不在、而且比最舊紀錄新＝跑錯（自己拍的另外列）；比最舊紀錄舊＝不知道。
+        /// </summary>
+        public static WrongRoomReport FindWrongRoomPhotos(IEnumerable<LocalPhoto> local, ICollection<string> records, long oldestRecordTime, string me)
+        {
+            var r = new WrongRoomReport();
+            if (local == null) return r;
+            bool haveRecords = records != null && records.Count > 0 && oldestRecordTime > 0;
+            foreach (var p in local)
+            {
+                if (string.IsNullOrEmpty(p.fileName)) continue;
+                if (haveRecords && records.Contains(p.fileName)) continue;
+                if (!haveRecords || p.time < oldestRecordTime) { r.unknown.Add(p.fileName); continue; }
+                if (!string.IsNullOrEmpty(me) && p.takerUserId == me) r.wrongRoomMine.Add(p.fileName);
+                else r.wrongRoom.Add(p.fileName);
+            }
+            return r;
+        }
 
         public static PhotoSyncAction Decide(bool hasLocal, bool hasInlineImage) =>
             hasLocal ? PhotoSyncAction.Skip : hasInlineImage ? PhotoSyncAction.UseInline : PhotoSyncAction.FetchBlob;

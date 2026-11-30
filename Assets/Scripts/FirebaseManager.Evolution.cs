@@ -127,7 +127,15 @@ public partial class FirebaseManager
             lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() =>
             {
                 if (room != _roomId) { done?.Invoke(null, false); return; }
-                if (claimed && ok) { CurrentEvolution = mine; EvolutionLoaded = true; done?.Invoke(mine, true); return; }
+                if (claimed && ok)
+                {
+                    CurrentEvolution = mine; EvolutionLoaded = true;
+                    // Analytics（2026-11-30）：只有判定進化的那台記；進化型、主色類別
+                    var cats = BlockPet.Feed.PetPreferences.Categories;
+                    GameAnalytics.Log(BlockPet.Data.AnalyticsEvents.PetEvolve(room, mine.type, mine.main >= 0 && mine.main < cats.Length ? cats[mine.main] : ""));
+                    done?.Invoke(mine, true);
+                    return;
+                }
                 if (existing != null) { done?.Invoke(existing, false); return; }
                 done?.Invoke(null, false);
             });

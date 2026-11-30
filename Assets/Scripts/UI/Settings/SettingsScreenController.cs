@@ -717,7 +717,30 @@ namespace BlockPet.UI.Settings
 
             var ver = Place(_content, "Version", 0, 0, DesignW, 16);
             _version = Label(ver, 0, 0, DesignW, 16, "", 11, Muted2, TextAlignmentOptions.Center);
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            // Crashlytics 測試（隱藏，2026-11-30）：連點版本號 7 下，第 7 下丟一個測試例外；只在開發版和編輯器編進去，正式版自動拿掉
+            var hit = ver.gameObject.AddComponent<Image>();
+            hit.color = new Color(0, 0, 0, 0);
+            ver.gameObject.AddComponent<Button>().onClick.AddListener(OnVersionTapped);
+#endif
         }
+
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+        int _versionTaps;
+        float _versionTapAt;
+
+        void OnVersionTapped()
+        {
+            if (Time.unscaledTime - _versionTapAt > 1.5f) _versionTaps = 0;
+            _versionTapAt = Time.unscaledTime;
+            _versionTaps++;
+            if (_versionTaps >= 4 && _versionTaps < 7) Toast($"再點 {7 - _versionTaps} 下送出 Crashlytics 測試");
+            if (_versionTaps < 7) return;
+            _versionTaps = 0;
+            Toast("送出 Crashlytics 測試，重開 App 後幾分鐘內會出現在主控台");
+            GameAnalytics.TestCrash();
+        }
+#endif
 
         void BuildProfile()
         {

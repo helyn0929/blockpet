@@ -95,6 +95,7 @@ public partial class FirebaseManager : MonoBehaviour
             if (dependencyStatus == DependencyStatus.Available) {
                 try {
                 FirebaseApp app = FirebaseApp.DefaultInstance;
+                GameAnalytics.Init(); // Analytics、Crashlytics（2026-11-30）
                 var db = FirebaseDatabase.GetInstance(app, "https://blockpet-fc23b-default-rtdb.firebaseio.com/");
                 db.SetPersistenceEnabled(true);
                 dbRef = db.RootReference;
@@ -238,6 +239,7 @@ public partial class FirebaseManager : MonoBehaviour
         if (auth == null) return;
         string uid = auth.CurrentUser?.UserId;
         Debug.Log($"[FirebaseManager] AuthStateChanged: uid={uid ?? "null"}");
+        GameAnalytics.SetUser(uid); // 只放 uid（2026-11-30）
 
         if (uid != null && !_loginNotified)
         {
@@ -792,6 +794,11 @@ public partial class FirebaseManager : MonoBehaviour
             done?.Invoke(false, "roomId empty");
             return;
         }
+        {
+            // Analytics（2026-11-30）：成功才記
+            var inner = done;
+            done = (ok, err) => { if (ok) GameAnalytics.Log(BlockPet.Data.AnalyticsEvents.RoomCreate(id)); inner?.Invoke(ok, err); };
+        }
 
         var meta = new RoomMeta
         {
@@ -857,6 +864,11 @@ public partial class FirebaseManager : MonoBehaviour
             done?.Invoke(false, "roomId empty");
             return;
         }
+        {
+            // Analytics（2026-11-30）：成功才記
+            var inner = done;
+            done = (ok, err) => { if (ok) GameAnalytics.Log(BlockPet.Data.AnalyticsEvents.RoomJoin(id)); inner?.Invoke(ok, err); };
+        }
 
         // Ensure room exists by reading meta once.
         dbRef.Child("Rooms").Child(id).Child("meta").GetValueAsync().ContinueWith(t =>
@@ -901,6 +913,11 @@ public partial class FirebaseManager : MonoBehaviour
         {
             done?.Invoke(false, "roomId empty");
             return;
+        }
+        {
+            // Analytics（2026-11-30）：成功才記
+            var inner = done;
+            done = (ok, err) => { if (ok) GameAnalytics.Log(BlockPet.Data.AnalyticsEvents.RoomLeave(id, deleted: true)); inner?.Invoke(ok, err); };
         }
 
         // 先刪這個營地的照片圖片 PhotoBlobs/{id}（2026-11-30）：規則要還是成員才能刪，所以要在刪 Rooms/{id}（含 members）之前。
@@ -964,6 +981,11 @@ public partial class FirebaseManager : MonoBehaviour
         {
             done?.Invoke(false, "roomId empty");
             return;
+        }
+        {
+            // Analytics（2026-11-30）：成功才記
+            var inner = done;
+            done = (ok, err) => { if (ok) GameAnalytics.Log(BlockPet.Data.AnalyticsEvents.RoomLeave(id, deleted: false)); inner?.Invoke(ok, err); };
         }
 
         string uid = auth.CurrentUser.UserId;
@@ -2702,6 +2724,9 @@ public partial class FirebaseManager : MonoBehaviour
         }
     }
 
+    /// <summary>目前房間寵物上次餵食或復活的時間（伺服器毫秒）；還沒載入是 0。死亡事件用來分辨是哪一次死亡。</summary>
+    public long RoomHeartsAt => _petState != null ? _petState.heartsAt : 0;
+
     /// <summary>目前房間寵物的愛心（0～5，半顆）；還沒載入房間寵物時回傳 -1。</summary>
     public float GetRoomHeartsNow()
     {
@@ -2884,7 +2909,13 @@ public partial class FirebaseManager : MonoBehaviour
             // Abort（已經孵化）也算成功：用現有品種
             if (!ok) Debug.LogWarning("[FirebaseManager] 開蛋失敗：" + t.Exception?.GetBaseException().Message);
             int breed = BlockPet.Feed.PetBreeds.Normalize(result);
-            lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => done?.Invoke(ok || !wrote, breed));
+            string hatchRoom = _roomId;
+            lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() =>
+            {
+                // Analytics：只有真的開蛋（寫入品種）的那台記
+                if (ok && wrote) GameAnalytics.Log(BlockPet.Data.AnalyticsEvents.PetHatch(hatchRoom, breed, BlockPet.Feed.PetBreeds.Kind(breed)));
+                done?.Invoke(ok || !wrote, breed);
+            });
         });
     }
 

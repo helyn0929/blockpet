@@ -499,6 +499,7 @@ public partial class FirebaseManager
             dbRef.UpdateChildrenAsync(updates).ContinueWith(t =>
             {
                 if (t.IsFaulted) Debug.LogWarning("[FirebaseManager] 寄明信片失敗（Firebase 規則要允許 postcards／postcardImg／sent）：" + t.Exception?.GetBaseException()?.Message);
+                else if (!t.IsCanceled) OnMain(() => GameAnalytics.Log(BlockPet.Data.AnalyticsEvents.PostcardSend(me, friend.roomId))); // Analytics（2026-11-30）
             });
         });
     }

@@ -96,6 +96,12 @@
 - 主要腳本：`Scripts/UI/Album/AlbumScreenController.cs`（點照片開拍立得分割畫面）、`Scripts/UI/Album/PhotoExport.cs`（圖片存相簿、分享；拍立得下載用）
 - 舊版：`Scripts/AlbumUI.cs`、`Scripts/AlbumUI_Legacy.cs`、`Scripts/UI/Album/AlbumUIManager.cs`、`Scripts/UI/Album/PhotoItemClick.cs`（舊相簿格子點照片，改開拍立得）、`Scripts/AlbumPanelToggle.cs`（已不使用：首頁相簿按鈕已拿掉，`CameraUIManager` 執行時會把它關掉）；`Resources/UI/watermark_blockpet.bytes`（舊照片檢視的浮水印，已不使用）
 
+### Analytics 與 Crashlytics（2026-11-30，Firebase 13.12.0，目前只出 iOS）
+- 送出：`Scripts/Analytics/GameAnalytics.cs`（`FirebaseManager` 初始化時 `Init`：開 Analytics 收集、C# 沒接住的例外當當機回報；登入設 uid）
+- 事件內容：`Scripts/Data/AnalyticsEvents.cs`（測試 `Tests/EditMode/AnalyticsEventsTests.cs`）：只放 ID 和類別。room_create／room_join／room_leave（deleted）、pet_hatch（開蛋那台）、pet_evolve（判定那台）、pet_graduate（畢業還沒做，先定義）、pet_death（每台手機每次死亡記一次，`PetHealthManager`）、postcard_send、photo_feed（類別、是否命中）
+- Crashlytics 測試：設定頁連點版本號 7 下（只在 Development Build 和編輯器，正式版自動拿掉）；編輯器不會上傳
+- Android Resolver 還沒跑（之後做 Android 再處理）
+
 ### 聊天室
 - 讀多少（2026-11-28 資料分工規格 2.2 B，方案 2）：進入營地讀一次最新 50 則＋只收新訊息的小監聽（timestamp 從進入營地的時間開始）；打開聊天室監聽最新 50 則、「看更早的訊息」再從伺服器讀 50 則；離開聊天室停止聊天室監聽、保留小監聽。規則 `Scripts/Data/ChatFeed.cs`（獨立組件 `BlockPet.Data`，測試 `Tests/EditMode/ChatFeedTests.cs`），Firebase 實作 `Scripts/FirebaseManager.ChatFeed.cs`；轉盤彈幕只讀最新 5 則（`GetRecentChat`）
 - Scene：Feed.unity（ChatPage）

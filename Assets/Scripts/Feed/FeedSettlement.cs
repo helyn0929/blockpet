@@ -64,6 +64,7 @@ namespace BlockPet.Feed
             if (health != null) health.AddHearts(EconomyRules.Heal(r.hit));
             FirebaseManager.Instance?.AddRoomCoins(r.coins, r.hit ? "photo_hit" : "photo");
 
+            GameAnalytics.Log(BlockPet.Data.AnalyticsEvents.PhotoFeed(FirebaseManager.Instance?.RoomId, r.category, r.hit)); // Analytics（2026-11-30）
             Debug.Log($"[FeedSettlement] {r.category ?? "未辨識"} / 想吃 {r.want ?? "-"} → {(r.hit ? "命中" : "沒命中")} 愛心 {hearts:0.#}→{r.heartsAfter:0.#}，+{r.coins} 金幣（×{r.multiplier:0.0}）");
             OnSettled?.Invoke(r);
         }

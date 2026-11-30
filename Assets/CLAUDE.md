@@ -109,6 +109,10 @@
 - 各自看自己所在地的天氣，只改外觀和寵物動作，不影響數值、不寫入遊戲資料；沒有定位就一直是晴天。
 - 資料來源 Open-Meteo（2026-10-30 定案；免費版限非商業，上架前要改付費或換來源）；位置只取到城市等級、不上傳；約 30 分鐘更新（`WeatherService`）。
 
+### Analytics 與 Crashlytics（2026-11-30）
+- 自訂事件只追蹤資料庫沒記錄的：建立／加入／離開營地、寵物孵化／進化／畢業／死亡、寄出明信片、餵照片（類別、是否命中現在想吃）。事件裡只放 ID 和類別，不放照片、名字、聊天內容（`AnalyticsEvents`）。
+- Crashlytics 測試鈕藏在設定頁版本號（連點 7 下），只編進開發版，正式版自動拿掉。
+
 ### 手機桌面小工具（設計文件 5.22）
 - iOS 小工具在 `ios-widget/BlockPetWidget/`，Build iOS 時由 `iOSWidgetPostBuild` 加進 Xcode。
 - 資料：App 寫進 App Group `group.com.linnTech.blockpet` 的 widget/（`WidgetSync`：state.json＋latest.jpg），顯示最後進入的營地。

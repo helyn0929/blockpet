@@ -29,7 +29,7 @@ XML="$OUT/editmode-results.xml"
 LOG="$OUT/editmode.log"
 
 if [ ! -x "$UNITY" ]; then
-  echo "找不到 Unity $VERSION：$UNITY"
+  echo "找不到 Unity ${VERSION}：$UNITY"
   echo "請用 Unity Hub 安裝這個版本，或設定 UNITY_PATH。"
   exit 2
 fi
@@ -59,7 +59,7 @@ fi
 mkdir -p "$OUT"
 rm -f "$XML"
 
-echo "Unity $VERSION：執行 EditMode 測試…（第一次會比較久，記錄在 Logs/TestResults/editmode.log）"
+echo "Unity ${VERSION}：執行 EditMode 測試…（第一次會比較久，記錄在 Logs/TestResults/editmode.log）"
 "$UNITY" -batchmode -nographics \
   -projectPath "$PROJECT" \
   -runTests -testPlatform EditMode \
@@ -69,7 +69,7 @@ code=$?
 
 if [ ! -f "$XML" ]; then
   echo ""
-  echo "測試沒有跑起來（Unity 結束碼 $code），沒有產生結果檔。"
+  echo "測試沒有跑起來（Unity 結束碼 ${code}），沒有產生結果檔。"
   echo "常見原因：編譯錯誤、授權問題。Log 最後幾行："
   echo "──────────"
   grep -E "error CS|Error|error" "$LOG" | tail -n 15
@@ -112,7 +112,7 @@ PS
     exit 2
   fi
   echo ""
-  echo "通過：$passed　失敗：$failed　略過：$skipped"
+  echo "通過：${passed}　失敗：${failed}　略過：$skipped"
   if [ "$failed" -gt 0 ]; then
     echo "失敗的測試："
     printf '%s\n' "$rows" | awk -F'\t' '$1=="F"{print "  ✗ " $2; if ($3 != "") print "      " $3}'

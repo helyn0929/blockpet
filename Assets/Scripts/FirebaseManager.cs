@@ -27,12 +27,7 @@ public partial class FirebaseManager : MonoBehaviour
 
     DatabaseReference dbRef;
     FirebaseAuth auth;
-    bool _chatListening;
-    Query _chatQuery;
-    bool _chatInitialLoaded;
-    EventHandler<ChildChangedEventArgs> _chatChildAddedHandler;
-    EventHandler<ChildChangedEventArgs> _chatChildChangedHandler;
-    EventHandler<ChildChangedEventArgs> _chatChildRemovedHandler;
+    // 聊天監聽在 FirebaseManager.ChatFeed.cs（2026-11-28 資料分工 2.2 B）
     bool _photoListening;
     Query _photoQuery;
     readonly HashSet<string> _seenPhotoFileNames = new HashSet<string>();
@@ -76,8 +71,13 @@ public partial class FirebaseManager : MonoBehaviour
     IAppleAuthManager _appleAuthManager;
 #endif
 
+    int _mainThreadId = -1;
+    /// <summary>現在是不是主執行緒（Firebase 初始化的 ContinueWith 在背景執行緒）。</summary>
+    bool IsMainThread => _mainThreadId < 0 || System.Threading.Thread.CurrentThread.ManagedThreadId == _mainThreadId;
+
     void Awake()
     {
+        _mainThreadId = System.Threading.Thread.CurrentThread.ManagedThreadId;
 #if UNITY_IOS
         if (AppleAuthManager.IsCurrentPlatformSupported)
             _appleAuthManager = new AppleAuthManager(new PayloadDeserializer());
@@ -903,6 +903,18 @@ public partial class FirebaseManager : MonoBehaviour
             return;
         }
 
+        // 先刪這個營地的照片圖片 PhotoBlobs/{id}（2026-11-30）：規則要還是成員才能刪，所以要在刪 Rooms/{id}（含 members）之前。
+        // 刪失敗（例如規則還沒加）也照樣刪空間，只記警告。
+        dbRef.Child(PhotoBlobsNode).Child(id).RemoveValueAsync().ContinueWith(tBlobs =>
+        {
+            if (tBlobs.IsFaulted || tBlobs.IsCanceled)
+                Debug.LogWarning("[FirebaseManager] 刪除營地照片圖片 PhotoBlobs/" + id + " 失敗：" + (tBlobs.Exception?.GetBaseException().Message ?? "canceled"));
+            DeleteRoomNode(id, done);
+        });
+    }
+
+    void DeleteRoomNode(string id, Action<bool, string> done)
+    {
         // Read members list first so we can clean up every user's room index.
         dbRef.Child("Rooms").Child(id).Child("members").GetValueAsync().ContinueWith(tMembers =>
         {
@@ -1338,7 +1350,7 @@ public partial class FirebaseManager : MonoBehaviour
             done?.Invoke(mine);
             return;
         }
-        int scan = Mathf.Max(count * 8, 40);
+        int scan = count; // 2.2 B：轉盤彈幕只讀最新幾則（原本 count×8、至少 40）；照片訊息會被濾掉，可能少於 count 則
         dbRef.Child("Rooms").Child(roomId).Child("Chat").OrderByChild("timestamp").LimitToLast(scan)
             .GetValueAsync().ContinueWith(t =>
             {
@@ -1504,90 +1516,6 @@ public partial class FirebaseManager : MonoBehaviour
         });
     }
 
-    void TryStartListeningForMessages()
-    {
-        if (_chatListening) return;
-        if (string.IsNullOrEmpty(_roomId)) return;
-        if (dbRef == null || auth == null)
-            return;
-        if (auth.CurrentUser == null)
-        {
-#if UNITY_EDITOR
-            Debug.Log("[FirebaseManager] Chat listen skipped: not signed in (auth.CurrentUser is null).");
-#endif
-            return;
-        }
-
-        _chatListening = true;
-
-        // Global history: explicitly fetch, then start live updates.
-        _chatQuery = RoomRoot().Child("Chat")
-            .OrderByChild("timestamp")
-            .LimitToLast(200);
-
-        // Capture the query reference so the async callback can verify it is still
-        // the active query when it fires — guards against the race condition where
-        // SetRoomId() switches rooms while GetValueAsync() is still in flight.
-        var capturedQuery = _chatQuery;
-
-        capturedQuery.GetValueAsync().ContinueWith(t =>
-        {
-            if (t.IsFaulted)
-            {
-                Debug.LogError("[FirebaseManager] Chat history GetValueAsync failed: " + (t.Exception?.Flatten().InnerException?.Message ?? t.Exception?.ToString()));
-                lock (_mainThreadQueue)
-                    _mainThreadQueue.Enqueue(() => { if (ReferenceEquals(_chatQuery, capturedQuery)) ResetChatListenState(); });
-                return;
-            }
-            if (t.IsCanceled)
-            {
-                Debug.LogWarning("[FirebaseManager] Chat history GetValueAsync canceled.");
-                lock (_mainThreadQueue)
-                    _mainThreadQueue.Enqueue(() => { if (ReferenceEquals(_chatQuery, capturedQuery)) ResetChatListenState(); });
-                return;
-            }
-
-            var snap = t.Result;
-            lock (_mainThreadQueue)
-            {
-                _mainThreadQueue.Enqueue(() =>
-                {
-                    // If the query was replaced (room switched mid-flight), discard this result.
-                    if (!_chatListening || !ReferenceEquals(_chatQuery, capturedQuery))
-                        return;
-
-                    if (snap != null && snap.ChildrenCount > 0)
-                    {
-                        foreach (var child in snap.Children)
-                        {
-                            string json = child.GetRawJsonValue();
-                            ChatMessage msg = json != null ? JsonUtility.FromJson<ChatMessage>(json) : null;
-                            if (msg != null && ChatUIHandler.Instance != null)
-                                ChatUIHandler.Instance.DisplayMessage(msg);
-                            UpsertChatEntry(ParseChatEntry(child));
-                        }
-                    }
-
-                    if (!_chatListening || !ReferenceEquals(_chatQuery, capturedQuery))
-                        return;
-
-                    _chatInitialLoaded = true;
-                    // Capture the query so the ChildAdded callback can detect stale
-                    // deliveries that arrive after a room switch. The lambda stores
-                    // qForHandler and checks it on the main thread before displaying.
-                    var qForHandler = capturedQuery;
-                    _chatChildAddedHandler = (sender2, args2) => HandleChildAddedForQuery(args2, qForHandler);
-                    _chatQuery.ChildAdded += _chatChildAddedHandler;
-                    // 按 emoji（reactions 變了）與收回訊息
-                    _chatChildChangedHandler = (s3, a3) => HandleChatChildChanged(a3, qForHandler);
-                    _chatChildRemovedHandler = (s4, a4) => HandleChatChildRemoved(a4, qForHandler);
-                    _chatQuery.ChildChanged += _chatChildChangedHandler;
-                    _chatQuery.ChildRemoved += _chatChildRemovedHandler;
-                });
-            }
-        });
-    }
-
     // SharedPhotos 底下 fileName → push key（補寫類別用）
     readonly Dictionary<string, string> _photoKeys = new Dictionary<string, string>();
 
@@ -1631,17 +1559,23 @@ public partial class FirebaseManager : MonoBehaviour
 
     void TryStartListeningForPhotos()
     {
-        if (_photoListening) return;
+        // 初始化從背景執行緒呼叫：丟回主執行緒，免得和登入、進營地同時開兩次同一個查詢（desktop SDK 會斷言，2026-11-30）
+        if (!IsMainThread) { OnMain(TryStartListeningForPhotos); return; }
+        // 同一個營地只啟動一次（2.2 B）；換營地時 SetRoomId 會先 StopPhotoListening
+        if (_photoListening && !PhotoSyncNow.ShouldStartListening(_roomId)) return;
+        if (_photoListening) StopPhotoListening();
         if (!enableCloudPhotoSync) return;
         if (string.IsNullOrEmpty(_roomId)) return;
         if (dbRef == null || auth == null) return;
         if (auth.CurrentUser == null) return;
 
         _photoListening = true;
+        PhotoSyncNow.MarkListening(_roomId);
 
+        // 紀錄只有文字（新照片的圖片在 PhotoBlobs）；舊紀錄在 imageBase64Jpg 拿掉前仍會帶著圖片
         _photoQuery = RoomRoot().Child("SharedPhotos")
             .OrderByChild("timestamp")
-            .LimitToLast(200);
+            .LimitToLast(BlockPet.Data.PhotoSync.ListenLimit);
 
         // Listen for new photos (we don't need a separate initial fetch; ChildAdded will include existing ones too).
         _photoQuery.ChildAdded += HandlePhotoChildAdded;
@@ -1670,7 +1604,7 @@ public partial class FirebaseManager : MonoBehaviour
         if (jpg == null || jpg.Length == 0)
             return;
 
-        var rec = new CloudPhotoRecord
+        var rec = new CloudPhotoText
         {
             fileName = meta.fileName,
             timestamp = meta.timestamp,
@@ -1681,15 +1615,9 @@ public partial class FirebaseManager : MonoBehaviour
             categoryConfidence = meta.categoryConfidence,
             categoryVersion = meta.categoryVersion,
             fisheye = meta.fisheye,
-            imageBase64Jpg = Convert.ToBase64String(jpg)
         };
-
-        string json = JsonUtility.ToJson(rec);
-        RoomRoot().Child("SharedPhotos").Push().SetRawJsonValueAsync(json).ContinueWith(t =>
-        {
-            if (t.IsFaulted)
-                Debug.LogError("[FirebaseManager] Upload photo failed: " + (t.Exception?.Flatten().InnerException?.Message ?? t.Exception?.ToString()));
-        });
+        // 2.2 A：圖片寫 PhotoBlobs/{room}/{photoId}，紀錄（只有文字）寫 SharedPhotos/{photoId}；圖片先寫好，別人收到紀錄時才讀得到
+        UploadPhotoWithBlob(_roomId, rec, Convert.ToBase64String(jpg));
 
         // 聊天室也出現一則「餵了 寵物 一張照片」，大家可以按 emoji、回覆
         SendChatMessage(new ChatMessage(GetDisplayName(), meta.caption ?? "")
@@ -1716,40 +1644,65 @@ public partial class FirebaseManager : MonoBehaviour
 
         CloudPhotoRecord rec = null;
         try { rec = JsonUtility.FromJson<CloudPhotoRecord>(json); } catch { rec = null; }
-        if (rec == null || string.IsNullOrEmpty(rec.fileName) || string.IsNullOrEmpty(rec.imageBase64Jpg))
+        if (rec == null || string.IsNullOrEmpty(rec.fileName))
             return;
 
-        lock (_photoKeys) _photoKeys[rec.fileName] = args.Snapshot.Key;
+        string photoId = args.Snapshot.Key;
+        // 這筆是哪個營地的：看紀錄路徑 Rooms/{room}/SharedPhotos/{photoId}，不看「現在在聽哪個」
+        //（換營地後舊查詢晚到的事件，以前會被放進新營地的相簿，2026-11-30 修）
+        string room = args.Snapshot.Reference?.Parent?.Parent?.Key;
+        if (string.IsNullOrEmpty(room) || room != PhotoSyncNow.ListeningRoom) return;
+        lock (_photoKeys) _photoKeys[rec.fileName] = photoId;
 
         // Mark seen before import to prevent re-upload echo.
-        if (!_seenPhotoFileNames.Contains(rec.fileName))
-            _seenPhotoFileNames.Add(rec.fileName);
+        lock (_seenPhotoFileNames) _seenPhotoFileNames.Add(rec.fileName);
 
-        // If already have it locally, ignore.
-        if (SaveManager.Instance?.data?.photos != null && SaveManager.Instance.data.photos.Exists(p => p != null && p.fileName == rec.fileName))
-            return;
-
-        byte[] bytes = null;
-        try { bytes = Convert.FromBase64String(rec.imageBase64Jpg); } catch { bytes = null; }
-        if (bytes == null || bytes.Length == 0) return;
+        // 舊紀錄還帶著圖片：在背景先轉好（手機上已經有就不轉）
+        bool inline = !string.IsNullOrEmpty(rec.imageBase64Jpg);
+        byte[] inlineBytes = null;
+        if (inline && !HasLocalPhoto(rec.fileName))
+        {
+            try { inlineBytes = Convert.FromBase64String(rec.imageBase64Jpg); } catch { inlineBytes = null; }
+            inline = inlineBytes != null && inlineBytes.Length > 0;
+        }
 
         lock (_mainThreadQueue)
         {
             _mainThreadQueue.Enqueue(() =>
             {
-                if (SaveManager.Instance == null) return;
-                var meta = new PhotoMeta(rec.fileName, rec.takerAvatarFileName);
-                if (!string.IsNullOrEmpty(rec.timestamp))
-                    meta.timestamp = rec.timestamp;
-                meta.takerUserId = rec.userId;
-                meta.takerName = rec.displayName;
-                meta.category = rec.category;
-                meta.categoryConfidence = rec.categoryConfidence;
-                meta.categoryVersion = rec.categoryVersion;
-                meta.fisheye = rec.fisheye;
-                SaveManager.Instance.ImportPhotoFromCloud(meta, bytes);
+                if (SaveManager.Instance == null || PhotoSyncNow.ListeningRoom != room
+                    || !BlockPet.Data.PhotoSync.BelongsToCurrentRoom(room, _roomId, SaveManager.Instance.CurrentRoomId)) return;
+                // 2.2 A：手機上有就不下載；舊紀錄帶著圖片直接用；新紀錄才去 PhotoBlobs 讀一次
+                var action = PhotoSyncNow.Handle(room, photoId, HasLocalPhoto(rec.fileName), inline, bytes =>
+                {
+                    if (bytes != null && bytes.Length > 0 && SaveManager.Instance != null
+                        && BlockPet.Data.PhotoSync.BelongsToCurrentRoom(room, _roomId, SaveManager.Instance.CurrentRoomId))
+                        ImportCloudPhoto(rec, bytes);
+                });
+                if (action == BlockPet.Data.PhotoSyncAction.UseInline) ImportCloudPhoto(rec, inlineBytes);
             });
         }
+    }
+
+    static bool HasLocalPhoto(string fileName)
+    {
+        var photos = SaveManager.Instance?.data?.photos;
+        return photos != null && photos.Exists(p => p != null && p.fileName == fileName);
+    }
+
+    void ImportCloudPhoto(CloudPhotoRecord rec, byte[] bytes)
+    {
+        if (SaveManager.Instance == null || bytes == null || bytes.Length == 0 || HasLocalPhoto(rec.fileName)) return;
+        var meta = new PhotoMeta(rec.fileName, rec.takerAvatarFileName);
+        if (!string.IsNullOrEmpty(rec.timestamp))
+            meta.timestamp = rec.timestamp;
+        meta.takerUserId = rec.userId;
+        meta.takerName = rec.displayName;
+        meta.category = rec.category;
+        meta.categoryConfidence = rec.categoryConfidence;
+        meta.categoryVersion = rec.categoryVersion;
+        meta.fisheye = rec.fisheye;
+        SaveManager.Instance.ImportPhotoFromCloud(meta, bytes);
     }
 
     [Serializable]
@@ -1855,10 +1808,12 @@ public partial class FirebaseManager : MonoBehaviour
             _photoQuery = null;
         }
         _photoListening = false;
+        _photoSyncImpl?.MarkStopped();
     }
 
     void TryStartListeningForPetState()
     {
+        if (!IsMainThread) { OnMain(TryStartListeningForPetState); return; } // 初始化從背景執行緒呼叫：丟回主執行緒（2026-11-30）
         if (_petListening) return;
         if (!enableSharedRoomPet) return;
         if (string.IsNullOrEmpty(_roomId)) return;
@@ -2442,6 +2397,7 @@ public partial class FirebaseManager : MonoBehaviour
 
     void TryStartListeningForRoomEquipState()
     {
+        if (!IsMainThread) { OnMain(TryStartListeningForRoomEquipState); return; } // 初始化從背景執行緒呼叫：丟回主執行緒（2026-11-30）
         if (_equipListening) return;
         if (string.IsNullOrEmpty(_roomId)) return;
         if (dbRef == null || auth?.CurrentUser == null) return;
@@ -2506,6 +2462,7 @@ public partial class FirebaseManager : MonoBehaviour
 
     void TryStartListeningForRoomCoins()
     {
+        if (!IsMainThread) { OnMain(TryStartListeningForRoomCoins); return; } // 初始化從背景執行緒呼叫：丟回主執行緒（2026-11-30）
         if (_coinsListening) return;
         if (string.IsNullOrEmpty(_roomId)) return;
         if (dbRef == null || auth?.CurrentUser == null) return;
@@ -3051,7 +3008,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// <summary>Unsubscribes from live chat updates (e.g. user left chat page intentionally). Call <see cref="EnsureChatListening"/> when opening chat again.</summary>
     // ── 聊天快取（新版聊天室與相簿用：保留 Firebase key、emoji、收回）──────────
 
-    /// <summary>目前空間的聊天（舊到新，最多 200 則），含每則的 key 與 emoji。</summary>
+    /// <summary>目前空間的聊天快取（舊到新）：進入營地讀的最新 50 則＋之後的新訊息＋往上捲讀的；含每則的 key 與 emoji（FirebaseManager.ChatFeed.cs）。</summary>
     public IReadOnlyList<ChatEntry> ChatEntries => _chatEntries;
     readonly List<ChatEntry> _chatEntries = new List<ChatEntry>();
     public static event Action<ChatEntry> OnChatEntryAdded;
@@ -3104,28 +3061,6 @@ public partial class FirebaseManager : MonoBehaviour
         OnChatEntryAdded?.Invoke(entry);
     }
 
-    void HandleChatChildChanged(ChildChangedEventArgs args, Query capturedQuery)
-    {
-        if (args.DatabaseError != null) return;
-        var entry = ParseChatEntry(args.Snapshot);
-        lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() =>
-        {
-            if (!_chatListening || !ReferenceEquals(_chatQuery, capturedQuery)) return;
-            UpsertChatEntry(entry);
-        });
-    }
-
-    void HandleChatChildRemoved(ChildChangedEventArgs args, Query capturedQuery)
-    {
-        if (args.DatabaseError != null || args.Snapshot == null) return;
-        string key = args.Snapshot.Key;
-        lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() =>
-        {
-            if (!_chatListening || !ReferenceEquals(_chatQuery, capturedQuery)) return;
-            if (_chatEntries.RemoveAll(e => e.key == key) > 0) OnChatEntryRemoved?.Invoke(key);
-        });
-    }
-
     /// <summary>按／取消某則訊息的 emoji（Rooms/{roomId}/Chat/{key}/reactions/{emoji}/{uid}）。</summary>
     public void ToggleChatReaction(string key, string emoji)
     {
@@ -3147,62 +3082,5 @@ public partial class FirebaseManager : MonoBehaviour
             bool ok = t.IsCompleted && !t.IsFaulted && !t.IsCanceled;
             lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => done?.Invoke(ok));
         });
-    }
-
-    public void StopChatListening()
-    {
-        ResetChatListenState();
-    }
-
-    /// <summary>Starts RTDB chat listener if signed in and not already listening.</summary>
-    public void EnsureChatListening()
-    {
-        TryStartListeningForMessages();
-    }
-
-    void ResetChatListenState()
-    {
-        if (_chatQuery != null && _chatChildAddedHandler != null)
-            _chatQuery.ChildAdded -= _chatChildAddedHandler;
-        if (_chatQuery != null && _chatChildChangedHandler != null)
-            _chatQuery.ChildChanged -= _chatChildChangedHandler;
-        if (_chatQuery != null && _chatChildRemovedHandler != null)
-            _chatQuery.ChildRemoved -= _chatChildRemovedHandler;
-        _chatChildAddedHandler = null;
-        _chatChildChangedHandler = null;
-        _chatChildRemovedHandler = null;
-        if (_chatEntries.Count > 0)
-        {
-            _chatEntries.Clear();
-            OnChatEntriesReset?.Invoke();
-        }
-        _chatQuery = null;
-        _chatListening = false;
-        _chatInitialLoaded = false;
-    }
-
-    void HandleChildAddedForQuery(ChildChangedEventArgs args, Query capturedQuery)
-    {
-        if (!_chatListening || !_chatInitialLoaded) return;
-        if (args.DatabaseError != null) {
-            Debug.LogError(args.DatabaseError.Message + "");
-            return;
-        }
-
-        string json = args.Snapshot.GetRawJsonValue();
-        ChatMessage msg = json != null ? JsonUtility.FromJson<ChatMessage>(json) : null;
-        if (msg == null) return;
-        var entry = ParseChatEntry(args.Snapshot);
-
-        lock (_mainThreadQueue) {
-            _mainThreadQueue.Enqueue(() => {
-                // Discard if the room has switched since this event was queued.
-                if (!_chatListening || !ReferenceEquals(_chatQuery, capturedQuery))
-                    return;
-                UpsertChatEntry(entry);
-                if (ChatUIHandler.Instance != null)
-                    ChatUIHandler.Instance.DisplayMessage(msg);
-            });
-        }
     }
 }

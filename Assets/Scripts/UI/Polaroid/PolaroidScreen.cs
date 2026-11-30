@@ -12,7 +12,7 @@ namespace BlockPet.UI.Polaroid
 {
     /// <summary>
     /// 拍立得分割畫面（設計文件 5.26；docs/polaroid/polaroid_spec.json）：取代 5.16 分割畫面與 5.14 ⑥ 照片檢視。
-    /// 入口：首頁最新照片貼紙、相簿點照片、聊天室「到營地看這張」（都打開這裡，左右滑換張）。
+    /// 入口：首頁最新照片貼紙、相簿點照片、聊天室點照片（都打開這裡，左右滑換張）。
     /// - 上：返回、「小美拍的・3 分鐘前」、右上辨識類別。
     /// - 中：拍立得卡片（畫框、照片＋濾鏡、照片左下最新 2 則留言、標題、大家的貼紙）。
     /// - 下：分頁「貼紙／畫框／濾鏡」＋分享、下載；工具區；短滑動條；最底下整條留言框（打字時移到鍵盤上方）。
@@ -120,7 +120,7 @@ namespace BlockPet.UI.Polaroid
             return true;
         }
 
-        /// <summary>聊天室「到營地看這張」：營地全部照片（新到舊），從這張開始。照片還沒同步到相簿時回傳 false。</summary>
+        /// <summary>聊天室點照片：營地全部照片（新到舊），從這張開始。照片還沒同步到相簿時回傳 false。</summary>
         public static bool OpenPhoto(string fileName)
         {
             var all = AllPhotosNewestFirst();

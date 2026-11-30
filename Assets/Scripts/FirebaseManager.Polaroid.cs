@@ -132,6 +132,47 @@ public partial class FirebaseManager
         node.Child("stickers").Child(id).RemoveValueAsync();
     }
 
+    // ─── 首頁最新照片貼紙的畫框（2026-11-26）：和上面看拍立得畫面的監聽分開，兩邊不互相換掉 ───
+
+    DatabaseReference _latestStyleRef;
+    string _latestStyleFile, _latestStyleRoom;
+
+    /// <summary>首頁最新照片的拍立得樣式（還沒讀到是 null）；LatestPolaroidStyleFile＝是哪張的。主執行緒。</summary>
+    public PolaroidStyle LatestPolaroidStyle { get; private set; }
+    public string LatestPolaroidStyleFile => _latestStyleFile;
+
+    /// <summary>開始聽首頁最新照片的拍立得樣式（同一張、同一個空間不重複；null＝停止）。</summary>
+    public void WatchLatestPolaroidStyle(string fileName)
+    {
+        if (fileName == _latestStyleFile && _latestStyleRoom == _roomId && (_latestStyleRef != null || fileName == null)) return;
+        if (_latestStyleRef != null) _latestStyleRef.ValueChanged -= HandleLatestStyleChanged;
+        _latestStyleRef = null;
+        _latestStyleFile = null;
+        _latestStyleRoom = null;
+        LatestPolaroidStyle = null;
+        var node = PolaroidNode(fileName);
+        if (node == null || auth?.CurrentUser == null) return;
+        _latestStyleFile = fileName;
+        _latestStyleRoom = _roomId;
+        _latestStyleRef = node.Child("style");
+        _latestStyleRef.ValueChanged += HandleLatestStyleChanged;
+    }
+
+    void HandleLatestStyleChanged(object sender, ValueChangedEventArgs e)
+    {
+        if (e.DatabaseError != null) { Debug.LogWarning("[FirebaseManager] 讀最新照片的拍立得樣式失敗：" + e.DatabaseError.Message); return; }
+        var style = new PolaroidStyle();
+        var snap = e.Snapshot;
+        if (snap != null && snap.Exists) try { style = JsonUtility.FromJson<PolaroidStyle>(snap.GetRawJsonValue()) ?? style; } catch { }
+        var file = _latestStyleFile;
+        var room = _latestStyleRoom;
+        lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() =>
+        {
+            if (file != _latestStyleFile || room != _latestStyleRoom) return; // 已經換張
+            LatestPolaroidStyle = style;
+        });
+    }
+
     /// <summary>
     /// 讀營地全部照片的拍立得資料（寄明信片選照片時看哪些裝飾過，5.21）：照片鍵（PolaroidRules.PhotoKey）→ (樣式, 貼紙)。主執行緒。
     /// </summary>

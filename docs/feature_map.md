@@ -28,7 +28,7 @@
 ### 房間（空間）資料與選擇
 - Scene：Feed.unity（RoomPage）
 - 主要 Prefab：無（執行時建立）
-- 主要腳本：`Scripts/UI/Room/RoomRingController.cs`（轉盤選空間：點格子直接進去、搖桿推過去也能進去；彈幕）、`Scripts/UI/Room/RoomJoystick.cs`、`Scripts/UI/Room/RoomRingInput.cs`、`Scripts/UI/Room/RingSectorGraphic.cs`、`Scripts/FirebaseManager.cs`（建立／加入／離開／刪除空間）
+- 主要腳本：`Scripts/UI/Room/RoomRingController.cs`（轉盤選空間：點格子直接進去、搖桿推過去也能進去；彈幕；窗內固定 3 格＝選中的＋左右各一，每格 30°，2026-11-26 使用者決定，和設計 E-7 的 4 格 22.5° 不同）、`Scripts/UI/Room/RoomJoystick.cs`、`Scripts/UI/Room/RoomRingInput.cs`、`Scripts/UI/Room/RingSectorGraphic.cs`、`Scripts/FirebaseManager.cs`（建立／加入／離開／刪除空間）
 - 舊版：`Scripts/UI/Room/RoomUIController.cs`、`Scripts/UI/Room/RoomSelectPageController.cs`、`Scripts/UI/Room/WebView/RoomWebViewBridge.cs`、`Art/UI/Room_UI/RoomScreen.uxml`；是否還在使用待確認
 
 ### 空間資訊（點寵物頭像：成員、邀請碼、營地代碼、改名、離開）
@@ -42,12 +42,13 @@
 - 主要 Prefab：`Assets/Prefabs/UI/TopBar.prefab`
 - 主要腳本：`Scripts/UI/TopBar/TopBarView.cs`、`Scripts/UI/TopBar/HeartsView.cs`、`Scripts/UI/TopBar/EvoBarView.cs`、`Scripts/UI/TopBar/MenuToggle.cs`、`Scripts/UI/TopBar/TopBarConfig.cs`
 - 首頁 v9 的 Home 鍵、選單鈕（沒有底的線條圖示，設計文件 5.25 ②）：`Scripts/UI/Home/Home9TopIcons.cs`（`TopBarView.Awake` 執行時換樣式，不用重建場景）
+- 2026-11-26：「想吃」膠囊、進化條旁文字拿掉，進化條維持原本長度、旁邊留空位不放東西，名字撐開讓愛心靠右對齊進化條右端（`TopBarView.Awake`、`EvoBarView.Awake` 執行時處理，不用重建場景）
 - 舊版：`Scripts/UI/Home/HomeTopBar.cs`
 
 ### 首頁 v9：點寵物出牌、照片貼紙、底部相簿／相機／聊天（設計文件 5.25）
 - Scene：Feed.unity
 - 主要 Prefab：無（`HandController` 執行時建立）；`Assets/Prefabs/VFX_PhotoFly.prefab` 只在 PetBase.prefab 底下，Feed.unity 已不使用
-- 主要腳本：`Scripts/Hand/HandController.cs`（發牌／收回、舉起照片、餵食飛牌、底部固定三顆鈕）、`Scripts/Hand/HandController.Pet.cs`（點寵物、餓了輕晃、寵物泡泡：好餓／飽飽的／餵食反應／乾淨了；餵食反應只有一行＝類別色點＋「是○○！好好吃！」／「是○○耶…」，沒命中歪頭）、`Scripts/Hand/HandController.Stickers.cs`（照片貼紙 85% 半透明、最新照片貼紙：不透明＋細黃邊 2、沒有「最新」標籤、拖曳位置）、`Scripts/HomeRules/StickerRules.cs`（貼紙規則，獨立組件 `BlockPet.Home`）、`Scripts/Hand/PhotoLibrary.cs`（讀相簿）、`Scripts/Hand/LatestCardDrag.cs`（最新貼紙拖曳）、`Scripts/FeedController.cs`（餵食動畫）、`Scripts/PhotoCooldown.cs`（10 分鐘冷卻）
+- 主要腳本：`Scripts/Hand/HandController.cs`（發牌／收回、舉起照片、餵食飛牌、底部固定三顆鈕）、`Scripts/Hand/HandController.Pet.cs`（點寵物、餓了輕晃、寵物泡泡：好餓／飽飽的／餵食反應／乾淨了；餵食反應只有一行＝類別色點＋「是○○！好好吃！」／「是○○耶…」，沒命中歪頭）、`Scripts/Hand/HandController.Stickers.cs`（照片貼紙：2026-11-26 改成小工具的拍立得樣式＝奶油色卡片 #FFFCF4＋正方形照片＋下面厚底，不放頭像、名字、時間，全部 120 寬，一般 85% 半透明；最新照片貼紙：同樣式、不透明＋細黃邊（`LatestGoldEdge`，2026-11-26 使用者決定保留）、拖曳位置；在拍立得換過畫框就用那個畫框（`ApplyLatestFrame`，聽 `FirebaseManager.WatchLatestPolaroidStyle`＝`Rooms/{room}/polaroid/{照片鍵}/style`））、`Scripts/HomeRules/StickerRules.cs`（貼紙規則，獨立組件 `BlockPet.Home`）、`Scripts/Hand/PhotoLibrary.cs`（讀相簿）、`Scripts/Hand/LatestCardDrag.cs`（最新貼紙拖曳）、`Scripts/FeedController.cs`（餵食動畫）、`Scripts/PhotoCooldown.cs`（10 分鐘冷卻）
 - 素材：`Assets/Art/UI/Home9/Sprites/`（由 `docs/home9/Tools/make_home9.py` 產生；`tag_latest` 已不使用）（匯入設定 `Editor/TopBar/TopBarSpriteImporter.cs`）→ `Resources/UI/Home9Skin.asset`（`Scripts/UI/Home/Home9Skin.cs`，由 `Editor/Home/Home9SkinBuilder.cs` 自動填）；規格 `docs/home9/`
 - 截圖：Editor 選單 BlockPet/Debug/寵物泡泡截圖（`Assets/Editor/Home/PetBubbleSnapshot.cs`，可 batchmode；輸出 Logs/pet_bubble_hit／miss／unknown.png）
 - 看過的貼紙存在手機 PlayerPrefs（`BlockPet.Home9.Seen.{空間}.{uid}`、第一次使用時間 `BlockPet.Home9.Since.…`、最新貼紙位置 `BlockPet.Home9.LatestPos`）
@@ -65,7 +66,7 @@
 
 ### 寵物（移動、動畫、收集）
 - Scene：Feed.unity
-- 主要 Prefab：無；寵物是場景物件 `Zapup`（掛 `AIController`）。`Assets/Prefabs/PetBase.prefab`（狗，舊餵食動畫用）2026-11-05 已從 Feed.unity 移除，檔案保留；`shiba.prefab` 沒有被任何場景引用
+- 主要 Prefab：無；寵物是場景物件 `Zapup`（掛 `AIController`；大小＝場景裡的 scale 0.3288，2026-11-26 使用者要求放大 1.5 倍，原本 0.2192；狗和魚都是這隻，蛋跟著寵物圖一起變大）。整隻寵物一定留在畫面裡（`AIController.KeepOnScreen`，用寵物圖範圍和主相機畫面算，位置和目的地都往內推；2026-11-26）。`Assets/Prefabs/PetBase.prefab`（狗，舊餵食動畫用）2026-11-05 已從 Feed.unity 移除，檔案保留；`shiba.prefab` 沒有被任何場景引用
 - 主要腳本：`Scripts/AIController.cs`（待機移動；速度＝基本 1.5 × `EconomyRules` 愛心乘數，昏倒時停住；蛋還沒開時停住 `SetEgg`；魚用游的 `SetSwimming`：範圍換成場景的 `SwimBounds`，身體上下浮動、左右輕擺）、`Scripts/PetAnimationEvents.cs`、`Scripts/PetCollectionManager.cs`（寵物資料、進化能量；名字用品種名）、`Scripts/PetEatTest.cs`（測試用，待確認）
 - 品種（新空間開蛋，2026-11-15 使用者決定，和設計 5.24 ⑦ 不同，以 `docs/superpowers/specs/2026-11-15-new-room-egg-hatch-design.md` 為準）：`Rooms/{room}/petState/petIndex`＝品種（0 一般牧羊犬 `character_dog_00`、1 茶色牧羊犬 `character_dog_01`、2 小丑魚 `character_fish_00`），品種表 `Scripts/Economy/PetBreeds.cs`（名字、狗或魚、預設背景、抽品種各 1/3）；品種圖 `Scripts/UI/PetBreedArt.cs` ＋ `Resources/Pets/PetBreedArt.asset`（頭像、轉盤、設定、空間資訊、聊天、商店、拍立得、圖鑑、旅行路上的寵物都從這裡拿圖；各畫面原本的 petSprites 只當備用）
 - 新空間開蛋：建立空間時 `petState.egg = "egg"`（沒有這個欄位＝已孵化，舊房間都是）；規則 `Scripts/Economy/EggRules.cs`（測試 `Tests/EditMode/PetBreedsTests.cs`）。蛋還沒開：營地素色底 #FFF8EC、寵物位置放一顆搖晃的蛋（`Scripts/UI/Home/CampEggView.cs`，掛在 Zapup；也負責照品種換營地寵物的圖、魚切成游的）、不能佈置、只有開房間的人能餵（`FeedGate`；其他人點蛋說「等○○來打開我」）。開房間的人餵完第一張照片 → `Scripts/UI/Home/EggHatchFlow.cs` 抽品種 → `FirebaseManager.HatchEgg`（petState transaction，已孵化就沿用）→ 開蛋畫面 `Scripts/UI/Home/HatchScreen.cs`；其他家人不播。轉盤上還是蛋的空間顯示蛋、「還沒孵化」；目前空間還是蛋時，頭像等畫面也顯示蛋（`PetBreedArt.ForCurrentRoom`），沒取名時名字是「新蛋」；寵物狀態還沒載入時先不給餵。場景元件由選單「BlockPet/Build Egg Hatch」（`Editor/Pets/EggSceneBuilder.cs`）接好
@@ -74,6 +75,7 @@
 - Scene：Feed.unity
 - 主要 Prefab：無
 - 主要腳本：`Scripts/CameraController.cs`（WebCamTexture 拍照；數位縮放 1×～5×（裁切中間，預覽和照片一樣，兩指縮放，翻轉鏡頭回 1×）、魚眼開關（PlayerPrefs 記住））、`Scripts/CameraLensBar.cs`（快門上方的鏡頭列：魚眼｜1× 2× 3×，執行時建立，設計文件 5.27）、`Scripts/CameraUIManager.cs`（首頁／相機／相簿／聊天模式切換）
+- 照片同步（2026-11-28 資料分工規格 2.2 A）：新照片圖片寫 `PhotoBlobs/{roomId}/{photoId}`（Base64 JPEG），紀錄 `Rooms/{roomId}/SharedPhotos/{photoId}` 只有文字（`CloudPhotoText`）；收到紀錄時手機上沒有才讀一次圖片，舊紀錄還帶 `imageBase64Jpg` 就直接用；照片監聽同一個營地只啟動一次。規則 `Scripts/Data/PhotoSync.cs`（測試 `Tests/EditMode/PhotoSyncTests.cs`），Firebase 實作 `Scripts/FirebaseManager.PhotoBlobs.cs`；舊照片複製選單「BlockPet/資料/複製舊照片到 PhotoBlobs」（`Editor/Data/PhotoBlobCopyMenu.cs`，Play 模式，只複製不刪）。SharedPhotos 的 `imageBase64Jpg` 移除要 Helyn 同意（先備份 JSON）。照片屬於哪個營地看紀錄路徑，換營地後舊營地晚到的照片不放進新營地（`PhotoSync.BelongsToCurrentRoom`，2026-11-30）；刪除營地時先刪 `PhotoBlobs/{roomId}` 再刪 `Rooms/{roomId}`（`DeleteRoom`）
 - 魚眼（5.27 ③；11-08 改成全片幅魚眼，沒有圓形暗角）：shader `Assets/Resources/Shaders/UIFisheye.shader`＋`Scripts/UI/FisheyeImage.cs`（套在 RawImage 上）；照片存原圖＋`PhotoMeta.fisheye` 標記（同步到營地），辨識用原圖；照片貼紙、最新貼紙、相簿縮圖、拍立得（先裁正方形、套顏色濾鏡，再套魚眼；下載的圖也有）顯示魚眼版
 - 相機模式的按鈕：沿用首頁舊按鈕物件 HomePage / Button(album)、Button(chat)，由 `CameraUIManager` 換圖示和功能：Button(album)＝關閉相機（拍完是重拍），Button(chat)＝翻轉鏡頭。使用中（2026-11-05 確認）；首頁模式下這兩顆不再使用
 
@@ -83,7 +85,7 @@
 - 主要腳本：`Scripts/UI/Polaroid/PolaroidScreen.cs`（入口 `Open`／`OpenToday`／`OpenLatest`／`OpenPhoto`、上方一排（誰拍的、類別小標籤、分享、下載）、卡片與右下編輯鈕、照片左下留言、留言框與標題輸入、鍵盤）、`PolaroidScreen.Panel.cs`（下方面板兩頁：寵物頁（營地、愛心、進化條、跳／歪頭）／裝飾頁（貼紙、畫框、濾鏡小分頁），左右滑換頁、頁數小點、下載與分享）、`PolaroidScreen.Stickers.cs`（卡片上的貼紙：貼、選取、拖、撕、寵物貼紙輕晃）、`PolaroidCard.cs`（卡片與貼紙的樣子，畫面和下載共用）、`PolaroidPhoto.cs`（裁正方形、套濾鏡）、`PolaroidExport.cs`（下載圖 1062 × 1293）、`PhotoComments.cs`（照片留言＝聊天室回覆這張照片，原本在 PhotoSplitView）
 - 規則：`Scripts/Polaroid/PolaroidRules.cs`（獨立組件 `BlockPet.Polaroid`：每人貼紙上限、誰能換畫框／濾鏡／標題、貼上位置、標題字數、畫框清單、3 種濾鏡（萊卡暗角、富士底片、Y2K 日期戳）、再點一次取消、CSS 濾鏡算法）；待決 35 的暫定值都在這裡
 - 資料：`Scripts/FirebaseManager.Polaroid.cs`，`Rooms/{room}/polaroid/{照片鍵}/style`（畫框、濾鏡、標題）與 `/stickers/{id}`
-- 入口：首頁最新照片貼紙（`HandController.Stickers`）、相簿點照片（`AlbumScreenController`；舊相簿格子 `PhotoItemClick` → `AlbumUIManager`）、聊天室右上「營地照片」與餵食照片下方「到營地看這張 ›」（`ChatScreenController`）；手機桌面小工具、推播還沒有點照片的入口
+- 入口：首頁最新照片貼紙（`HandController.Stickers`）、相簿點照片（`AlbumScreenController`；舊相簿格子 `PhotoItemClick` → `AlbumUIManager`）、聊天室右上「營地照片」與點餵食照片（`ChatPhotoGesture`；「到營地看這張 ›」按鈕 2026-11-26 刪除）（`ChatScreenController`）；手機桌面小工具、推播還沒有點照片的入口
 - 截圖：Editor 選單 BlockPet/Debug/拍立得截圖（`Assets/Editor/Polaroid/PolaroidSnapshot.cs`，可 batchmode；輸出 Logs/polaroid_*.png 與下載圖 polaroid_export.jpg）
 - 2026-11-07 刪除：`Scripts/Hand/PhotoSplitView.cs`、`Editor/TopBar/SplitViewBuilder.cs`、`Scripts/UI/Album/PhotoViewScreen.cs`、`PhotoViewSkin.cs`（含 `Resources/UI/PhotoViewSkin.asset`）、`Editor/Album/PhotoViewSkinBuilder.cs`、`Scripts/UI/Album/PhotoDetailUIPage.cs`（場景裡的 PhotoDetailPage 物件一起刪）
 - 舊版：`Scripts/BulletinManager.cs`（7 張照片看板，已不使用；2026-11-05 已在場景裡把 BulletinPhoto 物件和腳本都關掉）
@@ -95,9 +97,10 @@
 - 舊版：`Scripts/AlbumUI.cs`、`Scripts/AlbumUI_Legacy.cs`、`Scripts/UI/Album/AlbumUIManager.cs`、`Scripts/UI/Album/PhotoItemClick.cs`（舊相簿格子點照片，改開拍立得）、`Scripts/AlbumPanelToggle.cs`（已不使用：首頁相簿按鈕已拿掉，`CameraUIManager` 執行時會把它關掉）；`Resources/UI/watermark_blockpet.bytes`（舊照片檢視的浮水印，已不使用）
 
 ### 聊天室
+- 讀多少（2026-11-28 資料分工規格 2.2 B，方案 2）：進入營地讀一次最新 50 則＋只收新訊息的小監聽（timestamp 從進入營地的時間開始）；打開聊天室監聽最新 50 則、「看更早的訊息」再從伺服器讀 50 則；離開聊天室停止聊天室監聽、保留小監聽。規則 `Scripts/Data/ChatFeed.cs`（獨立組件 `BlockPet.Data`，測試 `Tests/EditMode/ChatFeedTests.cs`），Firebase 實作 `Scripts/FirebaseManager.ChatFeed.cs`；轉盤彈幕只讀最新 5 則（`GetRecentChat`）
 - Scene：Feed.unity（ChatPage）
 - 主要 Prefab：`Assets/Prefabs/MessageRow.prefab` 只在 Chat.unity 裡被引用，Feed.unity 是否還用待確認
-- 主要腳本：`Scripts/UI/Chat/ChatScreenController.cs`、`Scripts/ChatEntry.cs`、`Scripts/ChatMassage.cs`
+- 主要腳本：`Scripts/UI/Chat/ChatScreenController.cs`、`Scripts/UI/Chat/ChatPhotoGesture.cs`（照片訊息手勢：點一下開拍立得分割畫面、長壓只出 emoji 列、左右滑出去回覆，上下拖交給捲動；2026-11-26）、`Scripts/ChatEntry.cs`、`Scripts/ChatMassage.cs`
 - 舊版：`Scripts/ChatPanelToggle.cs`（已不使用：首頁聊天按鈕已拿掉，`CameraUIManager` 執行時會把它關掉）、`Scripts/UI/Chat/ChatUIController.cs`（場景裡已停用）、`Scripts/ChatUIHandler.cs`（是否還在使用待確認）、`Art/UI/Chat_UI/ChatScreen.uxml`
 
 ### 頭貼
@@ -138,7 +141,7 @@
 - 資料：`Rooms/{room}/decorations/{id}` 多了 `gi`、`gj`（底座最上面那格）；沒有格子座標的舊家具不顯示，佈置時列在「還沒擺出來的家具」
 - 寵物和家具前後用同一套：`AIController.SortOrderForY`
 - 環境（換營地背景，2026-11-15 使用者決定，設計文件沒有）：佈置面板上方「家具／環境」兩個分類；環境＝森林（免費）＋商店買過的背景，點一下換整個營地（`DecorationManager.SetScene`），新格子放不下的家具自動收起來（暫定）。每個背景是一張格子表（`CampGrid` 的 `displayName`／`background`／`unlockItemId`）：森林 `CampGrid_forest`、大草地 `CampGrid_meadow`（商店 `env_meadow`，草地上全部能放）。資料 `Rooms/{room}/campScene`；背景圖由 `Scripts/Decoration/CampBackground.cs`（掛在 MainRoomBackground_world）換；規則 `CampSceneRules`（測試 `CampSceneRulesTests.cs`）。拍立得寵物頁、商店試擺預覽、圖鑑的小營地圖跟著換（`CampBackground.CurrentTexture`／`CampTextureFollower`）；旅行地圖不換（使用者決定）
-- 背景與家具照寵物分（2026-11-15）：`CampGrid.petKind`、`MarketEntry.petKind`（空白算狗）。狗＝森林、大草地、原本的家具；魚＝水族館 `CampGrid_aquarium`（免費、沒存過背景時魚的預設；格子只在沙地上，15 格）、15 件海底家具（`MarketCatalog` 的 `Sea(...)`，50／100／150 金幣，管珊瑚和海草石頭 2×1）。沒存過背景或存的背景不是給目前寵物的，就用品種的預設背景（`DecorationManager`，寵物狀態變了會重選）。佈置的環境、家具面板與商店家具／環境分頁只列出給目前寵物的
+- 背景與家具照寵物分（2026-11-15）：`CampGrid.petKind`、`MarketEntry.petKind`（空白算狗）。狗＝森林、大草地、原本的家具；魚＝水族館 `CampGrid_aquarium`（免費、沒存過背景時魚的預設；格子只在沙地上，15 格）、15 件海底家具（`MarketCatalog` 的 `Sea(...)`，50／100／150 金幣，管珊瑚和海草石頭 2×1）。沒存過背景或存的背景不是給目前寵物的，就用品種的預設背景（`DecorationManager`，寵物狀態變了會重選）。蛋還沒開時商店家具分頁狗和魚的都列出、都能買（`PetBreeds.ShopFurnitureKind`，2026-11-26），不是目前種類的不能「去擺放」（`MarketScreenController.PlaceableNow`）。佈置的環境、家具面板與商店家具／環境分頁只列出給目前寵物的
 - 水族館背景小魚群：`Scripts/Decoration/AquariumFishSchool.cs`（掛在 MainRoomBackground_world；6 色 × 2 張影格 `Art/Background/AquariumFish/`，只在水族館出現、點不到）。水族館的匯入設定、格子表、小魚群、`SwimBounds` 由選單「BlockPet/Build Aquarium」（`Editor/Pets/AquariumBuilder.cs`）建立；素材原檔 `docs/aquarium/`
 - 舊的自由擺放（`DecorationPickerController`、`DecorationPicker.uxml/.uss`）2026-11-08 已刪除
 - `Assets/Prefabs/Livingroom.prefab` 沒有被引用，待確認

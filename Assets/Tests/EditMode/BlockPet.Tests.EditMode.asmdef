@@ -9,7 +9,8 @@
         "BlockPet.Home",
         "BlockPet.Polaroid",
         "BlockPet.Outfit",
-        "BlockPet.CampGrid"
+        "BlockPet.CampGrid",
+        "BlockPet.Data"
     ],
     "includePlatforms": [
         "Editor"

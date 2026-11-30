@@ -14,6 +14,7 @@ namespace BlockPet.UI.Chat
     /// - 訊息由舊到新、最新在最下面；自己的黃色靠右，別人的米白靠左（頭像＋名字）；跨日加日期。
     /// - 餵食照片也會出現（「餵了 寵物 一張照片」，FirebaseManager 存照片時自動發）。
     /// - 訊息下方是 emoji（點一下按／取消）；點訊息：上方 emoji 列、下方「回覆／複製／收回（只有自己的）」。
+    /// - 照片訊息（2026-11-26 使用者決定）：點一下進拍立得分割畫面、長壓只出 emoji 列、左右滑出去回覆，沒有點訊息的選單（ChatPhotoGesture）。
     /// - 回覆：輸入框上方顯示在回誰，送出後訊息裡帶引用，點引用跳回原訊息並閃一下。
     /// 資料來自 <see cref="FirebaseManager.ChatEntries"/>（含 key 與 emoji），emoji 圖由 docs/chat/Tools/make_emoji_sprites.py 產生。
     /// 介面在執行時以 390 寬設計座標建立，依螢幕寬度等比縮放；鍵盤出現時輸入列跟著往上。
@@ -88,7 +89,7 @@ namespace BlockPet.UI.Chat
         readonly Dictionary<string, RectTransform> _rows = new Dictionary<string, RectTransform>();
         readonly Dictionary<string, Texture> _postTex = new Dictionary<string, Texture>();
         // 打開不卡（2026-11-08）：照片每幀讀一張；一次只建最新 PageSize 則；內容沒變就不重建
-        const int PageSize = 40;
+        const int PageSize = BlockPet.Data.ChatFeed.PageSize; // 一次 50 則（2026-11-28 資料分工 2.2 B）
         int _showCount = PageSize;
         readonly List<string> _toLoad = new List<string>();
         readonly HashSet<string> _missing = new HashSet<string>();
@@ -100,6 +101,7 @@ namespace BlockPet.UI.Chat
         RectTransform _menuBox;
         string _menuKey;
         float _menuT;
+        RectTransform _menuDesign;   // 選單的設計座標層（長壓照片時算泡泡位置用）
 
         RectTransform _toast;
         CanvasGroup _toastGroup;
@@ -117,6 +119,7 @@ namespace BlockPet.UI.Chat
             FirebaseManager.OnChatEntryChanged += OnEntryChanged;
             FirebaseManager.OnChatEntryRemoved += OnEntryRemoved;
             FirebaseManager.OnChatEntriesReset += OnEntriesReset;
+            FirebaseManager.OnChatOlderLoaded += OnOlderLoaded;
             SaveManager.OnSaveDataChanged += OnSaveChanged;
         }
 
@@ -136,6 +139,8 @@ namespace BlockPet.UI.Chat
         void OnDisable()
         {
             MarkRead();
+            // 離開聊天室：停止聊天室的監聽，保留只收新訊息的小監聽（2026-11-28 資料分工 2.2 B）
+            FirebaseManager.Instance?.StopChatListening();
             if (_canvas != null) _canvas.gameObject.SetActive(false);
         }
 
@@ -145,6 +150,7 @@ namespace BlockPet.UI.Chat
             FirebaseManager.OnChatEntryChanged -= OnEntryChanged;
             FirebaseManager.OnChatEntryRemoved -= OnEntryRemoved;
             FirebaseManager.OnChatEntriesReset -= OnEntriesReset;
+            FirebaseManager.OnChatOlderLoaded -= OnOlderLoaded;
             SaveManager.OnSaveDataChanged -= OnSaveChanged;
             foreach (var t in _postTex.Values) if (t != null) Destroy(t);
             _postTex.Clear();
@@ -155,6 +161,13 @@ namespace BlockPet.UI.Chat
         void OnEntryAdded(ChatEntry e) { _dirty = true; if (isActiveAndEnabled) MarkRead(); }
         void OnEntryChanged(ChatEntry e) => _dirty = true;
         void OnEntryRemoved(string key) { _dirty = true; if (key == _replyKey) SetReply(null); if (key == _menuKey) CloseMenu(); }
+        /// <summary>伺服器上更早的訊息讀回來了：多顯示這幾則，畫面停在原本看的那則。</summary>
+        void OnOlderLoaded(int added)
+        {
+            if (!isActiveAndEnabled || added <= 0) { _dirty = true; return; }
+            ShowEarlier(added);
+        }
+
         void OnEntriesReset() { _dirty = true; _showCount = PageSize; _missing.Clear(); SetReply(null); CloseMenu(); }
         /// <summary>別人的餵食照片同步下來了：只有畫面上有「照片同步中」的才需要重建。</summary>
         void OnSaveChanged()
@@ -403,7 +416,8 @@ namespace BlockPet.UI.Chat
             DateTime? lastDay = null;
             // 一次只建最新 _showCount 則；更早的點「看更早的訊息」再建
             int start = Mathf.Max(0, Entries.Count - _showCount);
-            if (start > 0) y += BuildLoadEarlier(y) + 12f;
+            var fbm = FirebaseManager.Instance;
+            if (start > 0 || (fbm != null && fbm.ChatMayHaveOlder)) y += BuildLoadEarlier(y) + 12f;
             for (int i = start; i < Entries.Count; i++)
             {
                 var e = Entries[i];
@@ -437,19 +451,26 @@ namespace BlockPet.UI.Chat
             btn.transition = Selectable.Transition.None;
             btn.onClick.AddListener(() =>
             {
-                float oldH = _content.rect.height, oldPos = 1f - _scroll.verticalNormalizedPosition;
-                _showCount += PageSize;
-                RebuildMessages();
-                Canvas.ForceUpdateCanvases();
-                // 維持原本看的那則在同一個位置
-                float viewH = _viewport.rect.height, newH = _content.rect.height;
-                if (newH > viewH)
-                {
-                    float offset = oldPos * Mathf.Max(0f, oldH - viewH) + (newH - oldH);
-                    _scroll.verticalNormalizedPosition = 1f - Mathf.Clamp01(offset / (newH - viewH));
-                }
+                // 手機上還有沒顯示的就先顯示；都顯示了才去伺服器再讀 50 則（讀回來 OnOlderLoaded 再顯示）
+                if (Entries.Count > _showCount) ShowEarlier(PageSize);
+                else FirebaseManager.Instance?.LoadOlderChat();
             });
             return 30f;
+        }
+
+        /// <summary>多顯示 count 則更早的訊息，維持原本看的那則在同一個位置。</summary>
+        void ShowEarlier(int count)
+        {
+            float oldH = _content.rect.height, oldPos = 1f - _scroll.verticalNormalizedPosition;
+            _showCount += count;
+            RebuildMessages();
+            Canvas.ForceUpdateCanvases();
+            float viewH = _viewport.rect.height, newH = _content.rect.height;
+            if (newH > viewH)
+            {
+                float offset = oldPos * Mathf.Max(0f, oldH - viewH) + (newH - oldH);
+                _scroll.verticalNormalizedPosition = 1f - Mathf.Clamp01(offset / (newH - viewH));
+            }
         }
 
         float BuildDate(string text, float y)
@@ -558,11 +579,24 @@ namespace BlockPet.UI.Chat
             var bg = UIShapes.AddRounded(Place(bubble, "Bg", 0, 0, 0, 0).gameObject, mine ? Yellow : Card, 16);
             StretchIn(bg.rectTransform);
             bg.transform.SetSiblingIndex(1);
-            var b = bubble.gameObject.AddComponent<Button>();
-            b.targetGraphic = bg;
-            b.transition = Selectable.Transition.None;
             string key = e.key;
-            b.onClick.AddListener(() => OpenMenu(key));
+            if (e.IsPost && !string.IsNullOrEmpty(e.msg.photoFileName))
+            {
+                // 照片訊息（2026-11-26 使用者決定）：點一下進拍立得分割畫面、長壓只出 emoji、左右滑出去回覆；沒有點訊息的選單
+                string file = e.msg.photoFileName;
+                var g = bubble.gameObject.AddComponent<ChatPhotoGesture>();
+                g.follow = row;
+                g.onTap = () => { if (!BlockPet.UI.Polaroid.PolaroidScreen.OpenPhoto(file)) Toast("照片還在同步，等一下再看"); };
+                g.onLongPress = () => OpenMenu(key, emojiOnly: true, anchor: bubble);
+                g.onSwipe = () => { SetReply(key); _input.ActivateInputField(); };
+            }
+            else
+            {
+                var b = bubble.gameObject.AddComponent<Button>();
+                b.targetGraphic = bg;
+                b.transition = Selectable.Transition.None;
+                b.onClick.AddListener(() => OpenMenu(key));
+            }
 
             // 時間：泡泡旁邊、靠下
             var time = Label(row, 0, 0, 40, 14, LocalTime(e.msg.timestamp).ToString("H:mm"), 10, Muted2, mine ? TextAlignmentOptions.Right : TextAlignmentOptions.Left);
@@ -571,14 +605,7 @@ namespace BlockPet.UI.Chat
             time.rectTransform.anchoredPosition = new Vector2(tx, -(top + bubbleH - 16f));
 
             float h = top + bubbleH;
-            // 餵食照片：泡泡下方「到營地看這張 ›」→ 拍立得分割畫面（5.13、5.26 ①）
-            if (e.IsPost && !string.IsNullOrEmpty(e.msg.photoFileName))
-            {
-                h += 6f;
-                var go = BuildSeePhoto(row, e.msg.photoFileName);
-                go.anchoredPosition = new Vector2(mine ? DesignW - SidePad - go.sizeDelta.x : colX, -h);
-                h += 28f;
-            }
+            // 「到營地看這張 ›」按鈕 2026-11-26 使用者要求刪掉：點照片本身就進拍立得分割畫面（ChatPhotoGesture）
             // emoji
             if (e.reactions.Count > 0)
             {
@@ -614,39 +641,6 @@ namespace BlockPet.UI.Chat
             }
             row.sizeDelta = new Vector2(DesignW, h);
             return row;
-        }
-
-        /// <summary>黃色小按鈕「到營地看這張 ›」：底 #FFF1C9、邊 1.5 #F6C945、高 28、圓角 14、寵物小圖 18＋12 Black。</summary>
-        RectTransform BuildSeePhoto(RectTransform row, string fileName)
-        {
-            const string text = "到營地看這張 ›";
-            var b = Place(row, "SeePhoto", 0, 0, 120, 28);
-            UIShapes.AddRounded(b.gameObject, Yellow, 14).raycastTarget = false;
-            var fill = UIShapes.AddRounded(Place(b, "Fill", 0, 0, 0, 0).gameObject, new Color(1f, 241f / 255f, 201f / 255f, 1f), 12.5f);
-            StretchIn(fill.rectTransform, 1.5f, 1.5f, 1.5f, 1.5f);
-            float x = 10f;
-            var pet = PetSprite();
-            if (pet != null)
-            {
-                var pi = Place(b, "Pet", x, 5, 18, 18).gameObject.AddComponent<Image>();
-                pi.sprite = pet;
-                pi.preserveAspect = true;
-                pi.raycastTarget = false;
-                x += 18f + 4f;
-            }
-            var t = Label(b, x, 0, 100, 28, text, 12, Ink, TextAlignmentOptions.Left);
-            t.enableWordWrapping = false;
-            float tw = Mathf.Ceil(t.GetPreferredValues(text).x);
-            t.rectTransform.sizeDelta = new Vector2(tw, 28f);
-            b.sizeDelta = new Vector2(x + tw + 12f, 28f);
-            var btn = b.gameObject.AddComponent<Button>();
-            btn.targetGraphic = fill;
-            btn.transition = Selectable.Transition.None;
-            btn.onClick.AddListener(() =>
-            {
-                if (!BlockPet.UI.Polaroid.PolaroidScreen.OpenPhoto(fileName)) Toast("照片還在同步，等一下再看");
-            });
-            return b;
         }
 
         RectTransform BuildQuote(RectTransform parent, ChatEntry quoted, ChatMessage msg, bool mine, float maxW)
@@ -726,7 +720,8 @@ namespace BlockPet.UI.Chat
 
         // ─── 點訊息：emoji 與選單 ──────────────────────────────────────
 
-        void OpenMenu(string key)
+        /// <summary>點訊息的選單；emojiOnly＝只出 emoji 列（照片訊息長壓，2026-11-26），anchor＝長壓的那個泡泡（emoji 列貼在它上方）。</summary>
+        void OpenMenu(string key, bool emojiOnly = false, RectTransform anchor = null)
         {
             var e = FindByKey(key);
             if (e == null) return;
@@ -756,7 +751,13 @@ namespace BlockPet.UI.Chat
             }
             float barX = mine ? w - bar.sizeDelta.x : 0f;
             bar.anchoredPosition = new Vector2(barX, -y);
-            y += 52f + 8f;
+            y += 52f;
+            if (emojiOnly)
+            {
+                ShowMenuBox(w, y, anchor);
+                return;
+            }
+            y += 8f;
 
             // 這則訊息的預覽
             string text = Snippet(e);
@@ -810,11 +811,28 @@ namespace BlockPet.UI.Chat
             }
             menu.anchoredPosition = new Vector2(mine ? w - 200f : 0f, -y);
             y += menu.sizeDelta.y;
+            ShowMenuBox(w, y);
+        }
 
+        void ShowMenuBox(float w, float y, RectTransform anchor = null)
+        {
             // 放在畫面上 230 的位置（設計稿），太長就往上移
             _menuBox.sizeDelta = new Vector2(w, y);
-            float topY = Mathf.Min(_topInset + 230f, _screenH - _bottomInset - y - 20f);
-            _menuBox.anchoredPosition = new Vector2(16f + w / 2f, -Mathf.Max(_topInset + 70f, topY)); // pivot 在上緣中間（彈出時從中間放大）
+            float minY = _topInset + 70f;
+            float topY = Mathf.Max(minY, Mathf.Min(_topInset + 230f, _screenH - _bottomInset - y - 20f));
+            if (anchor != null && _menuDesign != null)
+            {
+                // 長壓照片：emoji 列貼在那則泡泡正上方（2026-11-26 使用者要求）；上面放不下就放到泡泡下方
+                var c = new Vector3[4];
+                anchor.GetWorldCorners(c);
+                float bubbleTop = -_menuDesign.InverseTransformPoint(c[1]).y;   // 設計座標，從上往下量
+                float bubbleBottom = -_menuDesign.InverseTransformPoint(c[0]).y;
+                float above = bubbleTop - 8f - y;
+                if (above >= minY) topY = above;
+                else if (bubbleTop < minY) topY = minY; // 泡泡上緣捲到畫面外了：貼在畫面上方
+                else topY = Mathf.Min(bubbleBottom + 8f, _screenH - _bottomInset - y - 20f);
+            }
+            _menuBox.anchoredPosition = new Vector2(16f + w / 2f, -topY); // pivot 在上緣中間（彈出時從中間放大）
             _menuLayer.gameObject.SetActive(true);
         }
 
@@ -846,7 +864,7 @@ namespace BlockPet.UI.Chat
                     _replyImg.texture = tex;
                     _replyImg.uvRect = AspectFill(tex.width, tex.height, 1f, 1f);
                 }
-                float x = tex != null ? 72f : 34f;
+                float x = tex != null ? 52f : 14f;
                 _replyWho.rectTransform.anchoredPosition = new Vector2(x, _replyWho.rectTransform.anchoredPosition.y);
                 _replyText.rectTransform.anchoredPosition = new Vector2(x, _replyText.rectTransform.anchoredPosition.y);
                 ((TMP_Text)_input.placeholder).text = "回覆 " + who + "…";
@@ -885,13 +903,6 @@ namespace BlockPet.UI.Chat
         {
             if (pageManager == null) pageManager = FindObjectOfType<PageManager>(true);
             pageManager?.ShowAlbumFromChat();
-        }
-
-        void OpenCamera()
-        {
-            // 「＋」：拍一張餵給寵物，照片會自動出現在聊天室
-            Back();
-            FindObjectOfType<CameraUIManager>(true)?.OpenCameraFromHand();
         }
 
         void Toast(string msg)
@@ -1073,22 +1084,19 @@ namespace BlockPet.UI.Chat
             UIShapes.AddRounded(_replyBar.gameObject, Card, 12).raycastTarget = false;
             _replyAccent = Place(_replyBar, "Accent", 0, 0, 3, 46).gameObject.AddComponent<Image>();
             _replyAccent.raycastTarget = false;
-            var arrow = AddGraphic<UIPolygon>(Place(_replyBar, "Arrow", 10, 15, 16, 16));
-            arrow.color = Muted2;
-            arrow.raycastTarget = false;
-            arrow.SetPoints(new Vector2(1f, 8f), new Vector2(8f, 2f), new Vector2(8f, 14f));
-            var thumb = Place(_replyBar, "Thumb", 32, 7, 32, 32);
+            // 左邊的小三角形 2026-11-26 使用者要求刪掉
+            var thumb = Place(_replyBar, "Thumb", 12, 7, 32, 32);
             UIShapes.AddRounded(thumb.gameObject, Beige, 6).raycastTarget = false;
             thumb.gameObject.AddComponent<Mask>().showMaskGraphic = true;
             _replyImg = Place(thumb, "Img", 0, 0, 32, 32).gameObject.AddComponent<RawImage>();
             _replyImg.raycastTarget = false;
-            _replyWho = Label(_replyBar, 34, 6, 260, 15, "", 11, Ink, TextAlignmentOptions.Left);
+            _replyWho = Label(_replyBar, 14, 6, 260, 15, "", 11, Ink, TextAlignmentOptions.Left);
             _replyWho.enableWordWrapping = false;
-            _replyText = Label(_replyBar, 34, 22, 260, 18, "", 12, Muted, TextAlignmentOptions.Left);
+            _replyText = Label(_replyBar, 14, 22, 260, 18, "", 12, Muted, TextAlignmentOptions.Left);
             _replyText.enableWordWrapping = false;
             _replyText.overflowMode = TextOverflowModes.Ellipsis;
             var cancel = Place(_replyBar, "Cancel", DesignW - 24f - 6f - 32f, 7, 32, 32);
-            var cbg = UIShapes.AddRounded(cancel.gameObject, Beige, 16);
+            var cbg = UIShapes.AddRounded(cancel.gameObject, new Color(1f, 1f, 1f, 0f), 16); // 圓底 2026-11-26 使用者要求拿掉，只留叉叉（透明的還是點得到）
             foreach (float z in new[] { 45f, -45f })
             {
                 var x = Place(cancel, "X", 0, 0, 10, 2.2f);
@@ -1104,22 +1112,10 @@ namespace BlockPet.UI.Chat
             cb.onClick.AddListener(() => SetReply(null));
             _replyBar.gameObject.SetActive(false);
 
-            // 輸入列：＋、輸入框、送出
+            // 輸入列：輸入框、送出（左邊「＋」拍照鈕 2026-11-26 使用者要求刪掉）
             var row = Place(_bottom, "Row", 10, 8, DesignW - 20f, 42);
-            var plus = Place(row, "Plus", 0, 1, 40, 40);
-            var pbg = UIShapes.AddRounded(plus.gameObject, Beige, 20);
-            foreach (var (pw, ph) in new[] { (14f, 2.4f), (2.4f, 14f) })
-            {
-                var bar = Place(plus, "Bar", (40f - pw) / 2f, (40f - ph) / 2f, pw, ph).gameObject.AddComponent<Image>();
-                bar.color = Ink;
-                bar.raycastTarget = false;
-            }
-            var pb = plus.gameObject.AddComponent<Button>();
-            pb.targetGraphic = pbg;
-            pb.onClick.AddListener(OpenCamera);
-
-            float inputW = DesignW - 20f - 40f - 8f - 42f - 8f;
-            _input = BuildInputField(row, 48, 0, inputW, 42);
+            float inputW = DesignW - 20f - 42f - 8f;
+            _input = BuildInputField(row, 0, 0, inputW, 42);
 
             var send = Place(row, "Send", DesignW - 20f - 42f, 0, 42, 42);
             _sendEdge = UIShapes.AddRounded(Place(send, "Edge", 0, 3, 42, 42).gameObject, YellowEdge, 21);
@@ -1173,6 +1169,7 @@ namespace BlockPet.UI.Chat
             scaled.pivot = new Vector2(0.5f, 1f);
             scaled.sizeDelta = new Vector2(DesignW, 772f);
             scaled.gameObject.AddComponent<ScaleWith>().source = _design;
+            _menuDesign = scaled;
             _menuBox = Place(scaled, "Box", 16, 230, DesignW - 32f, 300);
             _menuBox.pivot = new Vector2(0.5f, 1f);
             _menuLayer.gameObject.SetActive(false);

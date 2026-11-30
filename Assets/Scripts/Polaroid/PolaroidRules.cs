@@ -196,6 +196,13 @@ namespace BlockPet.Polaroid
         }
 
         /// <summary>
+        /// 首頁最新照片貼紙要不要換成拍立得的畫框（2026-11-26 使用者決定）：換過畫框（不是預設的白、也不是找不到的）才換，
+        /// 沒換過維持貼紙原本的奶油色。
+        /// </summary>
+        public static bool FrameEdited(PolaroidStyle style) =>
+            style != null && !string.IsNullOrEmpty(style.frame) && Frame(style.frame).key != DefaultFrame;
+
+        /// <summary>
         /// 這張照片在拍立得畫面裝飾過嗎（寄明信片 5.21：裝飾過的直接用、縮圖右下有小拍立得記號）：
         /// 有貼紙、換過畫框、套了濾鏡、或寫了標題。
         /// </summary>

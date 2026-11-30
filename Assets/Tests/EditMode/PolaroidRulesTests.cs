@@ -11,6 +11,18 @@ namespace BlockPet.Tests
         static PolaroidSticker S(string by, string kind = "star") => new PolaroidSticker { id = by + kind + Random.value, by = by, kind = kind };
 
         [Test]
+        public void 首頁最新貼紙_換過畫框才換()
+        {
+            Assert.IsFalse(PolaroidRules.FrameEdited(null));
+            Assert.IsFalse(PolaroidRules.FrameEdited(new PolaroidStyle()));                       // 預設白
+            Assert.IsFalse(PolaroidRules.FrameEdited(new PolaroidStyle { frame = "" }));
+            Assert.IsFalse(PolaroidRules.FrameEdited(new PolaroidStyle { frame = "不存在的畫框" })); // 找不到＝白
+            Assert.IsFalse(PolaroidRules.FrameEdited(new PolaroidStyle { filter = "leica", caption = "嗨" })); // 只換濾鏡、標題不算
+            Assert.IsTrue(PolaroidRules.FrameEdited(new PolaroidStyle { frame = "pink" }));
+            Assert.IsTrue(PolaroidRules.FrameEdited(new PolaroidStyle { frame = "gingham" }));
+        }
+
+        [Test]
         public void 每人每張最多3個貼紙_只算自己的()
         {
             var list = new List<PolaroidSticker> { S("me"), S("me"), S("amy"), S("amy"), S("amy") };

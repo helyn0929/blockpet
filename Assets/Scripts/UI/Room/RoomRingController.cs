@@ -30,9 +30,11 @@ namespace BlockPet.UI.Room
         // 選中的格子放大：角度寬＝每格 × 1.51、半徑 190～436（往內外各凸出一截）
         const float BigR1 = R1 - 6f, BigR2 = R2 + 26f, BigScale = 0.755f;
         const int SlotCount = 11;
-        // 設計稿 E-7：4 格以上每格 22.5°（窗內看到 4 格）；比較少時每格變大填滿 90° 的窗，不留空白，
+        // 設計稿 E-7 是 4 格以上每格 22.5°（窗內看到 4 格，兩端會切到一小條）；
+        // 2026-11-26 使用者決定：窗內固定 3 格＝選中的＋左右各一個，每格 30°、不留兩端的縫。
         // 不到 3 格補「可以再養一隻」的空位。
-        const float FullStep = 22.5f;
+        const int VisibleItems = 3;
+        const float FullStep = 90f / VisibleItems;
         const int MinItems = 3;
         const float NameH = 64f;   // 38 號字行高 56.25：框至少要這麼高
         float Step = FullStep;
@@ -429,7 +431,7 @@ namespace BlockPet.UI.Room
         void ApplyStep()
         {
             int n = Mathf.Max(1, _items.Count);
-            float step = n >= 4 ? FullStep : 90f / n;
+            float step = 90f / Mathf.Min(n, VisibleItems);
             if (Mathf.Approximately(step, Step)) return;
             Step = step;
             _rot = -_sel * Step;

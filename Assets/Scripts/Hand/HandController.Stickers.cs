@@ -10,6 +10,7 @@ namespace BlockPet.Hand
     /// <summary>
     /// 首頁 v9 的照片貼紙（設計文件 5.25 ④；規則在 <see cref="StickerRules"/>）：
     /// - 其他成員發的、我還沒撕掉的照片變成貼紙散在營地上（最新的 8 張，多的顯示 +N；大小 66／88／106，小的多大的少，可以蓋到寵物）；點一張撕一張（記為看過）。
+    ///   樣式是小工具的拍立得（2026-11-26）：奶油色卡片＋正方形照片＋下面厚底，不放頭像、名字、時間。
     ///   看過的記在手機上（PlayerPrefs，每個空間、每個帳號各自一份）；第一次用 v9 之前的照片都當作看過。
     /// - 全部撕完 → 寵物泡泡「乾淨了！」。
     /// - 營地最新一張（含自己的）一直黏著、撕不掉；點了開拍立得分割畫面（5.26）；可以拖到任何地方，位置記在手機上。
@@ -21,11 +22,20 @@ namespace BlockPet.Hand
         const string PrefsSince = "BlockPet.Home9.Since.";      // 第一次用 v9 的時間（ticks）
         const string PrefsLatestSticker = "BlockPet.Home9.LatestPos";
         const int MaxSeenIds = 400;
-        const float LatestW = 88f, LatestH = 92f;
+        // 貼紙改成小工具的拍立得樣式（2026-11-26 使用者決定，取代 5.25 ④ 的黃邊翹角貼紙）：
+        // 奶油色卡片 #FFFCF4、圓角 4、上左右留白 6／104、下面留白 24／104（拍立得的厚底，不放頭像、名字、時間）、陰影、歪一點。
+        // 卡片在 66×77／88×103 的版面上畫，再整張放大：一般、最新都是 120 寬（StickerRules.Sizes）
+        //（2026-11-26 使用者給拍立得拼貼參考圖，約畫面寬 4 成）。
+        const float LatestCardW = 88f, LatestCardH = 103f;
+        const float LatestScale = 120f / LatestCardW;
+        const float LatestW = LatestCardW * LatestScale, LatestH = LatestCardH * LatestScale;
+        const float StickerW = 66f, StickerH = StickerW * StickerRules.HeightRatio;
+        static readonly Color PolaroidPaper = Hex(0xFFFCF4);
+        /// <summary>最新那張留一圈細黃邊，跟一般貼紙分得出來（2026-11-26 使用者決定保留）。</summary>
+        static readonly bool LatestGoldEdge = true;
         const float LatestAlpha = 1f; // 最新貼紙不透明（一般貼紙 85%）
-        static readonly Vector2 LatestDefault = new Vector2(284f, 470f);
+        static readonly Vector2 LatestDefault = new Vector2(256f, 490f);
         static readonly Color MoreBg = Hex(0x3A2E22);
-        static readonly Color[] AvatarColors = { Hex(0xE88AA8), Hex(0x6F8FE0), Hex(0x6FA45F), Hex(0xF29A3A) };
 
         class Sticker
         {
@@ -54,12 +64,10 @@ namespace BlockPet.Hand
         RectTransform _latestBody;
         CanvasGroup _latestGroup;
         RawImage _latestPhoto;
+        Image _latestPaper, _latestPattern;
+        BlockPet.Polaroid.PolaroidStyle _latestStyleApplied;
         Texture2D _latestTexture;
         string _latestId;
-        RectTransform _latestAvatar;
-        TMP_Text _latestInitial;
-        Image _latestAvatarBg;
-        AvatarPhoto _latestAvatarPhoto;
         float _latestStick = -1f;
         Vector2 _latestPos = LatestDefault;
         Vector2 _latestDragFrom;
@@ -83,31 +91,39 @@ namespace BlockPet.Hand
 
         void BuildLatestSticker()
         {
-            // 88×92；貼紙邊 5、照片 78×78；細黃邊 2 #F6C945；頭像 26；歪 −6°；不透明；右下角翹起
-            // （設計文件 5.25 ④，2026-11-06：拿掉「最新」標籤、改成不透明，一般貼紙才是 85%）
+            // 拍立得 88×103 再放大到 120 寬：留白 5、照片 78×78（圓角 2）、下面厚底 20；細黃邊；歪 6°；不透明
+            //（2026-11-26 改成小工具的拍立得樣式；不透明、拖動、點開分割畫面照設計文件 5.25 ④）
             _latest = Place(_design, "LatestSticker", LatestDefault.x, LatestDefault.y, LatestW, LatestH);
             _latestBody = Stretch(_latest, "Body");
             _latestBody.localRotation = Quaternion.Euler(0f, 0f, 6f);
             _latestGroup = _latestBody.gameObject.AddComponent<CanvasGroup>();
             _latestGroup.alpha = LatestAlpha;
 
-            var frame = Place(_latestBody, "Frame", 0, 0, 88, 88);
-            UIShapes.AddShadow(frame, new Color(0.12f, 0.12f, 0.08f, 0.3f), 12, 8, 4);
-            var frameSprite = H9(s => s.stickerLatestFrame);
+            var frame = Place(_latestBody, "Frame", 0, 0, LatestCardW, LatestCardH);
+            frame.localScale = Vector3.one * LatestScale; // 以左上角放大
+            UIShapes.AddShadow(frame, new Color(0f, 0f, 0f, 0.3f), 12, 4, 4);
             Image bg;
-            if (frameSprite != null) bg = Fill(Stretch(frame, "Bg"), frameSprite, false, Color.white, 12);
+            RectTransform paper;
+            if (LatestGoldEdge)
+            {
+                bg = UIShapes.AddRounded(Stretch(frame, "Gold").gameObject, Yellow, 4);
+                paper = Place(frame, "Paper", 1.5f, 1.5f, LatestCardW - 3f, LatestCardH - 3f);
+                _latestPaper = UIShapes.AddRounded(paper.gameObject, PolaroidPaper, 3);
+                _latestPaper.raycastTarget = false;
+            }
             else
             {
-                bg = UIShapes.AddRounded(Stretch(frame, "Gold").gameObject, Yellow, 12);
-                UIShapes.AddRounded(Place(frame, "Bg", 2, 2, 84, 84).gameObject, Color.white, 10).raycastTarget = false;
+                paper = Stretch(frame, "Paper");
+                bg = _latestPaper = UIShapes.AddRounded(paper.gameObject, PolaroidPaper, 4);
             }
-            _latestPhoto = MaskedPhoto(frame, 5, 5, 78, 78, H9(s => s.stickerLatestMask), 8, null);
-            PeelCorner(frame, frameSprite, 88f, 68.64f);
-
-            (_latestAvatar, _latestAvatarBg, _latestInitial) = AvatarCircle(_latestBody, -6, 64, 26, 11);
-            _latestAvatarPhoto = AvatarPhoto.Attach(_latestAvatar, null);
-            RingOver(_latestAvatar, 26);
-
+            // 拍立得換過畫框：紙換成畫框的顏色，格紋／星點／條紋平鋪上去（照圓角切掉）
+            paper.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            _latestPattern = Stretch(paper, "Pattern").gameObject.AddComponent<Image>();
+            _latestPattern.type = Image.Type.Tiled;
+            _latestPattern.pixelsPerUnitMultiplier = PolaroidRulesCardW / LatestCardW; // 花樣跟拍立得卡片上一樣密
+            _latestPattern.raycastTarget = false;
+            _latestPattern.enabled = false;
+            _latestPhoto = MaskedPhoto(frame, 5, 5, 78, 78, null, 2, null);
 
             bg.raycastTarget = true;
             var btn = _latest.gameObject.AddComponent<Button>();
@@ -133,28 +149,21 @@ namespace BlockPet.Hand
 
         Sticker BuildSticker(string id, PhotoMeta meta, Texture2D tex, StickerSpot spot)
         {
-            // 設計稿 66×66（白邊 4、圓角 10、陰影 0 3 6；照片 58×58 圓角 7；右下角翹起；左下頭像 22；不透明度 85%），
-            // 依 spot.size 等比縮放（有大有小）
+            // 拍立得 66×77（2026-11-26 改成小工具的拍立得樣式）：留白 4、照片 58×58（圓角 1.5）、下面厚底 15、圓角 3、陰影；
+            // 不透明度 85%、依 spot.size 等比縮放
             float half = spot.size / 2f;
-            var holder = Place(_stickerLayer, "Sticker", spot.x + half - 33f, spot.y + half - 33f, 66, 66);
+            float k = spot.size / StickerW;
+            var holder = Place(_stickerLayer, "Sticker", spot.x + half - StickerW / 2f, spot.y + half * (StickerH / StickerW) - StickerH / 2f, StickerW, StickerH);
             Rotate(holder, -spot.rot);
-            holder.localScale = Vector3.one * (spot.size / 66f);
+            holder.localScale = Vector3.one * k;
             var body = Stretch(holder, "Body");
             var group = body.gameObject.AddComponent<CanvasGroup>();
             group.alpha = 0f;
 
-            UIShapes.AddShadow(body, new Color(0.12f, 0.12f, 0.08f, 0.25f), 10, 6, 3);
-            var frameSprite = H9(s => s.stickerFrame);
-            var bg = frameSprite != null ? Fill(Stretch(body, "Bg"), frameSprite, false, Color.white, 10)
-                                         : UIShapes.AddRounded(Stretch(body, "Bg").gameObject, Color.white, 10);
-            var photo = MaskedPhoto(body, 4, 4, 58, 58, H9(s => s.stickerPhotoMask), 7, tex);
+            UIShapes.AddShadow(body, new Color(0f, 0f, 0f, 0.25f), 9, 3, 3);
+            var bg = UIShapes.AddRounded(Stretch(body, "Paper").gameObject, PolaroidPaper, 3);
+            var photo = MaskedPhoto(body, 4, 4, 58, 58, null, 1.5f, tex);
             BlockPet.UI.FisheyeImage.Set(photo, meta != null && meta.fisheye); // 拍的時候開了魚眼（5.27）
-            PeelCorner(body, frameSprite, 66f, 52.8f);
-
-            var (circle, circleBg, initial) = AvatarCircle(body, -5, 46, 22, 10);
-            Decorate(circleBg, initial, meta);
-            AvatarPhoto.Attach(circle, meta.takerUserId);
-            RingOver(circle, 22);
 
             var st = new Sticker { id = id, holder = holder, body = body, group = group, photo = photo, texture = tex };
             bg.raycastTarget = true;
@@ -165,56 +174,13 @@ namespace BlockPet.Hand
             return st;
         }
 
-        /// <summary>
-        /// 右下角翹起：素材的翹角在照片下面會被照片蓋住，所以只取素材右下角那一塊（RectMask2D 裁切）再疊一次在照片上面。
-        /// </summary>
-        static void PeelCorner(RectTransform frame, Sprite frameSprite, float size, float from)
-        {
-            if (frameSprite == null) return;
-            var clip = Place(frame, "PeelCorner", from, from, size - from, size - from);
-            clip.gameObject.AddComponent<RectMask2D>();
-            var copy = Place(clip, "Frame", -from, -from, size, size);
-            Fill(copy, frameSprite, false, Color.white, 0).raycastTarget = false;
-        }
-
-        /// <summary>頭像圓：底色＋名字第一個字（沒有頭貼時看到這個）；頭貼由 AvatarPhoto 蓋上去。</summary>
-        (RectTransform, Image, TMP_Text) AvatarCircle(RectTransform parent, float left, float top, float size, float fontSize)
-        {
-            var circle = Place(parent, "Avatar", left, top, size, size);
-            var bg = UIShapes.AddRounded(circle.gameObject, AvatarColors[0], size / 2f);
-            bg.raycastTarget = false;
-            var t = Label(circle, 0, 0, size, size, "", fontSize, Color.white, TextAlignmentOptions.Center);
-            t.enableWordWrapping = false;
-            return (circle, bg, t);
-        }
-
-        void RingOver(RectTransform circle, float size)
-        {
-            var rt = Place(circle.parent, "AvatarRing", 0, 0, size, size);
-            rt.anchorMin = circle.anchorMin;
-            rt.anchorMax = circle.anchorMax;
-            rt.pivot = circle.pivot;
-            rt.anchoredPosition = circle.anchoredPosition;
-            rt.SetAsLastSibling();
-            var ring = H9(s => s.avatarRing);
-            if (ring != null) Fill(rt, ring, false, Color.white, size / 2f).raycastTarget = false;
-            else UIShapes.AddThinRing(rt.gameObject, Color.white, size / 2f).raycastTarget = false;
-        }
-
-        static void Decorate(Image bg, TMP_Text initial, PhotoMeta meta)
-        {
-            string uid = meta != null ? meta.takerUserId : null;
-            string name = meta != null ? meta.takerName : null;
-            bg.color = AvatarColors[StickerRules.Hash(uid ?? name ?? "") % (uint)AvatarColors.Length];
-            initial.text = string.IsNullOrEmpty(name) ? "營" : name.Substring(0, 1);
-        }
-
         // ─── 資料 ──────────────────────────────────────────────────────
 
         void UpdateStickers()
         {
             AnimateStickers();
             AnimateLatestSticker();
+            ApplyLatestFrame();
             if (Time.unscaledTime < _nextStickerPoll) return;
             _nextStickerPoll = Time.unscaledTime + 0.5f;
 
@@ -337,7 +303,7 @@ namespace BlockPet.Hand
                 return null;
             }
             _photoRetry.Remove(meta.fileName);
-            return Shrink(tex, 256);
+            return Shrink(tex, 512); // 貼紙放大到 120 寬，256 會糊
         }
 
         static Texture2D Shrink(Texture2D src, int max)
@@ -460,6 +426,7 @@ namespace BlockPet.Hand
         void SetLatest(PhotoMeta meta)
         {
             string id = meta?.fileName;
+            FirebaseManager.Instance?.WatchLatestPolaroidStyle(id); // 同一張不會重複聽
             if (id == _latestId && (id == null || _latestTexture != null)) return;
 
             var tex = meta != null ? LoadStickerPhoto(meta) : null;
@@ -472,11 +439,6 @@ namespace BlockPet.Hand
             _latestPhoto.texture = tex;
             if (tex != null) _latestPhoto.uvRect = AspectFillUv(tex.width, tex.height, 78f, 78f);
             BlockPet.UI.FisheyeImage.Set(_latestPhoto, meta != null && meta.fisheye);
-            if (meta != null)
-            {
-                Decorate(_latestAvatarBg, _latestInitial, meta);
-                if (_latestAvatarPhoto != null) _latestAvatarPhoto.SetUser(meta.takerUserId);
-            }
 
             bool show = tex != null;
             _latest.gameObject.SetActive(show);
@@ -512,6 +474,29 @@ namespace BlockPet.Hand
             if (t >= 1f) _latestStick = -1f;
         }
 
+        const float PolaroidRulesCardW = BlockPet.Polaroid.PolaroidRules.CardW;
+
+        /// <summary>
+        /// 最新照片在拍立得換過畫框，貼紙就用那個畫框（2026-11-26 使用者決定；只換畫框，濾鏡、標題、貼紙不帶過來）。
+        /// 沒換過、還沒讀到就維持奶油色。
+        /// </summary>
+        void ApplyLatestFrame()
+        {
+            if (_latestPaper == null) return;
+            var fb = FirebaseManager.Instance;
+            var style = fb != null && _latestId != null && fb.LatestPolaroidStyleFile == _latestId ? fb.LatestPolaroidStyle : null;
+            if (ReferenceEquals(style, _latestStyleApplied)) return;
+            _latestStyleApplied = style;
+
+            bool edited = BlockPet.Polaroid.PolaroidRules.FrameEdited(style);
+            var f = BlockPet.Polaroid.PolaroidRules.Frame(edited ? style.frame : null);
+            _latestPaper.color = edited ? f.bg : PolaroidPaper;
+            var skin = edited && f.tile != null ? BlockPet.UI.Polaroid.PolaroidSkin.Load() : null;
+            var tile = skin != null ? skin.FrameTile(f.tile) : null;
+            _latestPattern.sprite = tile;
+            _latestPattern.enabled = tile != null;
+        }
+
         void SetLatestPos(Vector2 p, bool clamp)
         {
             if (clamp)
@@ -536,7 +521,7 @@ namespace BlockPet.Hand
                 && float.TryParse(parts[0], System.Globalization.NumberStyles.Float, inv, out float x)
                 && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, inv, out float y))
                 p = new Vector2(x, y);
-            SetLatestPos(p, clamp: false);
+            SetLatestPos(p, clamp: true); // 舊版存的位置是小貼紙的，放大後可能超出畫面
         }
 
         void SaveLatestStickerPos()

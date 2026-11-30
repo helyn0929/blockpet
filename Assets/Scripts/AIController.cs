@@ -168,6 +168,12 @@ public class AIController : MonoBehaviour, IEditModeFreezable
     void Update()
     {
         transform.position -= _swimOffset; // 浮動只是看起來：先拿掉再走
+        _target = KeepOnScreen(_target);
+        if (!_frozen && !_egg)
+        {
+            var kept = KeepOnScreen(transform.position);
+            if (kept != transform.position) transform.position = kept;
+        }
         if (!_frozen && !_still && !_egg && _state == State.Walking)
         {
             transform.position = Vector3.MoveTowards(transform.position, _target, _speed * Time.deltaTime);
@@ -182,6 +188,29 @@ public class AIController : MonoBehaviour, IEditModeFreezable
         }
         else _swimOffset = Vector3.zero;
         transform.position += _swimOffset;
+    }
+
+    const float ScreenMargin = 0.05f;
+
+    /// <summary>
+    /// 整隻寵物留在畫面裡（2026-11-26 使用者：寵物有時跑到畫面外只剩一半）：
+    /// 用寵物圖的範圍（含浮動）算，位置太靠邊就往內推；走路的目的地也一起推，才走得到。
+    /// </summary>
+    Vector3 KeepOnScreen(Vector3 p)
+    {
+        var cam = Camera.main;
+        if (cam == null || !cam.orthographic || _sr == null || _sr.sprite == null) return p;
+        var b = _sr.bounds;
+        Vector3 pos = transform.position;
+        float left = pos.x - b.min.x, right = b.max.x - pos.x;
+        float down = pos.y - b.min.y, up = b.max.y - pos.y;
+        float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
+        Vector3 c = cam.transform.position;
+        float minX = c.x - halfW + left + ScreenMargin, maxX = c.x + halfW - right - ScreenMargin;
+        float minY = c.y - halfH + down + ScreenMargin, maxY = c.y + halfH - up - ScreenMargin;
+        float x = minX <= maxX ? Mathf.Clamp(p.x, minX, maxX) : c.x;
+        float y = minY <= maxY ? Mathf.Clamp(p.y, minY, maxY) : c.y;
+        return new Vector3(x, y, p.z);
     }
 
     IEnumerator StateMachine()

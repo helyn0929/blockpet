@@ -31,21 +31,23 @@ namespace BlockPet.Home
     /// - 第一次用 v9 之前的照片都當作看過（2026-11-06 使用者決定），用 baseline 時間判斷。
     /// - 最多 8 張，多的顯示 +N；新照片進來就貼最新的、擠掉最舊的（2026-11-06 使用者決定，像以前公布欄的最新照片）。
     /// - 位置依照片 id 固定，隨機貼滿畫面、可以蓋到寵物，只避開狀態欄（y &lt; 120）和底部按鈕（y &gt; 640）；
-    ///   大小三種 66／88／106，小的多、大的少（約 50%／30%／20%）（2026-11-06 使用者決定，取代 56～96 隨機；
-    ///   最新貼紙另外固定 88 × 92）；隨機歪 −12°～10°。
+    ///   大小：2026-11-26 使用者決定全部 120 寬（先照拍立得拼貼參考圖放到 180，再縮成三分之二；取代 11-06 的 66／88／106 三種）；
+    ///   最新貼紙另外固定（HandController.Stickers）；隨機歪 −12°～10°。
     /// </summary>
     public static class StickerRules
     {
         public const int MaxStickers = 8;
         public const float Size = 66f;          // 貼紙設計稿的尺寸（素材、版面以這個為準再縮放）
-        /// <summary>一般貼紙的三種尺寸與出現比例（2026-11-06 使用者決定）。</summary>
-        public static readonly float[] Sizes = { 66f, 88f, 106f };
-        public static readonly float[] SizeWeights = { 0.5f, 0.3f, 0.2f };
+        /// <summary>一般貼紙的尺寸與出現比例（2026-11-26 使用者決定全部 120 寬）。</summary>
+        public static readonly float[] Sizes = { 120f };
+        public static readonly float[] SizeWeights = { 1f };
         public const float DesignW = 390f;
         public const float TopLimit = 120f;     // 狀態欄以下
         public const float BottomLimit = 640f;  // 底部三顆按鈕以上
         public const float SideMargin = 6f;
         public const float MinRot = -12f, MaxRot = 10f;
+        /// <summary>拍立得貼紙的高／寬（66×77：正方形照片＋下面厚底）；size 是寬，避開底部按鈕要用真正的高。</summary>
+        public const float HeightRatio = 77f / 66f;
 
         /// <summary>
         /// 要貼的一般貼紙：最新的 <see cref="MaxStickers"/> 張，依舊到新排（新的疊在上面）；more＝沒貼出來的較舊張數。
@@ -84,7 +86,7 @@ namespace BlockPet.Home
             var spot = new StickerSpot();
             spot.size = PickSize(Next(ref s));
             float minX = SideMargin, maxX = DesignW - SideMargin - spot.size;
-            float minY = TopLimit, maxY = BottomLimit - spot.size;
+            float minY = TopLimit, maxY = BottomLimit - spot.size * HeightRatio;
             spot.x = (float)Math.Round(minX + Next(ref s) * (maxX - minX));
             spot.y = (float)Math.Round(minY + Next(ref s) * (maxY - minY));
             spot.rot = (float)Math.Round(MinRot + Next(ref s) * (MaxRot - MinRot));

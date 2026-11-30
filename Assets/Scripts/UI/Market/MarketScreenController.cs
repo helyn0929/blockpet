@@ -265,7 +265,7 @@ namespace BlockPet.UI.Market
         {
             get
             {
-                var list = MarketCatalog.InTab(_tab, PetKind());
+                var list = MarketCatalog.InTab(_tab, PetKind(_tab));
                 if (list.Count == 0) return null;
                 return list[Mathf.Clamp(_sel[_tab], 0, list.Count - 1)];
             }
@@ -285,7 +285,7 @@ namespace BlockPet.UI.Market
 
             foreach (var c in _cards) Destroy(c.rt.gameObject);
             _cards.Clear();
-            var list = MarketCatalog.InTab(tab, PetKind());
+            var list = MarketCatalog.InTab(tab, PetKind(tab));
             // 家具左上紅色愛心＝這隻寵物現在喜歡（5.18 ⑤；進化後依主色會換）
             var likes = PetFurnitureVisits.CurrentLikes();
             foreach (var e in list) if (e.tab == MarketTab.Furniture) e.petLikes = BlockPet.Feed.FurnitureLikeRules.Likes(likes, e.id);
@@ -342,7 +342,7 @@ namespace BlockPet.UI.Market
 
         void Select(int index)
         {
-            var list = MarketCatalog.InTab(_tab, PetKind());
+            var list = MarketCatalog.InTab(_tab, PetKind(_tab));
             if (list.Count == 0) return;
             index = Mathf.Clamp(index, 0, list.Count - 1);
             _sel[_tab] = index;
@@ -583,7 +583,7 @@ namespace BlockPet.UI.Market
                     Toast(e.tab == MarketTab.Egg ? $"買到 {count} 顆{e.name}！"
                         : e.tab == MarketTab.Environment ? "新環境解鎖了！"
                         : e.tab == MarketTab.Outfit ? "買好了！按「穿上」就換上"
-                        : "買好了！可以去擺放");
+                        : PlaceableNow(e) ? "買好了！可以去擺放" : "買好了！開蛋後就能擺");
                     ShowTab(_tab);
                 });
             });
@@ -605,7 +605,7 @@ namespace BlockPet.UI.Market
             var e = MarketCatalog.Get(_pendingItem);
             _pendingItem = null;
             if (e == null) return;
-            _sel[e.tab] = Mathf.Max(0, MarketCatalog.InTab(e.tab, PetKind()).IndexOf(e));
+            _sel[e.tab] = Mathf.Max(0, MarketCatalog.InTab(e.tab, PetKind(e.tab)).IndexOf(e));
             _tab = e.tab;
         }
 
@@ -613,6 +613,7 @@ namespace BlockPet.UI.Market
         {
             var item = decorationDatabase != null ? decorationDatabase.GetById(e.id) : null;
             if (item == null) { Toast("這件家具還沒有擺放用的圖，請重新執行 Build Market Screen"); return; }
+            if (!PlaceableNow(e)) { Toast("開蛋後才知道住哪裡，開了再來擺"); return; }
             if (pageManager == null) pageManager = FindObjectOfType<PageManager>(true);
             pageManager?.ShowHomePage();
             if (roomEditor == null) roomEditor = FindObjectOfType<RoomEditorController>(true);
@@ -644,6 +645,20 @@ namespace BlockPet.UI.Market
 
         /// <summary>目前寵物的種類：家具、環境照寵物分（2026-11-15）。</summary>
         static string PetKind() => BlockPet.Decoration.DecorationManager.PetKind();
+
+        /// <summary>
+        /// 現在能不能擺：蛋還沒開時商店狗和魚的家具都賣，但營地照目前的種類（還沒開＝狗）分格子，
+        /// 不是這種的先不讓擺，免得魚的家具擺進森林的格子（開蛋後佈置模式就看得到）。
+        /// </summary>
+        static bool PlaceableNow(MarketEntry e) => BlockPet.Feed.PetBreeds.KindMatches(e.petKind, PetKind());
+
+        /// <summary>這個分頁要看的種類：蛋還沒開時家具分頁狗和魚的都給看（2026-11-26 使用者決定）；環境照舊。</summary>
+        static string PetKind(MarketTab tab)
+        {
+            if (tab != MarketTab.Furniture) return PetKind();
+            var fb = FirebaseManager.Instance;
+            return BlockPet.Feed.PetBreeds.ShopFurnitureKind(fb != null && fb.IsEgg, PetKind());
+        }
 
         Sprite PetSprite()
         {

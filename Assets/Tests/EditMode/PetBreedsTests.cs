@@ -64,6 +64,20 @@ namespace BlockPet.Tests
         }
 
         [Test]
+        public void 蛋還沒開_商店家具狗和魚都看得到()
+        {
+            string egg = PetBreeds.ShopFurnitureKind(true, PetBreeds.Dog);
+            Assert.IsTrue(PetBreeds.KindMatches(null, egg));
+            Assert.IsTrue(PetBreeds.KindMatches(PetBreeds.Dog, egg));
+            Assert.IsTrue(PetBreeds.KindMatches(PetBreeds.Fish, egg));
+
+            string dog = PetBreeds.ShopFurnitureKind(false, PetBreeds.Dog);
+            Assert.IsTrue(PetBreeds.KindMatches(null, dog));
+            Assert.IsFalse(PetBreeds.KindMatches(PetBreeds.Fish, dog));
+            Assert.IsFalse(PetBreeds.KindMatches(PetBreeds.Dog, PetBreeds.ShopFurnitureKind(false, PetBreeds.Fish)));
+        }
+
+        [Test]
         public void 沒有蛋欄位就是已經孵化()
         {
             Assert.IsTrue(EggRules.IsEgg(EggRules.EggValue));

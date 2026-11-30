@@ -35,6 +35,23 @@ namespace BlockPet.UI.TopBar
         public static Func<bool> IsEvolved;
         static bool Evolved => IsEvolved != null && IsEvolved();
 
+        /// <summary>進化條旁文字原本的寬（設計稿 evoText 48.77）：文字拿掉後空位留著，進化條維持原本的長度。</summary>
+        public const float TextSlotWidth = 48.77f;
+        /// <summary>進化條旁要不要顯示文字（2026-11-26 先拿掉）。</summary>
+        static readonly bool ShowText = false;
+
+        void Awake()
+        {
+            // 2026-11-26 使用者決定：進化條旁的文字（進化 N%／可進化！／成長紀錄）拿掉，但位置留著，進化條維持原本長度
+            if (evoText != null)
+            {
+                var le = evoText.GetComponent<LayoutElement>();
+                if (le == null) le = evoText.gameObject.AddComponent<LayoutElement>();
+                le.minWidth = le.preferredWidth = TextSlotWidth;
+                le.flexibleWidth = 0f;
+            }
+        }
+
         /// <summary>進化狀態變了：重畫金框和文字。</summary>
         public void Refresh()
         {
@@ -100,6 +117,7 @@ namespace BlockPet.UI.TopBar
         void RefreshText()
         {
             if (evoText == null || config == null) return;
+            if (!ShowText) { evoText.text = ""; return; } // 2026-11-26 文字拿掉，空位不放東西（使用者決定）
             if (Evolved)
             {
                 evoText.text = "成長紀錄";

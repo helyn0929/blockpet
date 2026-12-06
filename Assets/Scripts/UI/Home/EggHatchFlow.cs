@@ -18,10 +18,53 @@ namespace BlockPet.UI.Home
             FeedSettlement.OnSettled += OnSettled;
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void InitPendingRunner()
+        {
+            var go = new GameObject("PendingHatch (runtime)");
+            Object.DontDestroyOnLoad(go);
+            go.AddComponent<PendingHatchRunner>();
+        }
+
+        /// <summary>
+        /// 敲蛋敲到一半關掉 App（2026-12-06）：蛋其實已經孵化了，回到首頁再出現開蛋畫面，從 0 下開始敲。
+        /// 待開記錄在 <see cref="HatchScreen"/>（按「好」才刪）。
+        /// </summary>
+        class PendingHatchRunner : MonoBehaviour
+        {
+            PageManager _pages;
+            CameraUIManager _camera;
+            float _next;
+
+            void Update()
+            {
+                if (Time.unscaledTime < _next) return;
+                _next = Time.unscaledTime + 0.5f;
+                var fb = FirebaseManager.Instance;
+                if (fb == null || string.IsNullOrEmpty(fb.RoomId) || HatchScreen.IsOpen) return;
+                if (!HatchScreen.TryGetPending(fb.RoomId, out int breed)) return;
+                // 過期（又變回蛋、已經是別隻）就刪掉；寵物狀態還沒讀到先等
+                if (EggRules.PendingHatchStale(fb.PetStateLoaded, fb.IsEgg, breed, fb.CurrentBreed)) { HatchScreen.ClearPending(fb.RoomId); return; }
+                if (!EggRules.ShowPendingHatch(fb.PetStateLoaded, fb.IsEgg, breed, fb.CurrentBreed)) return;
+                if (EvolutionFlow.Playing || DepartureScreen.IsOpen || !OnHome()) return;
+                HatchScreen.Show(breed);
+            }
+
+            bool OnHome()
+            {
+                if (_pages == null) _pages = FindObjectOfType<PageManager>(true);
+                if (_camera == null) _camera = FindObjectOfType<CameraUIManager>(true);
+                return (_pages == null || _pages.IsHomePageActive)
+                    && (_camera == null || _camera.CurrentMode == UIMode.Home)
+                    && !BlockPet.UI.TopBar.DecorModeSettings.IsDecorating;
+            }
+        }
+
         static void OnSettled(FeedResult r)
         {
             var fb = FirebaseManager.Instance;
-            if (_hatching || r.dead || fb == null || !fb.IsEgg || !fb.IsRoomOwner) return;
+            // 新營地的蛋只有開房間的人能開；出發留下的蛋任何成員都能開（2026-12-04）
+            if (_hatching || r.dead || fb == null || !fb.IsEgg || !(fb.IsRoomOwner || fb.IsDepartureEgg)) return;
             _hatching = true;
             string room = fb.RoomId;
             int rolled = PetBreeds.Roll(new System.Random());

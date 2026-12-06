@@ -87,7 +87,11 @@ namespace BlockPet.UI.Room
         TMP_Text _inviteNote;
         TMP_Text _membersTitle;
         RectTransform _membersCard;
-        TMP_Text _petNameValue, _roomNameValue, _birthValue;
+        TMP_Text _petNameValue, _roomNameValue, _birthValue, _basketValue;
+        // 送寵物出發的冒險卡（設計稿 GradInfo，2026-12-04）
+        RectTransform _adventure, _advNote;
+        TMP_Text _advTitle, _advPill;
+        Image _advPet;
         TMP_Text _leaveSub;
 
         // 改名
@@ -131,12 +135,18 @@ namespace BlockPet.UI.Room
             _scroll.verticalNormalizedPosition = 1f;
             FirebaseManager.OnRoomMetaChanged -= OnCampMeta;
             FirebaseManager.OnRoomMetaChanged += OnCampMeta;
+            FirebaseManager.OnDepartureChanged -= OnCampMeta;
+            FirebaseManager.OnDepartureChanged += OnCampMeta;
+            FirebaseManager.OnBasketChanged -= OnCampMeta;
+            FirebaseManager.OnBasketChanged += OnCampMeta;
             Load();
         }
 
         void OnDisable()
         {
             FirebaseManager.OnRoomMetaChanged -= OnCampMeta;
+            FirebaseManager.OnDepartureChanged -= OnCampMeta;
+            FirebaseManager.OnBasketChanged -= OnCampMeta;
             if (_canvas != null) _canvas.gameObject.SetActive(false);
         }
 
@@ -208,6 +218,22 @@ namespace BlockPet.UI.Room
             _roomNameValue.text = _roomName;
             _birthValue.text = _born.HasValue ? _born.Value.ToString("yyyy/MM/dd") : "—";
             _leaveSub.text = $"離開後就看不到 {pet} 和營地照片";
+            RefreshAdventure(pet);
+        }
+
+        /// <summary>冒險卡：進化過、不是蛋才出現；有請求時按鈕改「看送行卡 ›」。蛋籃顆數。</summary>
+        void RefreshAdventure(string pet)
+        {
+            var fb = FirebaseManager.Instance;
+            bool show = fb != null && fb.CurrentEvolution != null && !fb.IsEgg;
+            if (_adventure.gameObject.activeSelf != show) { _adventure.gameObject.SetActive(show); _dirty = true; }
+            if (_advNote.gameObject.activeSelf != show) { _advNote.gameObject.SetActive(show); _dirty = true; }
+            _advTitle.text = $"送 {pet} 去冒險";
+            _advPet.sprite = PetBreedArt.Current();
+            _advPet.enabled = _advPet.sprite != null;
+            _advPill.text = fb != null && fb.CurrentDeparture != null ? "看送行卡 ›" : "準備出發 ›";
+            int n = fb != null ? fb.BasketCount : 0;
+            _basketValue.text = n > 0 ? $"{n} 顆" : "空的";
         }
 
         void OnCampMeta()
@@ -580,6 +606,8 @@ namespace BlockPet.UI.Room
             _petSub = Label(pet, 0, 130, DesignW, 17, "", 12, Muted, TextAlignmentOptions.Center);
             _petSub.enableWordWrapping = false;
 
+            BuildAdventure();
+
             // 邀請朋友一起養
             var inv = Place(_content, "Invite", PadX, 0, ContentW, 188);
             UIShapes.AddRounded(inv.gameObject, Yellow, 18).raycastTarget = false;
@@ -621,13 +649,18 @@ namespace BlockPet.UI.Room
             _membersCard = CardBox(mem, 24f);
 
             // 寵物與空間
-            var info = Place(_content, "Info", PadX, 0, ContentW, 24 + 56 * 3);
+            var info = Place(_content, "Info", PadX, 0, ContentW, 24 + 56 * 4);
             Label(info, 6, 0, ContentW - 6f, 17, "寵物與空間", 12, Muted, TextAlignmentOptions.Left);
             var card = CardBox(info, 24f);
             _petNameValue = InfoRow(card, 0, "寵物名字", () => OpenRename(true), true);
             _roomNameValue = InfoRow(card, 56, "空間名稱", () => OpenRename(false), true);
             _birthValue = InfoRow(card, 112, "生日", null, false);
-            card.sizeDelta = new Vector2(ContentW, 168f);
+            // 蛋籃（送寵物出發時挑蛋；點了去商店的蛋，2026-12-04）
+            _basketValue = InfoRow(card, 168, "蛋籃", () => BlockPet.UI.Market.MarketScreenController.OpenAt("egg_forest"), true);
+            card.sizeDelta = new Vector2(ContentW, 224f);
+
+            _advNote = Place(_content, "AdventureNote", 0, 0, DesignW, 16);
+            Label(_advNote, 0, 0, DesignW, 16, "不一定要送牠出發，喜歡的話可以一直養下去", 11, Muted2, TextAlignmentOptions.Center);
 
             // 離開
             var leave = Place(_content, "Leave", PadX, 0, ContentW, 56);
@@ -644,6 +677,75 @@ namespace BlockPet.UI.Room
             lb.targetGraphic = lbg;
             lb.transition = Selectable.Transition.None;
             lb.onClick.AddListener(OpenLeave);
+        }
+
+        /// <summary>
+        /// 冒險卡（設計稿 GradInfo）：358 × 150、圓角 22，天空到草地的漸層、右上太陽、下面山坡；
+        /// 寵物揹著背包上下晃；「送 ○○ 去冒險」＋說明＋「準備出發 ›」。進化過、不是蛋才出現。
+        /// </summary>
+        void BuildAdventure()
+        {
+            _adventure = Place(_content, "Adventure", PadX, 0, ContentW, 150);
+            UIShapes.AddShadow(_adventure, new Color(30f / 255f, 40f / 255f, 20f / 255f, 0.18f), 22, 16, 6);
+            var clip = Place(_adventure, "Clip", 0, 0, ContentW, 150);
+            var mask = UIShapes.AddRounded(clip.gameObject, Color.white, 22);
+            clip.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            var sky = Place(clip, "Sky", 0, 0, ContentW, 150).gameObject.AddComponent<RawImage>();
+            sky.texture = GradientTexture(Hex(0xBFE0F2), Hex(0xE8F3D8), Hex(0xA9CB7E));
+            sky.raycastTarget = false;
+            var sun = Place(clip, "Sun", ContentW - 26f - 40f, 14, 40, 40);
+            UIShapes.AddRounded(Place(sun, "Glow", -8, -8, 56, 56).gameObject, new Color(1f, 0.85f, 0.4f, 0.45f), 28).raycastTarget = false;
+            UIShapes.AddRounded(Place(sun, "Disc", 0, 0, 40, 40).gameObject, Hex(0xFFD866), 20).raycastTarget = false;
+            UIShapes.AddRounded(Place(clip, "Hill", -40, 112, ContentW * 0.7f, 90).gameObject, Hex(0x8DB866), 45).raycastTarget = false;
+            UIShapes.AddRounded(Place(clip, "Hill2", ContentW * 0.35f, 118, ContentW * 0.8f, 90).gameObject, Hex(0x8DB866), 45).raycastTarget = false;
+            var pet = Place(clip, "Pet", ContentW - 162f, 56, 70, 62);
+            _advPet = pet.gameObject.AddComponent<Image>();
+            _advPet.preserveAspect = true;
+            _advPet.raycastTarget = false;
+            AdventureBackpack(pet);
+            pet.gameObject.AddComponent<BlockPet.UI.Home.UIBob>();
+            _advTitle = Label(clip, 16, 16, ContentW - 136f, 26, "", 21, Ink, TextAlignmentOptions.Left);
+            _advTitle.enableWordWrapping = false;
+            var desc = Label(clip, 16, 46, ContentW - 136f, 40, "牠長大了，想去看看外面的世界。挑一顆蛋留給大家照顧。", 12, Hex(0x4E5A3E), TextAlignmentOptions.TopLeft);
+            desc.fontStyle = FontStyles.Bold;
+            desc.enableWordWrapping = true;
+            var pill = Place(clip, "Pill", 16, 150 - 14 - 26, 110, 26);
+            UIShapes.AddRounded(Place(pill, "Edge", 0, 2, 110, 26).gameObject, Hex(0xD9C9A6), 12).raycastTarget = false;
+            UIShapes.AddRounded(Place(pill, "Fill", 0, 0, 110, 26).gameObject, Hex(0xFFF8EC), 12).raycastTarget = false;
+            _advPill = Label(pill, 0, 0, 110, 26, "準備出發 ›", 13, Ink, TextAlignmentOptions.Center);
+            _advPill.fontStyle = FontStyles.Bold;
+            var b = _adventure.gameObject.AddComponent<Button>();
+            b.targetGraphic = mask;
+            b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(BlockPet.UI.Home.DepartureFlow.OpenFromRoomInfo);
+        }
+
+        /// <summary>冒險卡上的小背包（設計稿示意）。</summary>
+        static void AdventureBackpack(RectTransform pet)
+        {
+            var bag = Place(pet, "Backpack", -12, 18, 30, 34);
+            UIShapes.AddRounded(Place(bag, "Edge", 2.2f, 5.2f, 25.6f, 27.6f).gameObject, Hex(0x3A2E22), 8.8f).raycastTarget = false;
+            UIShapes.AddRounded(Place(bag, "Body", 3, 6, 24, 26).gameObject, Hex(0xE86B4F), 8).raycastTarget = false;
+            UIShapes.AddRounded(Place(bag, "Pocket", 8, 17, 14, 8).gameObject, Hex(0xF6C945), 3).raycastTarget = false;
+        }
+
+        static Texture2D _gradient;
+        static Texture2D GradientTexture(Color a, Color b, Color c)
+        {
+            if (_gradient != null) return _gradient;
+            const int n = 64;
+            _gradient = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    // 160° 斜向：左上 a → 中間 b → 右下 c
+                    float u = Mathf.Clamp01(((float)x / n * 0.35f + (1f - (float)y / n) * 0.65f));
+                    px[y * n + x] = u < 0.55f ? Color.Lerp(a, b, u / 0.55f) : Color.Lerp(b, c, (u - 0.55f) / 0.45f);
+                }
+            _gradient.SetPixels(px);
+            _gradient.Apply();
+            return _gradient;
         }
 
         RectTransform CardBox(RectTransform parent, float top)

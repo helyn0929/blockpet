@@ -24,8 +24,10 @@ public class ChatMessage
     public string replyToMessagePreview;
 
     // 新版聊天室（設計稿「聊天室與相簿」）
-    /// <summary>""／"text"：一般文字；"post"：餵食照片（照片在 SharedPhotos／本機相簿，用 photoFileName 對應）。</summary>
+    /// <summary>""／"text"：一般文字；"post"：餵食照片（照片在 SharedPhotos／本機相簿，用 photoFileName 對應）；"system"：系統訊息（送寵物出發，2026-12-04）。</summary>
     public string kind;
+    public const string KindSystem = "system";
+    public bool IsSystem => kind == KindSystem;
     public string photoFileName;
     /// <summary>餵食照片的辨識類別（kind 是 post 時）。</summary>
     public string category;

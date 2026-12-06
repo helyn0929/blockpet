@@ -51,7 +51,7 @@ namespace BlockPet.UI.Home
             {
                 var fb = FirebaseManager.Instance;
                 return fb != null && !string.IsNullOrEmpty(fb.RoomId)
-                    && EggRules.FeedBlocked(fb.HasRoomPetState, fb.IsEgg, !string.IsNullOrEmpty(fb.RoomOwnerId), fb.IsRoomOwner);
+                    && EggRules.FeedBlocked(fb.HasRoomPetState, fb.IsEgg, !string.IsNullOrEmpty(fb.RoomOwnerId), fb.IsRoomOwner, fb.IsDepartureEgg);
             }
         }
 
@@ -61,7 +61,7 @@ namespace BlockPet.UI.Home
             get
             {
                 var fb = FirebaseManager.Instance;
-                return fb != null && EggRules.SayWait(fb.HasRoomPetState, fb.IsEgg, !string.IsNullOrEmpty(fb.RoomOwnerId), fb.IsRoomOwner);
+                return fb != null && EggRules.SayWait(fb.HasRoomPetState, fb.IsEgg, !string.IsNullOrEmpty(fb.RoomOwnerId), fb.IsRoomOwner, fb.IsDepartureEgg);
             }
         }
 
@@ -78,7 +78,8 @@ namespace BlockPet.UI.Home
             ApplyBreed(fb);
             // 進營地時寵物狀態還沒載入：先不顯示寵物（不然會先閃一下預設的狗，再變成蛋或魚，2026-11-30 修）
             bool loading = fb != null && !string.IsNullOrEmpty(fb.RoomId) && !fb.HasRoomPetState;
-            float alpha = _showing || loading ? 0f : 1f;
+            // 出發畫面自己畫了寵物（揹背包、說話）：營地上的先藏起來，免得兩隻（2026-12-04）
+            float alpha = _showing || loading || DepartureScreen.HidesCampPet ? 0f : 1f;
             if (!Mathf.Approximately(_pet.color.a, alpha)) { var c = _pet.color; c.a = alpha; _pet.color = c; }
             if (!_showing || _egg == null) return;
 

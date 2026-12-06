@@ -248,7 +248,19 @@ namespace BlockPet.UI.Market
         }
 
         bool Owned(MarketEntry e) => e != null && _owned.TryGetValue(e.id, out var n) && n > 0;
-        int OwnedCount(string id) => _owned.TryGetValue(id, out var n) ? n : 0;
+        int OwnedCount(string id)
+        {
+            // 蛋：數蛋籃（新買的紀錄＋以前買的數量，2026-12-04）
+            if (BlockPet.Feed.GraduationRules.IsBasketEgg(id))
+            {
+                var fb = FirebaseManager.Instance;
+                if (fb == null) return 0;
+                int c = 0;
+                foreach (var b in fb.Basket) if (b.egg == id) c++;
+                return c;
+            }
+            return _owned.TryGetValue(id, out var n) ? n : 0;
+        }
         bool Locked(MarketEntry e) =>
             e != null && (e.tab == MarketTab.Outfit ? StateOf(e) == OutfitState.NotOnSale
                                                     : !string.IsNullOrEmpty(e.requires) && !_owned.ContainsKey(e.requires));
@@ -568,6 +580,15 @@ namespace BlockPet.UI.Market
             {
                 if (this == null) return;
                 if (!ok) { _busy = false; Toast("金幣不夠或連線不穩，沒有扣款"); return; }
+                if (e.tab == MarketTab.Egg)
+                {
+                    // 蛋放進營地的蛋籃（誰買的、日期），送寵物出發時挑（2026-12-04，設計文件 5.24 ①-2）
+                    _busy = false;
+                    fb.AddEggsToBasket(e.id, count);
+                    Toast($"買到 {count} 顆{e.name}！放進蛋籃了");
+                    ShowTab(_tab);
+                    return;
+                }
                 fb.AddRoomShopItem(e.id, count, ok2 =>
                 {
                     _busy = false;

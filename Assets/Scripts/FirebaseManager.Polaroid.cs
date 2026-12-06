@@ -29,6 +29,7 @@ public partial class FirebaseManager
     /// <summary>開始看某張照片的拍立得資料（換張就換監聽；同一張不重複）。</summary>
     public void WatchPolaroid(string fileName)
     {
+        TraceListen("WatchPolaroid");
         if (fileName == _polaroidFile && _polaroidRoom == _roomId && _polaroidRef != null) return;
         StopPolaroid();
         var node = PolaroidNode(fileName);
@@ -41,6 +42,7 @@ public partial class FirebaseManager
 
     public void StopPolaroid()
     {
+        TraceListen("StopPolaroid");
         if (_polaroidRef != null) _polaroidRef.ValueChanged -= HandlePolaroidChanged;
         _polaroidRef = null;
         _polaroidFile = null;
@@ -155,6 +157,7 @@ public partial class FirebaseManager
         _latestStyleFile = fileName;
         _latestStyleRoom = _roomId;
         _latestStyleRef = node.Child("style");
+        TraceListen("最新貼紙畫框：polaroid style");
         _latestStyleRef.ValueChanged += HandleLatestStyleChanged;
     }
 
@@ -178,6 +181,7 @@ public partial class FirebaseManager
     /// </summary>
     public void GetAllPolaroids(Action<Dictionary<string, (PolaroidStyle style, List<PolaroidSticker> stickers)>> done)
     {
+        TraceListen("GetAllPolaroids");
         var result = new Dictionary<string, (PolaroidStyle, List<PolaroidSticker>)>();
         if (dbRef == null || string.IsNullOrEmpty(_roomId)) { done?.Invoke(result); return; }
         RoomRoot().Child("polaroid").GetValueAsync().ContinueWith(t =>

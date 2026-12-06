@@ -427,7 +427,7 @@ namespace BlockPet.UI.Chat
                     y += BuildDate(DayLabel(day), y) + 12f;
                     lastDay = day;
                 }
-                var row = BuildMessage(e, y);
+                var row = e.msg.IsSystem ? BuildSystemMessage(e, y) : BuildMessage(e, y);
                 _rows[e.key] = row;
                 y += row.sizeDelta.y + 12f;
             }
@@ -438,6 +438,32 @@ namespace BlockPet.UI.Chat
                 y = 120f;
             }
             _content.sizeDelta = new Vector2(DesignW, y);
+        }
+
+        /// <summary>
+        /// 系統訊息（送寵物出發，設計稿 GradSignals，2026-12-04）：上面一行時間（10 Bold #8A6A4E），
+        /// 下面置中的米色圓角泡泡（#F2E9D8、圓角 12、內距 5 12、12 Black #6B5D4E）；不能點、不能回覆。
+        /// </summary>
+        RectTransform BuildSystemMessage(ChatEntry e, float y)
+        {
+            var row = Place(_content, "System", 0, y, DesignW, 40);
+            var time = Label(row, 0, 0, DesignW, 14, LocalTime(e.msg.timestamp).ToString("M/d H:mm"), 10, Muted2, TextAlignmentOptions.Center);
+            time.enableWordWrapping = false;
+            string text = e.msg.message ?? "";
+            const float maxW = DesignW - 64f;
+            var t = Label(row, 0, 18, maxW - 24f, 20, text, 12, Muted, TextAlignmentOptions.Center);
+            t.fontStyle = FontStyles.Bold;
+            var pref = t.GetPreferredValues(text, maxW - 24f, 0f);
+            float tw = Mathf.Min(maxW - 24f, Mathf.Ceil(pref.x) + 1f), th = Mathf.Ceil(pref.y);
+            float bw = tw + 24f, bh = th + 10f;
+            var bubble = Place(row, "Bubble", (DesignW - bw) / 2f, 18, bw, bh);
+            UIShapes.AddRounded(bubble.gameObject, Beige, 12).raycastTarget = false;
+            bubble.SetSiblingIndex(0);
+            t.rectTransform.anchoredPosition = new Vector2((DesignW - tw) / 2f, -(18f + 5f));
+            t.rectTransform.sizeDelta = new Vector2(tw, th);
+            t.transform.SetAsLastSibling();
+            row.sizeDelta = new Vector2(DesignW, 18f + bh);
+            return row;
         }
 
         /// <summary>最上面的「看更早的訊息」：再多建 PageSize 則，畫面停在原本看的地方。</summary>

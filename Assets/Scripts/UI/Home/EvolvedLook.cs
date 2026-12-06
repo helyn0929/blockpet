@@ -27,6 +27,19 @@ namespace BlockPet.UI.Home
         SpriteRenderer[] _renderers;
         bool _tinted;
 
+        /// <summary>光繭裂痕的光（2026-12-06）：不和白色混，主色原色；彩虹型五色輪流。</summary>
+        public static Color CrackLightFor(FirebaseManager.EvolutionRecord r, float time)
+        {
+            if (r == null) return Color.white;
+            if (r.type == BlockPet.Feed.DexRules.Rainbow)
+            {
+                float f = Mathf.Repeat(time / RainbowCycle, 1f) * CategoryColors.Length;
+                int a = (int)f % CategoryColors.Length, b = (a + 1) % CategoryColors.Length;
+                return Color.Lerp(CategoryColors[a], CategoryColors[b], f - Mathf.Floor(f));
+            }
+            return CategoryColors[Mathf.Clamp(r.main, 0, CategoryColors.Length - 1)];
+        }
+
         /// <summary>這個結果在 time 時的上色（白色＝不上色）。</summary>
         public static Color TintFor(FirebaseManager.EvolutionRecord r, float time)
         {

@@ -92,6 +92,18 @@ namespace BlockPet.Tests
         }
 
         [Test]
+        public void 出發留下的蛋_任何人都能餵_孵出固定品種()
+        {
+            Assert.IsFalse(EggRules.FeedBlocked(loaded: true, isEgg: true, ownerKnown: false, isOwner: false, anyoneCanHatch: true), "不用等開房間的人");
+            Assert.IsTrue(EggRules.FeedBlocked(loaded: false, isEgg: true, ownerKnown: true, isOwner: true, anyoneCanHatch: true), "沒載入還是先擋");
+            Assert.IsFalse(EggRules.SayWait(true, true, true, false, anyoneCanHatch: true), "不說等人來開");
+            Assert.IsTrue(EggRules.FeedBlocked(true, true, true, false, anyoneCanHatch: false), "新營地的蛋照舊只有開房間的人");
+            Assert.AreEqual(2, EggRules.HatchBreed(fixedBreed: 2, rolled: 0));
+            Assert.AreEqual(1, EggRules.HatchBreed(fixedBreed: -1, rolled: 1), "沒有固定品種用抽的");
+            Assert.AreEqual(0, EggRules.HatchBreed(fixedBreed: 99, rolled: 0), "不認得的品種用抽的");
+        }
+
+        [Test]
         public void 沒有蛋欄位就是已經孵化()
         {
             Assert.IsTrue(EggRules.IsEgg(EggRules.EggValue));
@@ -136,6 +148,26 @@ namespace BlockPet.Tests
             Assert.AreEqual("等小美來打開我", EggRules.WaitLine("小美"));
             Assert.AreEqual("等開房間的人來打開我", EggRules.WaitLine(""));
             Assert.AreEqual("等開房間的人來打開我", EggRules.WaitLine(null));
+        }
+
+        // 敲蛋敲到一半離開（2026-12-06）：回首頁再出現開蛋畫面，但寵物狀態要讀到、還是那一隻才播
+        [Test]
+        public void PendingHatch_OnlyWhenLoadedHatchedAndSameBreed()
+        {
+            Assert.IsTrue(EggRules.ShowPendingHatch(loaded: true, isEgg: false, pendingBreed: 2, currentBreed: 2));
+            Assert.IsFalse(EggRules.ShowPendingHatch(loaded: false, isEgg: false, pendingBreed: 2, currentBreed: 2), "還沒讀到寵物狀態");
+            Assert.IsFalse(EggRules.ShowPendingHatch(loaded: true, isEgg: true, pendingBreed: 2, currentBreed: 2), "又變回蛋了（出發了）");
+            Assert.IsFalse(EggRules.ShowPendingHatch(loaded: true, isEgg: false, pendingBreed: 2, currentBreed: 0), "已經是別隻了");
+            Assert.IsFalse(EggRules.ShowPendingHatch(loaded: true, isEgg: false, pendingBreed: -1, currentBreed: 0), "沒有待開");
+        }
+
+        [Test]
+        public void PendingHatch_StaleWhenLoadedButNotThatPet()
+        {
+            Assert.IsTrue(EggRules.PendingHatchStale(loaded: true, isEgg: true, pendingBreed: 2, currentBreed: 2));
+            Assert.IsTrue(EggRules.PendingHatchStale(loaded: true, isEgg: false, pendingBreed: 2, currentBreed: 1));
+            Assert.IsFalse(EggRules.PendingHatchStale(loaded: false, isEgg: false, pendingBreed: 2, currentBreed: 1), "還沒讀到不能判斷");
+            Assert.IsFalse(EggRules.PendingHatchStale(loaded: true, isEgg: false, pendingBreed: 2, currentBreed: 2));
         }
     }
 }

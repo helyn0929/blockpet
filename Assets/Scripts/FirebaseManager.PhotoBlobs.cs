@@ -68,6 +68,7 @@ public partial class FirebaseManager
         public void Fetch(string roomId, string photoId, Action<byte[]> done)
         {
             if (_fb.dbRef == null) { done?.Invoke(null); return; }
+            TraceListen("照片圖片：PhotoBlobs/" + photoId);
             _fb.PhotoBlobRef(roomId, photoId).GetValueAsync().ContinueWith(t =>
             {
                 byte[] bytes = null;

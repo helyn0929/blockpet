@@ -42,7 +42,9 @@ namespace BlockPet.Decoration
             var rec = fb != null ? fb.CurrentEvolution : null;
             string main = rec != null ? PetPreferences.Categories[Mathf.Clamp(rec.main, 0, PetPreferences.Categories.Length - 1)] : null;
             int petIndex = PetCollectionManager.Instance != null ? PetCollectionManager.Instance.CurrentPetIndex : 0;
-            int seed = (int)StableHash((fb != null ? fb.RoomId : "") + "#" + petIndex);
+            // 第一代沿用原本的種子；出發後的下一代加上代數，幼年愛好重新隨機 2 件（2026-12-04）
+            int gen = fb != null ? fb.PetGeneration : 0;
+            int seed = (int)StableHash((fb != null ? fb.RoomId : "") + "#" + petIndex + (gen > 0 ? "#g" + gen : ""));
             return FurnitureLikeRules.LikesFor(Table, FurnitureLikeRules.DefaultBreed, rec?.type, main, seed);
         }
 

@@ -201,17 +201,41 @@ public class PetCollectionManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 進化系統做好之前，進度一律從空間的第一張照片算：舊的佔位邏輯留下的 startingPhotoCount 歸零，並寫回房間讓大家一致。
+    /// 進化條從哪一張照片開始算：
+    /// - 第一代（petState.genStartAt＝0）：從營地第一張照片算；舊的佔位邏輯留下的 startingPhotoCount 歸零，並寫回房間讓大家一致。
+    /// - 送寵物出發後的下一代（2026-12-04）：從這一代開始的時間（伺服器毫秒）之後的照片算；
+    ///   每支手機用自己的相簿算起點（照片順序可能不同，用時間比用第幾張準），不寫回房間。
     /// </summary>
     void EnsureValidState()
     {
-        if (startingPhotoCount == 0) return;
-        startingPhotoCount = 0;
+        long genStart = FirebaseManager.Instance != null ? FirebaseManager.Instance.GenerationStartAt : 0;
+        int want = genStart > 0 ? StartIndexFor(genStart) : 0;
+        if (startingPhotoCount == want) return;
+        startingPhotoCount = want;
         SaveToPlayerPrefs();
-        PublishToRoomIfShared();
+        if (genStart <= 0) PublishToRoomIfShared();
     }
 
-    void OnPhotoSaved() => RefreshAllUI();
+    /// <summary>相簿裡比 startMs（伺服器毫秒）早的照片有幾張＝這一代從第幾張開始算。</summary>
+    static int StartIndexFor(long startMs)
+    {
+        var photos = SaveManager.Instance != null ? SaveManager.Instance.data?.photos : null;
+        if (photos == null) return 0;
+        int n = 0;
+        foreach (var p in photos)
+        {
+            if (p == null || !System.DateTime.TryParse(p.timestamp, out var dt)) continue;
+            long ms = new System.DateTimeOffset(dt.ToUniversalTime()).ToUnixTimeMilliseconds();
+            if (ms < startMs) n++;
+        }
+        return n;
+    }
+
+    void OnPhotoSaved()
+    {
+        EnsureValidState(); // 下一代：舊照片晚同步下來時起點跟著調整
+        RefreshAllUI();
+    }
 
     void PublishToRoomIfShared()
     {

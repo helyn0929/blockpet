@@ -27,6 +27,13 @@ namespace BlockPet.EditorTools.Feed
             FirebaseManager.Instance.AddRoomCoins(100, "debug");
         }
 
+        [MenuItem("BlockPet/Debug/房間金幣 +2000")]
+        static void Coins2000()
+        {
+            if (!Check()) return;
+            FirebaseManager.Instance.AddRoomCoins(2000, "debug");
+        }
+
         static void Set(float hearts)
         {
             if (!Check()) return;

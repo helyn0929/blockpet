@@ -35,6 +35,7 @@ public partial class FirebaseManager
 
     void StartEvolutionListening()
     {
+        TraceListen("StartEvolutionListening");
         if (dbRef == null || string.IsNullOrEmpty(_roomId)) return;
         if (_evoRef != null && _evoRoom == _roomId) return;
         StopEvolutionListening();

@@ -23,6 +23,7 @@ public partial class FirebaseManager
     {
         if (dbRef == null || auth?.CurrentUser == null || string.IsNullOrEmpty(_roomId)) return;
         if (_outfitRoom == _roomId && _outfitRef != null) return;
+        TraceListen("StartOutfit");
         StopOutfit();
         _outfitRoom = _roomId;
         _outfitRef = RoomRoot().Child("outfit");
@@ -31,6 +32,7 @@ public partial class FirebaseManager
 
     void StopOutfit()
     {
+        TraceListen("StopOutfit");
         if (_outfitRef != null) _outfitRef.ValueChanged -= HandleOutfitChanged;
         _outfitRef = null;
         _outfitRoom = null;

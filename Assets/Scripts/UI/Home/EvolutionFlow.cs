@@ -21,7 +21,7 @@ namespace BlockPet.UI.Home
     {
         const float DesignW = 390f, DesignH = 772f;
         const string PrefsSeen = "BlockPet.Evo.Seen.";
-        const float AnimSeconds = 2.5f;
+        const float OkAfter = 1.2f; // 破開後幾秒出現「好」
 
         static readonly Color Ink = new Color(0x3A / 255f, 0x2E / 255f, 0x22 / 255f);
         static readonly Color Paper = new Color(1f, 248f / 255f, 236f / 255f);
@@ -41,11 +41,17 @@ namespace BlockPet.UI.Home
         TMP_FontAsset _font;
         bool _playing, _claiming;
         float _t;
+        // 敲光繭（2026-12-06）：敲開之前寵物、字、「好」都不出現
+        TapReveal _reveal;
+        Image _halo;
+        bool _cracked;
+        float _openedAt;
         string _playRoom;
         FirebaseManager.EvolutionRecord _rec;
         // 畫面 B（圖鑑新增）等畫面 A 按「好」之後才顯示（設計文件 5.17 ④-2 第 4 點：一次只顯示一個畫面）
         FirebaseManager.DexRecordResult? _pendingDex;
         string _pendingDexType;
+        string _pendingDexKey; // 營地＋進化時間：敲到一半換營地也留著，回來看完再跳（2026-12-06）
         EvoBarView _hookedBar;
         PageManager _pages;
         CameraUIManager _cameraUI;
@@ -167,7 +173,7 @@ namespace BlockPet.UI.Home
                 fb.RecordDex(DexRules.DefaultSeries, rec.type, entry, r =>
                 {
                     if (!r.isNewCell) return;
-                    if (_playing) { _pendingDex = r; _pendingDexType = rec.type; } // 等「好」
+                    if (_playing || FirebaseManager.Instance?.RoomId != room) { _pendingDex = r; _pendingDexType = rec.type; _pendingDexKey = room + "@" + rec.at; } // 等「好」
                     else BlockPet.UI.Dex.DexScreen.ShowNew(DexRules.DefaultSeries, rec.type, r);
                 });
             });
@@ -187,15 +193,22 @@ namespace BlockPet.UI.Home
         void Play(FirebaseManager.EvolutionRecord rec)
         {
             var fb = FirebaseManager.Instance;
+            // 同一個結果已經在敲了（監聽比交易回呼先到）：不要重來，不然敲的次數歸零
+            if (_playing && _rec != null && rec != null && _rec.at == rec.at && _playRoom == (fb != null ? fb.RoomId : null)) return;
             _rec = rec;
             _playRoom = fb != null ? fb.RoomId : null;
             _playing = true;
             _t = 0f;
             var sr = AIController.Instance != null ? AIController.Instance.GetComponentInChildren<SpriteRenderer>() : null;
             _pet.sprite = sr != null ? sr.sprite : null;
-            _glow.sprite = _pet.sprite;
-            _pet.enabled = _glow.enabled = _pet.sprite != null;
+            _glow.enabled = false;
+            _pet.enabled = false; // 敲開才現身
             _pet.color = Color.white;
+            _reveal.Shell.sprite = _pet.sprite;
+            _reveal.Shell.enabled = _pet.sprite != null;
+            _cracked = false;
+            _openedAt = 0f;
+            _reveal.Begin(() => EvolvedLook.CrackLightFor(_rec, Time.unscaledTime), () => { _cracked = true; _openedAt = _t; });
             _title.text = EvolutionRules.ResultTitle(rec.type);
             _sub.text = rec.type == DexRules.Rainbow ? "五種顏色都有" : $"偏{PetPreferences.Categories[Mathf.Clamp(rec.main, 0, 4)]}";
             _silhouette.enabled = false;
@@ -212,19 +225,31 @@ namespace BlockPet.UI.Home
             _design.anchoredPosition = new Vector2(0f, -top);
 
             _dim.color = new Color(20f / 255f, 24f / 255f, 14f / 255f, 0.6f * Mathf.Clamp01(_t / 0.3f));
-            // 0.3～1.3 秒：發光、彈跳兩下
-            float bounce = _t > 0.3f && _t < 1.3f ? Mathf.Abs(Mathf.Sin((_t - 0.3f) * Mathf.PI * 2f)) * 18f : 0f;
-            _petRt.anchoredPosition = new Vector2(0f, -280f + bounce);
-            float glow = _t < 1.3f ? 0.35f + 0.35f * Mathf.Sin(_t * 9f) : 0f;
-            _glow.color = new Color(1f, 1f, 0.85f, Mathf.Clamp01(glow) * Mathf.Clamp01(_t / 0.3f));
-            // 1.3～1.5 白光一閃；1.4 換成新樣子
-            float flash = _t < 1.3f ? 0f : _t < 1.4f ? (_t - 1.3f) / 0.1f : Mathf.Clamp01(1f - (_t - 1.4f) / 0.3f);
+            if (!_cracked)
+            {
+                // 敲光繭中：光暈脈動，越敲越亮（TapReveal 自己管殼和裂痕）
+                float inten = TapRevealRules.Intensity(_reveal.TapCount);
+                float pulse = 0.5f + 0.5f * Mathf.Sin(_t * 4f);
+                _halo.enabled = true;
+                _halo.color = new Color(1f, 1f, 0.9f, (0.2f + 0.25f * inten + 0.1f * pulse) * Mathf.Clamp01(_t / 0.3f));
+                _pet.enabled = false;
+                _flash.color = new Color(1f, 1f, 1f, 0f);
+                _title.alpha = _sub.alpha = 0f;
+                _okRt.gameObject.SetActive(false);
+                return;
+            }
+            // 第 20 下之後：白光一閃 → 寵物現身彈跳 → 字淡入 → 「好」
+            float u = _t - _openedAt;
+            _halo.enabled = false;
+            float flash = u < 0.1f ? u / 0.1f : Mathf.Clamp01(1f - (u - 0.1f) / 0.3f);
             _flash.color = new Color(1f, 1f, 1f, flash);
-            _pet.color = _t >= 1.4f ? EvolvedLook.TintFor(_rec, Time.unscaledTime) : Color.white;
-            // 1.5～2.0 字淡入；2.0 後出現「好」
-            float textA = Mathf.Clamp01((_t - 1.5f) / 0.5f);
+            _pet.enabled = _pet.sprite != null && u >= 0.1f;
+            float bounce = u > 0.1f && u < 1.1f ? Mathf.Abs(Mathf.Sin((u - 0.1f) * Mathf.PI * 2f)) * 18f : 0f;
+            _petRt.anchoredPosition = new Vector2(0f, -280f + bounce);
+            _pet.color = EvolvedLook.TintFor(_rec, Time.unscaledTime);
+            float textA = Mathf.Clamp01((u - 0.2f) / 0.5f);
             _title.alpha = _sub.alpha = textA;
-            _okRt.gameObject.SetActive(_t >= AnimSeconds - 0.5f);
+            _okRt.gameObject.SetActive(u >= OkAfter);
         }
 
         void Finish(bool seen)
@@ -236,10 +261,17 @@ namespace BlockPet.UI.Home
                 PlayerPrefs.Save();
             }
             _playing = false;
+            _reveal.Hide();
+            _halo.enabled = false;
             _anim.gameObject.SetActive(false);
-            if (seen && _pendingDex.HasValue) BlockPet.UI.Dex.DexScreen.ShowNew(DexRules.DefaultSeries, _pendingDexType, _pendingDex.Value);
-            _pendingDex = null;
-            _pendingDexType = null;
+            // 圖鑑新增：同一個營地、同一次進化看完才跳；敲到一半離開就留著等回來
+            if (seen && _pendingDex.HasValue && _rec != null && _pendingDexKey == _playRoom + "@" + _rec.at)
+            {
+                BlockPet.UI.Dex.DexScreen.ShowNew(DexRules.DefaultSeries, _pendingDexType, _pendingDex.Value);
+                _pendingDex = null;
+                _pendingDexType = null;
+                _pendingDexKey = null;
+            }
             if (seen && AIController.Instance != null) PetHop.Play(AIController.Instance.gameObject, 2);
             if (fb != null && fb.RoomId != _playRoom) _rec = null;
         }
@@ -315,6 +347,17 @@ namespace BlockPet.UI.Home
             _pet = _petRt.gameObject.AddComponent<Image>();
             _pet.preserveAspect = true;
             _pet.raycastTarget = false;
+
+            // 光繭（2026-12-06）：圓形光暈＋寵物白色剪影當殼，連點 20 下敲開
+            var haloRt = Place(_design, "Halo", 0, 0, 210, 210);
+            haloRt.anchorMin = haloRt.anchorMax = new Vector2(0.5f, 1f);
+            haloRt.pivot = new Vector2(0.5f, 0.5f);
+            haloRt.anchoredPosition = new Vector2(0f, -280f);
+            _halo = UIShapes.AddRounded(haloRt.gameObject, new Color(1f, 1f, 0.9f, 0.35f), 105f);
+            _halo.raycastTarget = false;
+            _halo.enabled = false;
+            _reveal = TapReveal.Create(_anim, _design, new Vector2(0f, -280f), new Vector2(240f, 210f), "敲開牠！", _font);
+            _reveal.Shell.material = WhiteMaterial();
 
             _textRt = Place(_design, "Text", 0, 400, DesignW, 70);
             _title = Label(_textRt, 0, 0, DesignW, 34, "", 26, Color.white);

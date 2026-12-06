@@ -30,6 +30,27 @@ namespace BlockPet.Feed
         public static bool SayWait(bool loaded, bool isEgg, bool ownerKnown, bool isOwner) =>
             loaded && isEgg && ownerKnown && !isOwner;
 
+        // ─── 出發留下的蛋（2026-12-04，設計文件 5.18 ③）：任何成員餵第一張照片就孵化，孵出那顆蛋固定的品種 ───
+
+        /// <summary>餵食入口要不要擋；anyoneCanHatch＝出發留下的蛋（不用等開房間的人）。</summary>
+        public static bool FeedBlocked(bool loaded, bool isEgg, bool ownerKnown, bool isOwner, bool anyoneCanHatch) =>
+            anyoneCanHatch ? !loaded : FeedBlocked(loaded, isEgg, ownerKnown, isOwner);
+
+        public static bool SayWait(bool loaded, bool isEgg, bool ownerKnown, bool isOwner, bool anyoneCanHatch) =>
+            !anyoneCanHatch && SayWait(loaded, isEgg, ownerKnown, isOwner);
+
+        /// <summary>孵出的品種：蛋有固定品種（出發留下的蛋）就用它，不然用抽的（新營地）。</summary>
+        /// <summary>敲蛋敲到一半離開（2026-12-06）：回首頁要不要再播開蛋畫面——寵物狀態讀到了、已經孵化、還是那一隻。</summary>
+        public static bool ShowPendingHatch(bool loaded, bool isEgg, int pendingBreed, int currentBreed) =>
+            loaded && !isEgg && pendingBreed >= 0 && pendingBreed == currentBreed;
+
+        /// <summary>待開記錄過期了（又變回蛋、或已經是別隻）：刪掉，不再播。還沒讀到寵物狀態不判斷。</summary>
+        public static bool PendingHatchStale(bool loaded, bool isEgg, int pendingBreed, int currentBreed) =>
+            loaded && (isEgg || pendingBreed != currentBreed);
+
+        public static int HatchBreed(int fixedBreed, int rolled) =>
+            fixedBreed >= 0 && fixedBreed < PetBreeds.Count ? fixedBreed : rolled;
+
         /// <summary>其他家人點蛋時蛋說的話。</summary>
         public static string WaitLine(string ownerName) =>
             "等" + (string.IsNullOrWhiteSpace(ownerName) ? "開房間的人" : ownerName.Trim()) + "來打開我";

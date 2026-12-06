@@ -45,6 +45,30 @@ namespace BlockPet.UI.Home
         TMP_FontAsset _font;
         bool _open;
         float _t;
+        // 敲蛋（2026-12-06）：連點 20 下才破開；破開前時間軸停住。待開記錄讓中途關掉 App 下次再出現
+        const string PrefsPending = "BlockPet.Hatch.Pending.";
+        static readonly Color CrackInk = new Color(0x5A / 255f, 0x40 / 255f, 0x2A / 255f);
+        TapReveal _reveal;
+        bool _cracked;
+        float _openedAt;
+        string _room;
+
+        /// <summary>這個營地有沒有「開蛋畫面還沒按好」的蛋；有的話回傳品種。</summary>
+        public static bool TryGetPending(string room, out int breed)
+        {
+            breed = -1;
+            if (string.IsNullOrEmpty(room) || !PlayerPrefs.HasKey(PrefsPending + room)) return false;
+            breed = PlayerPrefs.GetInt(PrefsPending + room, -1);
+            return breed >= 0;
+        }
+
+        /// <summary>刪掉待開記錄（過期了）。</summary>
+        public static void ClearPending(string room)
+        {
+            if (string.IsNullOrEmpty(room)) return;
+            PlayerPrefs.DeleteKey(PrefsPending + room);
+            PlayerPrefs.Save();
+        }
 
         void Awake()
         {
@@ -62,47 +86,77 @@ namespace BlockPet.UI.Home
         {
             _pet.sprite = PetBreedArt.For(breed);
             _pet.enabled = _pet.sprite != null;
-            _egg.sprite = PetBreedArt.Egg();
-            _egg.enabled = _egg.sprite != null;
+            _egg.enabled = false; // 殼改由 TapReveal 顯示
+            _reveal.Shell.sprite = PetBreedArt.Egg();
+            _reveal.Shell.enabled = _reveal.Shell.sprite != null;
             _name.text = PetBreeds.Name(breed);
+            _room = FirebaseManager.Instance != null ? FirebaseManager.Instance.RoomId : null;
+            if (!string.IsNullOrEmpty(_room)) { PlayerPrefs.SetInt(PrefsPending + _room, breed); PlayerPrefs.Save(); }
             _t = 0f;
+            _cracked = false;
+            _openedAt = 0f;
             _open = true;
             gameObject.SetActive(true);
-            Animate();
+            _reveal.Begin(() => CrackInk, () => { _cracked = true; _openedAt = _t; }); // 蛋的裂痕不透顏色（深色，蛋圖是淺色）
+            Tick();
         }
 
+        /// <summary>按「好」：看完了，刪掉待開記錄。</summary>
         void Close()
         {
+            if (!string.IsNullOrEmpty(_room)) { PlayerPrefs.DeleteKey(PrefsPending + _room); PlayerPrefs.Save(); }
+            Hide();
+        }
+
+        /// <summary>關掉但不算看過（換營地）：待開記錄留著，回到那個營地再出現。</summary>
+        void Hide()
+        {
             _open = false;
+            _reveal.Hide();
             gameObject.SetActive(false);
         }
 
         void Update()
         {
             if (!_open) return;
+            var fb = FirebaseManager.Instance;
+            if (fb == null || fb.RoomId != _room) { Hide(); return; }
             _t += Time.unscaledDeltaTime;
-            Animate();
+            Tick();
         }
 
-        void Animate()
+        void Tick()
+        {
+            if (_cracked) { Animate(_t - _openedAt + ShakeEnd); return; } // 破開後接原本的碎片、白光、揭曉
+            float k = _root.rect.width > 0f ? _root.rect.width / DesignW : 1f;
+            _design.localScale = Vector3.one * k;
+            _shardL.gameObject.SetActive(false);
+            _shardR.gameObject.SetActive(false);
+            _flash.color = new Color(1f, 1f, 1f, 0f);
+            _petRt.localScale = Vector3.zero;
+            _titleGroup.alpha = _nameGroup.alpha = _okGroup.alpha = 0f;
+            _okGroup.interactable = _okGroup.blocksRaycasts = false;
+        }
+
+        void Animate(float t)
         {
             float k = _root.rect.width > 0f ? _root.rect.width / DesignW : 1f;
             _design.localScale = Vector3.one * k;
 
             // 1. 蛋搖（越搖越大）
-            float shake = Mathf.Clamp01(_t / ShakeEnd);
+            float shake = Mathf.Clamp01(t / ShakeEnd);
             float amp = Mathf.Lerp(4f, 12f, shake);
-            float rock = _t < ShakeEnd ? Mathf.Sin(_t * Mathf.PI * 2f / 0.35f) * amp : 0f;
+            float rock = t < ShakeEnd ? Mathf.Sin(t * Mathf.PI * 2f / 0.35f) * amp : 0f;
             _eggRt.localRotation = Quaternion.Euler(0f, 0f, rock);
 
             // 2. 裂開：蛋放大淡出、兩片碎片飛開、白光
-            float crack = Mathf.Clamp01((_t - ShakeEnd) / (CrackEnd - ShakeEnd));
+            float crack = Mathf.Clamp01((t - ShakeEnd) / (CrackEnd - ShakeEnd));
             _eggRt.localScale = Vector3.one * (1f + 0.15f * crack);
             _egg.color = new Color(1f, 1f, 1f, 1f - crack);
-            bool shards = _t >= ShakeEnd && _t < RevealEnd;
+            bool shards = t >= ShakeEnd && t < RevealEnd;
             _shardL.gameObject.SetActive(shards);
             _shardR.gameObject.SetActive(shards);
-            float fly = Mathf.Clamp01((_t - ShakeEnd) / (RevealEnd - ShakeEnd));
+            float fly = Mathf.Clamp01((t - ShakeEnd) / (RevealEnd - ShakeEnd));
             _shardL.anchoredPosition = new Vector2(-30f - 90f * fly, -300f + 60f * fly - 120f * fly * fly);
             _shardR.anchoredPosition = new Vector2(30f + 90f * fly, -300f + 60f * fly - 120f * fly * fly);
             _shardL.localRotation = Quaternion.Euler(0f, 0f, 200f * fly);
@@ -110,20 +164,20 @@ namespace BlockPet.UI.Home
             var sc = new Color(1f, 1f, 1f, 1f - fly);
             _shardL.GetComponent<Image>().color = sc;
             _shardR.GetComponent<Image>().color = sc;
-            float flash = _t < ShakeEnd ? 0f : Mathf.Clamp01(1f - Mathf.Abs(_t - (ShakeEnd + 0.2f)) / 0.25f);
+            float flash = t < ShakeEnd ? 0f : Mathf.Clamp01(1f - Mathf.Abs(t - (ShakeEnd + 0.2f)) / 0.25f);
             _flash.color = new Color(1f, 1f, 1f, 0.8f * flash);
 
             // 3. 揭曉：寵物彈出來、字和按鈕淡入；之後上下輕跳
-            float pop = Mathf.Clamp01((_t - CrackEnd) / 0.35f);
+            float pop = Mathf.Clamp01((t - CrackEnd) / 0.35f);
             float s = pop <= 0f ? 0f : pop < 1f ? EaseOutBack(pop) : 1f;
             _petRt.localScale = Vector3.one * s;
-            float bob = _t > CrackEnd + 0.35f ? Mathf.Abs(Mathf.Sin((_t - CrackEnd) * Mathf.PI / 0.8f)) * 8f : 0f;
+            float bob = t > CrackEnd + 0.35f ? Mathf.Abs(Mathf.Sin((t - CrackEnd) * Mathf.PI / 0.8f)) * 8f : 0f;
             _petRt.anchoredPosition = new Vector2(0f, -300f + bob);
-            float text = Mathf.Clamp01((_t - CrackEnd) / (RevealEnd - CrackEnd));
+            float text = Mathf.Clamp01((t - CrackEnd) / (RevealEnd - CrackEnd));
             _titleGroup.alpha = text;
-            _nameGroup.alpha = Mathf.Clamp01((_t - CrackEnd - 0.2f) / 0.4f);
-            _okGroup.alpha = Mathf.Clamp01((_t - RevealEnd) / 0.3f);
-            _okGroup.interactable = _okGroup.blocksRaycasts = _t >= RevealEnd;
+            _nameGroup.alpha = Mathf.Clamp01((t - CrackEnd - 0.2f) / 0.4f);
+            _okGroup.alpha = Mathf.Clamp01((t - RevealEnd) / 0.3f);
+            _okGroup.interactable = _okGroup.blocksRaycasts = t >= RevealEnd;
         }
 
         static float EaseOutBack(float x)
@@ -162,6 +216,8 @@ namespace BlockPet.UI.Home
             _egg = _eggRt.gameObject.AddComponent<Image>();
             _egg.preserveAspect = true;
             _egg.raycastTarget = false;
+
+            _reveal = TapReveal.Create(_root, _design, new Vector2(0f, -300f), new Vector2(130f, 150f), "敲開蛋！", _font);
 
             _shardL = Centered(_design, "ShardL", -30f, -300f, 34f, 26f);
             UIShapes.AddRounded(_shardL.gameObject, Color.white, 8f).raycastTarget = false;

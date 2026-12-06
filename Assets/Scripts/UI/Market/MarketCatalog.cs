@@ -72,10 +72,11 @@ namespace BlockPet.UI.Market
             // （格子表 Resources/Camp/CampGrid_meadow，草地上全部格子都能擺家具）。
             new MarketEntry { id = "env_meadow", tab = MarketTab.Environment, name = "大草地", desc = "一整片空曠的草地", price = 100, sprite = "env_meadow", tone = Hex(0xE3EED9) },
 
-            // 寵物蛋（抽蛋機率與保底還沒定案：先直接買選中的那一種蛋）
-            new MarketEntry { id = "egg_forest", tab = MarketTab.Egg, name = "森林蛋", desc = "比較容易孵出自然系的寵物", price = 600, sprite = "egg_forest", tone = Hex(0xE3EED9) },
-            new MarketEntry { id = "egg_city", tab = MarketTab.Egg, name = "城市蛋", desc = "比較容易孵出城市系的寵物", price = 600, sprite = "egg_city", tone = Hex(0xE3EAF9) },
-            new MarketEntry { id = "egg_star", tab = MarketTab.Egg, name = "星空蛋（限定）", desc = "限定外觀，有機會出稀有寵物", price = 600, sprite = "egg_star", tone = Hex(0xEFE3F6) },
+            // 寵物蛋（2026-12-04 定案，設計文件 5.24 ①-2）：一種蛋固定孵出一個品種，但不說是什麼，孵化時才揭曉（不是機率商品）；買了放進蛋籃，送寵物出發時挑；
+            // id 沿用舊的（已經買過的蛋不會不見），品種對照在 GraduationRules
+            new MarketEntry { id = "egg_forest", tab = MarketTab.Egg, name = "森林蛋", desc = "在森林裡撿到的蛋，孵出來才知道是誰。放進蛋籃，送寵物出發時可以挑", price = 600, sprite = "egg_forest", tone = Hex(0xE3EED9) },
+            new MarketEntry { id = "egg_city", tab = MarketTab.Egg, name = "城市蛋", desc = "在城市角落撿到的蛋，孵出來才知道是誰。放進蛋籃，送寵物出發時可以挑", price = 600, sprite = "egg_city", tone = Hex(0xE3EAF9) },
+            new MarketEntry { id = "egg_star", tab = MarketTab.Egg, name = "星空蛋", desc = "流星落下來的蛋，孵出來才知道是誰。放進蛋籃，送寵物出發時可以挑", price = 600, sprite = "egg_star", tone = Hex(0xEFE3F6) },
         };
 
         /// <summary>10 顆蛋一起買的價格（9 折，同設計稿 270 / 300）。</summary>

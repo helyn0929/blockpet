@@ -101,6 +101,7 @@ public partial class FirebaseManager
         public void FetchLatest(string roomId, int limit)
         {
             _latestLoadingRoom = roomId;
+            TraceListen("聊天：讀最新 " + limit);
             Chat(roomId).EndAt(UniqueEnd()).LimitToLast(limit).GetValueAsync().ContinueWith(t =>
             {
                 var entries = new List<ChatEntry>();
@@ -149,6 +150,7 @@ public partial class FirebaseManager
         {
             if (_latestLoadingRoom == roomId) { _pendingNew = (roomId, fromTimestamp); return; } // 等最新 50 則讀回來
             StopNew();
+            TraceListen("聊天：只收新訊息");
             _newQuery = Chat(roomId).StartAt(fromTimestamp).EndAt(UniqueEnd());
             Hook(_newQuery, roomId, () => _newQuery);
         }
@@ -163,6 +165,7 @@ public partial class FirebaseManager
         public void ListenWindow(string roomId, int limit)
         {
             StopWindow();
+            TraceListen("聊天：聊天室 " + limit);
             _windowQuery = Chat(roomId).EndAt(UniqueEnd()).LimitToLast(limit);
             Hook(_windowQuery, roomId, () => _windowQuery);
         }
@@ -208,6 +211,7 @@ public partial class FirebaseManager
         void Unhook(Query q)
         {
             if (q == null) return;
+            TraceListen("聊天：停止監聽");
             for (int i = _hooks.Count - 1; i >= 0; i--)
             {
                 if (!ReferenceEquals(_hooks[i].q, q)) continue;

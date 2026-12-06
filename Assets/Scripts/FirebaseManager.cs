@@ -98,6 +98,9 @@ public partial class FirebaseManager : MonoBehaviour
                 GameAnalytics.Init(); // Analytics、Crashlytics（2026-11-30）
                 var db = FirebaseDatabase.GetInstance(app, "https://blockpet-fc23b-default-rtdb.firebaseio.com/");
                 db.SetPersistenceEnabled(true);
+#if UNITY_EDITOR
+                db.LogLevel = Firebase.LogLevel.Debug; // 暫時：追 Editor 按 Play 當掉，記錄每個監聽的路徑（找到原因後拿掉）
+#endif
                 dbRef = db.RootReference;
                 // 伺服器時間（愛心計時用）：.info/serverTimeOffset 是「伺服器 − 手機」的毫秒差
                 db.GetReference(".info/serverTimeOffset").ValueChanged += (s, e) =>
@@ -291,6 +294,7 @@ public partial class FirebaseManager : MonoBehaviour
 #if UNITY_IOS
         _appleAuthManager?.Update();
 #endif
+        TickDeparture(); // 送寵物出發：可以出發就收尾（2026-12-04）
     }
 
     // Web Client ID from Google Cloud Console (OAuth 2.0)
@@ -745,6 +749,7 @@ public partial class FirebaseManager : MonoBehaviour
         public long heartsAt;     // 那時的伺服器時間（Unix 毫秒）；0＝舊資料還沒搬移
         public int startingPhotoCount; // 這隻寵物從相簿第幾張開始算進化
         public string egg;        // "egg"＝新空間的蛋還沒開（EggRules）；沒有＝已孵化
+        public BlockPet.Feed.GraduationRequest departure; // 進行中的出發請求（轉盤「準備出發」標籤，2026-12-04）；沒有是 null
     }
 
     DatabaseReference UserRoomsRoot()
@@ -763,6 +768,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// </summary>
     public void CheckMyRoom(string roomId, Action<bool> done)
     {
+        TraceListen("CheckMyRoom");
         var rooms = UserRoomsRoot();
         if (rooms == null || string.IsNullOrWhiteSpace(roomId)) { done?.Invoke(false); return; }
         var r = rooms.Child(roomId.Trim());
@@ -891,6 +897,7 @@ public partial class FirebaseManager : MonoBehaviour
                 UserRoomsRoot()?.Child(id).SetValueAsync(true).ContinueWith(t2 =>
                 {
                     bool ok2 = t2.IsCompleted && !t2.IsFaulted && !t2.IsCanceled;
+                    if (ok2) NoteJoinForDeparture(id); // 等待中的出發請求：新成員的 24 小時從加入時算
                     lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => done?.Invoke(ok2, ok2 ? null : t2.Exception?.ToString()));
                 });
             });
@@ -1036,6 +1043,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// <summary>Fetches meta (name, createdAt, ownerUserId) for a single room. Callback runs on main thread.</summary>
     public void GetRoomMeta(string roomId, Action<RoomMeta> done)
     {
+        TraceListen("GetRoomMeta");
         if (dbRef == null || string.IsNullOrEmpty(roomId)) { done?.Invoke(null); return; }
         dbRef.Child("Rooms").Child(roomId).Child("meta").GetValueAsync().ContinueWith(t =>
         {
@@ -1053,6 +1061,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// <summary>Fetches the signed-in user's rooms as summaries. Callback runs on main thread.</summary>
     public void GetMyRoomSummaries(Action<List<RoomSummary>> done)
     {
+        TraceListen("GetMyRoomSummaries");
         if (dbRef == null || auth == null || auth.CurrentUser == null)
         {
             done?.Invoke(new List<RoomSummary>());
@@ -1124,6 +1133,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// <summary>讀單一房間的 meta＋petState 組成摘要；房間不存在時回傳 null。callback 在背景執行緒。</summary>
     void FetchRoomSummary(string id, string currentRoom, RoomPetState cachedPet, Action<RoomSummary> done)
     {
+        TraceListen("FetchRoomSummary");
         var room = dbRef.Child("Rooms").Child(id);
         // 目前空間的 meta 已在監聽（StartMetaListening）：直接用快取，不再讀一次
         //（desktop SDK 對已監聽的路徑再讀會觸發 persistent_connection 斷言；名字載入後 OnRoomMetaChanged 會讓轉盤重新整理）
@@ -1159,11 +1169,12 @@ public partial class FirebaseManager : MonoBehaviour
                 }
             }
 
-            Action<RoomPetState> finish = pet =>
+            Action<RoomPetState, BlockPet.Feed.GraduationRequest> finish = (pet, dep) =>
             {
                 if (!exists && pet == null) { done(null); return; }
                 done(new RoomSummary
                 {
+                    departure = dep,
                     roomId = id,
                     name = meta != null ? meta.name : ("Room " + id),
                     lastActiveAt = meta != null ? meta.lastActiveAt : null,
@@ -1181,7 +1192,7 @@ public partial class FirebaseManager : MonoBehaviour
 
             if (id == currentRoom)
             {
-                finish(cachedPet);
+                finish(cachedPet, CurrentDeparture);
                 return;
             }
             lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => room.Child("petState").GetValueAsync().ContinueWith(tPet =>
@@ -1196,7 +1207,13 @@ public partial class FirebaseManager : MonoBehaviour
                     }
                 }
                 catch { }
-                finish(pet);
+                // 出發請求（轉盤標籤用；很小，只有幾個欄位和章）
+                lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => room.Child("departure").GetValueAsync().ContinueWith(tDep =>
+                {
+                    BlockPet.Feed.GraduationRequest dep = null;
+                    try { if (tDep.IsCompleted && !tDep.IsFaulted && !tDep.IsCanceled) dep = ParseDeparture(tDep.Result); } catch { }
+                    finish(pet, dep);
+                }));
             }));
         });
     }
@@ -1207,6 +1224,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// <summary>讀目前空間買過的商品與數量。callback 在主執行緒。</summary>
     public void GetRoomShop(Action<Dictionary<string, int>> done)
     {
+        TraceListen("GetRoomShop");
         var result = new Dictionary<string, int>();
         if (dbRef == null || auth?.CurrentUser == null || string.IsNullOrEmpty(_roomId)) { done?.Invoke(result); return; }
         RoomRoot().Child("shop").GetValueAsync().ContinueWith(t =>
@@ -1334,6 +1352,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// <summary>目前空間的某個商品數量 +count（交易，避免兩個成員同時買時互相覆蓋）。callback 在主執行緒。</summary>
     public void AddRoomShopItem(string itemId, int count, Action<bool> done)
     {
+        TraceListen("AddRoomShopItem");
         if (dbRef == null || auth?.CurrentUser == null || string.IsNullOrEmpty(_roomId) || string.IsNullOrEmpty(itemId))
         {
             done?.Invoke(false);
@@ -1360,6 +1379,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// </summary>
     public void GetRecentChat(string roomId, int count, Action<List<ChatMessage>> done)
     {
+        TraceListen("GetRecentChat");
         if (dbRef == null || auth?.CurrentUser == null || string.IsNullOrEmpty(roomId))
         {
             done?.Invoke(null);
@@ -1370,7 +1390,7 @@ public partial class FirebaseManager : MonoBehaviour
         {
             var mine = new List<ChatMessage>();
             foreach (var e in _chatEntries)
-                if (e?.msg != null && !string.IsNullOrWhiteSpace(e.msg.message)) mine.Add(e.msg);
+                if (e?.msg != null && !e.msg.IsSystem && !string.IsNullOrWhiteSpace(e.msg.message)) mine.Add(e.msg);
             mine.Sort((a, b) => a.timestamp.CompareTo(b.timestamp));
             if (mine.Count > count) mine.RemoveRange(0, mine.Count - count);
             done?.Invoke(mine);
@@ -1393,7 +1413,7 @@ public partial class FirebaseManager : MonoBehaviour
                     {
                         string json = child.GetRawJsonValue();
                         var msg = json != null ? JsonUtility.FromJson<ChatMessage>(json) : null;
-                        if (msg != null && !string.IsNullOrWhiteSpace(msg.message)) list.Add(msg);
+                        if (msg != null && !msg.IsSystem && !string.IsNullOrWhiteSpace(msg.message)) list.Add(msg); // 系統訊息不當彈幕
                     }
                     catch { }
                 }
@@ -1420,6 +1440,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// <summary>Reads Rooms/{roomId}/members, fetches each member's nickname, returns on main thread.</summary>
     public void GetRoomMembers(string roomId, Action<List<RoomMemberInfo>> done)
     {
+        TraceListen("GetRoomMembers");
         if (dbRef == null || string.IsNullOrEmpty(roomId))
         {
             done?.Invoke(new List<RoomMemberInfo>());
@@ -1453,6 +1474,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// <summary>每個成員讀 Users/{uid}/nickname 和 account（Firebase 規則要允許登入的人讀這兩個欄位）。</summary>
     void FetchMemberNicknames(List<string> uids, Action<List<RoomMemberInfo>> done)
     {
+        TraceListen("FetchMemberNicknames");
         var results = new List<RoomMemberInfo>();
         int remaining = uids.Count;
         foreach (string uid in uids)
@@ -1597,6 +1619,7 @@ public partial class FirebaseManager : MonoBehaviour
 
         _photoListening = true;
         PhotoSyncNow.MarkListening(_roomId);
+        TraceListen("照片：SharedPhotos");
 
         // 紀錄只有文字（新照片的圖片在 PhotoBlobs）；舊紀錄在 imageBase64Jpg 拿掉前仍會帶著圖片
         _photoQuery = RoomRoot().Child("SharedPhotos")
@@ -1742,6 +1765,12 @@ public partial class FirebaseManager : MonoBehaviour
         public float hearts;          // 上次餵食（或復活）時的愛心（0～5，半顆）
         public long heartsAt;         // 那時的伺服器時間（Unix 毫秒）；0＝舊資料，載入時補成 5 顆
         public string egg;            // "egg"＝新空間的蛋還沒開，開房間的人餵第一張照片時開（EggRules）；沒有這個欄位＝已孵化（舊房間）
+        // 送寵物出發（2026-12-04，FirebaseManager.Departure.cs）
+        public string eggFrom;        // "departure"＝出發留下的蛋：任何成員餵第一張照片就孵化
+        public int eggBreed;          // 出發留下的蛋固定孵出的品種（eggFrom 是 departure 才有意義）
+        public long bornAt;           // 孵化時間（伺服器毫秒）；0＝舊寵物（用營地建立時間）或還是蛋
+        public long genStartAt;       // 這一代從什麼時候開始（伺服器毫秒）；0＝第一代，進化條從營地第一張照片算
+        public int generation;        // 第幾代（第一代 0）
     }
 
     DatabaseReference RoomRoot()
@@ -1829,6 +1858,7 @@ public partial class FirebaseManager : MonoBehaviour
 
     void StopPhotoListening()
     {
+        TraceListen("StopPhotoListening");
         if (_photoQuery != null)
         {
             _photoQuery.ChildAdded -= HandlePhotoChildAdded;
@@ -1851,11 +1881,13 @@ public partial class FirebaseManager : MonoBehaviour
         _petListening = true;
         _petInitRequested = false;
         _petRef = RoomRoot().Child("petState");
+        TraceListen("寵物：petState、meta、evolution");
         // 節點不存在時由 HandlePetStateChanged 建立預設值。不要在同一路徑另外 GetValueAsync：
         // desktop SDK 對已監聽的路徑再讀一次會觸發 persistent_connection.cc listens_.find 斷言。
         _petRef.ValueChanged += HandlePetStateChanged;
         StartMetaListening();
         StartEvolutionListening();
+        StartDepartureListening(); // 送寵物出發（2026-12-04）
     }
 
     // ─── 目前空間的名字（寵物名字、空間名稱）：空間資訊改名後首頁、聊天室、轉盤立刻更新 ───
@@ -2412,6 +2444,8 @@ public partial class FirebaseManager : MonoBehaviour
 
     void StopPetListening()
     {
+        TraceListen("StopPetListening");
+        StopDepartureListening();
         StopMetaListening();
         StopEvolutionListening();
         if (_petRef != null)
@@ -2490,6 +2524,7 @@ public partial class FirebaseManager : MonoBehaviour
 
     void TryStartListeningForRoomCoins()
     {
+        TraceListen("TryStartListeningForRoomCoins");
         if (!IsMainThread) { OnMain(TryStartListeningForRoomCoins); return; } // 初始化從背景執行緒呼叫：丟回主執行緒（2026-11-30）
         if (_coinsListening) return;
         if (string.IsNullOrEmpty(_roomId)) return;
@@ -2526,6 +2561,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// 成功後寫一筆帳本 Rooms/{roomId}/economy/ledger，記錄是誰賺的。</summary>
     public void AddRoomCoins(int amount, string reason = "")
     {
+        TraceListen("AddRoomCoins");
         if (amount <= 0) return;
         if (_coinsRef == null || !_coinsListening)
         {
@@ -2558,6 +2594,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// </summary>
     public void SpendRoomCoins(int amount, string reason, Action<bool> done = null)
     {
+        TraceListen("SpendRoomCoins");
         if (amount <= 0) { done?.Invoke(true); return; }
         if (_coinsRef == null || !_coinsListening)
         {
@@ -2651,6 +2688,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// </summary>
     public Action ListenUserAvatarThumb(string uid, Action<string> onValue)
     {
+        TraceListen("ListenUserAvatarThumb");
         if (string.IsNullOrEmpty(uid) || dbRef == null || auth?.CurrentUser == null) return null;
         var r = dbRef.Child(UsersNode).Child(uid).Child("avatarThumb");
         bool warned = false;
@@ -2666,12 +2704,13 @@ public partial class FirebaseManager : MonoBehaviour
             lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => onValue?.Invoke(v));
         };
         r.ValueChanged += h;
-        return () => r.ValueChanged -= h;
+        return () => { TraceListen("停止聽頭貼 " + uid); r.ValueChanged -= h; };
     }
 
     /// <summary>舊資料（還沒有小縮圖）的頭貼備份 Users/{uid}/avatarBase64；沒有回傳 null（主執行緒）。</summary>
     public void DownloadUserAvatarBackup(string uid, Action<string> onResult)
     {
+        TraceListen("DownloadUserAvatarBackup");
         if (string.IsNullOrEmpty(uid) || dbRef == null || auth?.CurrentUser == null) { onResult?.Invoke(null); return; }
         dbRef.Child(UsersNode).Child(uid).Child("avatarBase64").GetValueAsync().ContinueWith(t =>
         {
@@ -2682,6 +2721,7 @@ public partial class FirebaseManager : MonoBehaviour
 
     public void DownloadAvatarBase64(System.Action<string> onResult)
     {
+        TraceListen("DownloadAvatarBase64");
         var r = UserAvatarRef();
         if (r == null) { onResult?.Invoke(null); return; }
         r.GetValueAsync().ContinueWith(t =>
@@ -2829,6 +2869,7 @@ public partial class FirebaseManager : MonoBehaviour
     /// <summary>用掉空間的一個道具（數量 −1，沒有就失敗）。done(ok) 在主執行緒呼叫。</summary>
     public void UseRoomShopItem(string itemId, Action<bool> done)
     {
+        TraceListen("UseRoomShopItem");
         if (dbRef == null || auth?.CurrentUser == null || string.IsNullOrEmpty(_roomId) || string.IsNullOrEmpty(itemId))
         {
             done?.Invoke(false);
@@ -2877,6 +2918,9 @@ public partial class FirebaseManager : MonoBehaviour
     public bool IsEgg => _petState != null && BlockPet.Feed.EggRules.IsEgg(_petState.egg);
 
     /// <summary>目前房間寵物的品種（PetBreeds：0 一般牧羊犬、1 茶色牧羊犬、2 小丑魚）。</summary>
+    /// <summary>寵物狀態讀到了沒（還沒讀到時 IsEgg／CurrentBreed 不可信）。</summary>
+    public bool PetStateLoaded => _petState != null;
+
     public int CurrentBreed => BlockPet.Feed.PetBreeds.Normalize(_petState != null ? _petState.petIndex : 0);
 
     /// <summary>開房間的人（Rooms/{room}/meta/ownerUserId）；meta 還沒載入是 null。</summary>
@@ -2894,6 +2938,7 @@ public partial class FirebaseManager : MonoBehaviour
         if (_petRef == null) { done?.Invoke(false, 0); return; }
         int result = rolled;
         bool wrote = false;
+        long hatchAt = ServerNowMs;
         // fireLocalEvents: false——伺服器確定之前不要讓營地先換成寵物（不然開蛋畫面還沒出來就先劇透，或先顯示本機抽的再跳成別台的）
         _petRef.RunTransaction(mutable =>
         {
@@ -2901,12 +2946,18 @@ public partial class FirebaseManager : MonoBehaviour
             // 本機還沒快取時先送空值，伺服器會拿真正的值再跑一次
             if (dict == null) { wrote = true; return TransactionResult.Success(mutable); }
             string egg = dict.TryGetValue("egg", out var e) ? e as string : null;
-            var h = BlockPet.Feed.EggRules.Hatch(egg, (int)ReadLong(dict, "petIndex"), rolled);
+            // 出發留下的蛋孵出固定品種；新營地的蛋用抽的（2026-12-04）
+            bool fromDeparture = dict.TryGetValue("eggFrom", out var ef) && ef as string == EggFromDeparture;
+            int pick = BlockPet.Feed.EggRules.HatchBreed(fromDeparture ? (int)ReadLong(dict, "eggBreed") : -1, rolled);
+            var h = BlockPet.Feed.EggRules.Hatch(egg, (int)ReadLong(dict, "petIndex"), pick);
             result = h.breed;
             wrote = h.write;
             if (!h.write) return TransactionResult.Abort();
             dict["petIndex"] = (long)h.breed;
             dict.Remove("egg");
+            dict.Remove("eggFrom");
+            dict.Remove("eggBreed");
+            dict["bornAt"] = hatchAt; // 出生時間（陪伴天數用）
             mutable.Value = dict;
             return TransactionResult.Success(mutable);
         }, false).ContinueWith(t =>

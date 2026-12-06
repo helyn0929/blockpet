@@ -92,6 +92,7 @@ namespace BlockPet.UI.Room
             public float[] energy;       // 進化條各類別色段（0～100）；null：不顯示（新增、空位）
             public string createdAt;     // 空間建立時間（算「幾天大」）
             public Texture2D photo;
+            public BlockPet.Feed.GraduationRequest departure; // 準備出發（送寵物出發，2026-12-04）
             public bool Hungry => kind == Kind.Room && hearts >= 0f && hearts <= LowHearts;
             public static float LowHearts = 1f;
         }
@@ -368,6 +369,7 @@ namespace BlockPet.UI.Room
                     energy = EnergyOf(r, isCurrent),
                     photo = PhotoFor(r.roomId),
                     createdAt = r.createdAt,
+                    departure = isCurrent && fb != null ? fb.CurrentDeparture : r.departure,
                 };
                 used.Add(r.roomId);
                 _items.Add(item);
@@ -532,6 +534,15 @@ namespace BlockPet.UI.Room
         {
             bg = Coral; fg = Color.white; edge = CoralEdge;
             if (item.kind == Kind.Join) { bg = Blue; edge = BlueEdge; return "邀請"; }
+            // 送寵物出發（設計稿 GradSignals，2026-12-04）：黃底「準備出發・等你蓋章」（我還沒蓋）／「準備出發」
+            if (item.kind == Kind.Room && item.departure != null)
+            {
+                bg = Yellow; fg = Ink; edge = YellowEdge;
+                var fb = FirebaseManager.Instance;
+                string me = fb != null ? fb.GetUserId() : null;
+                bool needMe = !string.IsNullOrEmpty(me) && item.departure.by != me && !item.departure.votes.ContainsKey(me);
+                return needMe ? "準備出發・等你蓋章" : "準備出發";
+            }
             if (item.Hungry) return "肚子餓";
             return null;
         }
@@ -554,6 +565,12 @@ namespace BlockPet.UI.Room
 
             // 左側資訊
             _place.text = isNew ? (item.kind == Kind.Nest ? "空位" : "新的空間") : (item.place ?? "");
+            // 準備出發：「家人營地・還有 18 小時」（設計稿 GradSignals；以發起時間算，伺服器時間）
+            if (!isNew && item.departure != null && FirebaseManager.Instance != null)
+            {
+                long left = item.departure.at + BlockPet.Feed.GraduationRules.TimeoutMs - FirebaseManager.Instance.ServerNowMs;
+                if (left > 0) _place.text += $"・還有 {Mathf.Max(1, Mathf.CeilToInt(left / 3600000f))} 小時";
+            }
             float pw = _place.GetPreferredValues(_place.text).x;
             SetSize(_place.rectTransform, pw + 4f, 18f, 0f, 0f);
             string badge = BadgeOf(item, out var bg, out var fg, out var edge);

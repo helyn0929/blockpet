@@ -35,21 +35,31 @@ namespace BlockPet.Decoration
             }
         }
 
-        /// <summary>目前這隻寵物喜歡的家具（還沒有品種系統：都算 bowbow）。</summary>
+        /// <summary>目前這隻寵物（主角）喜歡的家具（還沒有品種系統：都算 bowbow）。</summary>
         public static List<LikeEntry> CurrentLikes()
         {
             var fb = FirebaseManager.Instance;
-            var rec = fb != null ? fb.CurrentEvolution : null;
+            return LikesFor(fb != null ? fb.PetView(fb.MainPetId) : null);
+        }
+
+        /// <summary>
+        /// 某一隻寵物喜歡的家具（家具愛好跟著寵物，2026-12-07）：進化後依主色、進化前隨機 2 件。
+        /// 舊營地的第一隻沿用原本的種子（營地＋品種＋代數），之後的寵物再加上 petId，每隻各自隨機。
+        /// </summary>
+        public static List<LikeEntry> LikesFor(FirebaseManager.PetInfo pet)
+        {
+            var fb = FirebaseManager.Instance;
+            var rec = pet?.evolution;
             string main = rec != null ? PetPreferences.Categories[Mathf.Clamp(rec.main, 0, PetPreferences.Categories.Length - 1)] : null;
-            int petIndex = PetCollectionManager.Instance != null ? PetCollectionManager.Instance.CurrentPetIndex : 0;
-            // 第一代沿用原本的種子；出發後的下一代加上代數，幼年愛好重新隨機 2 件（2026-12-04）
-            int gen = fb != null ? fb.PetGeneration : 0;
-            int seed = (int)StableHash((fb != null ? fb.RoomId : "") + "#" + petIndex + (gen > 0 ? "#g" + gen : ""));
+            int petIndex = pet != null ? pet.breed : 0;
+            int gen = pet != null ? pet.generation : 0;
+            string extra = pet != null && pet.id != PetRosterRules.LegacyPetId ? "#" + pet.id : "";
+            int seed = (int)StableHash((fb != null ? fb.RoomId : "") + "#" + petIndex + (gen > 0 ? "#g" + gen : "") + extra);
             return FurnitureLikeRules.LikesFor(Table, FurnitureLikeRules.DefaultBreed, rec?.type, main, seed);
         }
 
         /// <summary>每台手機、每次啟動都一樣的雜湊（string.GetHashCode 每次啟動會變）。</summary>
-        static uint StableHash(string s)
+        public static uint StableHash(string s)
         {
             uint h = 2166136261;
             foreach (char c in s ?? "") { h ^= c; h *= 16777619; }

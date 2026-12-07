@@ -62,6 +62,22 @@ namespace BlockPet.Feed
             return new EvolutionResult { type = DexRules.TypeFor(p), main = Math.Max(0, main), sub = Math.Max(0, sub), palette = (int[])p.Clone() };
         }
 
+        /// <summary>
+        /// 進化條各色段（0～100）：counts＝這隻寵物全部照片各類幾張（2026-12-07：不進化可以一直累積）。
+        /// 不到 100 張：一張 1 格；超過 100 張：整條照佔比分（設計 5.17 ④-2「滿 100 張後顯示佔比」）。
+        /// </summary>
+        public static float[] BarFill(int[] counts, int target = Target)
+        {
+            var r = new float[counts != null ? counts.Length : 0];
+            if (counts == null || target <= 0) return r;
+            int sum = 0;
+            foreach (var c in counts) sum += Math.Max(0, c);
+            if (sum == 0) return r;
+            float each = sum > target ? 100f / sum : 100f / target;
+            for (int i = 0; i < r.Length; i++) r[i] = Math.Max(0, counts[i]) * each;
+            return r;
+        }
+
         public static bool CanEvolve(int fed) => fed >= Target;
         public static bool ShowPreview(int fed) => fed >= PreviewFrom && fed < Target;
 
@@ -77,6 +93,6 @@ namespace BlockPet.Feed
         }
 
         public static string ResultTitle(string type) =>
-            type == DexRules.Extreme ? "變成極致型了！" : type == DexRules.Rainbow ? "變成彩虹型了！" : "變成進化型了！";
+            type == DexRules.Extreme ? "變成極致型了！" : type == DexRules.Rainbow ? "變成彩虹型了！" : "變成一般型了！";
     }
 }

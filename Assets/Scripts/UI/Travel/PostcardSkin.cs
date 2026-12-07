@@ -16,6 +16,10 @@ namespace BlockPet.UI.Travel
         public Sprite iconNoface, nofaceBar, badgeDeco, check, sheet, handle;
         [Header("明信片、護照")]
         public Sprite stamp, postmark, postmarkS, note, passportBg, passportPage, miniPolaroid, emptySlot;
+        [Header("營地郵戳（5.21 ⑥-5：白線條，用 Image 顏色上色；不在 Map 裡，Builder 不會蓋掉）")]
+        public Sprite stampDog, stampFish;
+
+        public Sprite StampArt(string art) => art == BlockPet.Travel.PostcardRules.StampFish ? stampFish : stampDog;
 
         /// <summary>欄位 ↔ 檔名（PostcardSkinBuilder 用）。</summary>
         public static readonly (string field, string file)[] Map =

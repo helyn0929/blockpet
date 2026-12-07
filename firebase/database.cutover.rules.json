@@ -1,0 +1,83 @@
+{
+  "rules": {
+    "Users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        "avatarThumb": { ".read": "auth != null" },
+        "nickname":    { ".read": "auth != null" },
+        "account":     { ".read": "auth != null" }
+      }
+    },
+    "CampCodes": {
+      "$code": {
+        ".read": "auth != null"
+      }
+    },
+    "CampProfiles": {
+      ".read": "auth != null",
+      ".indexOn": ["at", "top"]
+    },
+    "CampFriendView": {
+      "$room": {
+        ".read": "auth != null && root.child('roomMembers').child($room).child(auth.uid).val() === true"
+      }
+    },
+    "Reports": {
+      "$id": {
+        ".write": "auth != null && !data.exists()"
+      }
+    },
+    "roomMembers": {
+      "$roomId": {
+        ".read": "auth != null && data.child(auth.uid).val() === true",
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null && auth.uid == $uid",
+          ".validate": "newData.val() === true"
+        }
+      }
+    },
+    "PhotoBlobs": {
+      "$roomId": {
+        ".read": "auth != null && root.child('roomMembers').child($roomId).child(auth.uid).val() === true",
+        ".write": "auth != null && root.child('roomMembers').child($roomId).child(auth.uid).val() === true"
+      }
+    },
+    "presence": {
+      "$roomId": {
+        ".read": "auth != null && root.child('roomMembers').child($roomId).child(auth.uid).val() === true",
+        "$uid": {
+          ".write": "auth != null && auth.uid == $uid && root.child('roomMembers').child($roomId).child(auth.uid).val() === true"
+        }
+      }
+    },
+    "chatRead": {
+      "$roomId": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null && auth.uid == $uid && root.child('roomMembers').child($roomId).child(auth.uid).val() === true"
+        }
+      }
+    },
+    "Rooms": {
+      "$roomId": {
+        ".read": "auth != null && root.child('roomMembers').child($roomId).child(auth.uid).val() === true",
+        "Chat": {
+          ".write": "auth != null && root.child('roomMembers').child($roomId).child(auth.uid).val() === true",
+          ".indexOn": "timestamp"
+        },
+        "photoReplies": {
+          ".write": "auth != null && root.child('roomMembers').child($roomId).child(auth.uid).val() === true"
+        },
+        "editingBy": {
+          ".write": "auth != null && root.child('roomMembers').child($roomId).child(auth.uid).val() === true"
+        },
+        "postcardImg": {
+          "$id": {
+            ".write": "auth != null && ((newData.exists() && !data.exists() && root.child('roomMembers').child(newData.child('from').val() + '').child(auth.uid).val() === true) || (!newData.exists() && root.child('roomMembers').child($roomId).child(auth.uid).val() === true))"
+          }
+        }
+      }
+    }
+  }
+}

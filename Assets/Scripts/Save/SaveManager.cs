@@ -11,6 +11,8 @@ public class SaveManager : MonoBehaviour
     public static Action OnSaveDataChanged;
     public static Action OnPhotoSaved;
     public static Action<PhotoMeta> OnPhotoSavedMeta;
+    /// <summary>現在餵的是哪一隻（主角的 petId；FirebaseManager 設定）。新照片記在 PhotoMeta.pet，進化條只算自己的照片（2026-12-07）。</summary>
+    public static Func<string> CurrentPetId;
     /// <summary>Fired just before the room switches so subscribers can persist their current state.</summary>
     public static Action OnBeforeRoomSwitch;
     /// <summary>Fired after the room data has loaded so subscribers can reload their state.</summary>
@@ -168,6 +170,7 @@ public class SaveManager : MonoBehaviour
             meta.category = category;
             meta.categoryConfidence = confidence;
             meta.fisheye = fisheye;
+            meta.pet = CurrentPetId?.Invoke();
             if (!string.IsNullOrEmpty(category)) meta.categoryVersion = BlockPet.Vision.PhotoClassifier.Instance?.Version;
             data.photos.Add(meta);
             LastSavedPhotoMeta = meta;

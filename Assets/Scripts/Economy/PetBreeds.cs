@@ -4,8 +4,9 @@ namespace BlockPet.Feed
 {
     /// <summary>
     /// 品種表（新空間開蛋，2026-11-15 使用者決定；docs/superpowers/specs/2026-11-15-new-room-egg-hatch-design.md）。
-    /// 品種存在 Rooms/{room}/petState/petIndex：0 一般牧羊犬、1 茶色牧羊犬、2 小丑魚。只能往後加，順序不能換。
-    /// 圖在 Resources/Pets/PetBreedArt（同一個順序）。
+    /// 品種存在 Rooms/{room}/petState/petIndex：0 牧羊犬、1 舊資料（以前的茶色牧羊犬，現在也當牧羊犬）、2 小丑魚。只能往後加，順序不能換。
+    /// 2026-12-06 使用者決定：牧羊犬的顏色改成進化的型——黑色＝一般型（還沒進化也是黑色）、茶色＝極致型、花色＝彩虹型；三花蛋拿掉。
+    /// 圖在 Resources/Pets/PetBreedArt，順序看 <see cref="ArtIndex"/>。
     /// </summary>
     public static class PetBreeds
     {
@@ -14,8 +15,14 @@ namespace BlockPet.Feed
         /// <summary>不分種類（蛋還沒開時的商店家具分頁，2026-11-26 使用者決定）。</summary>
         public const string Any = "any";
 
-        static readonly string[] Names = { "一般牧羊犬", "茶色牧羊犬", "小丑魚" };
+        static readonly string[] Names = { "牧羊犬", "牧羊犬", "小丑魚" };
         static readonly string[] Kinds = { Dog, Dog, Fish };
+
+        /// <summary>新空間開蛋抽得到的品種：牧羊犬、小丑魚（2026-12-06）。</summary>
+        static readonly int[] NewRoomPool = { 0, 2 };
+
+        /// <summary>PetBreedArt.sprites 的位置：黑色牧羊犬、茶色牧羊犬、小丑魚、花色牧羊犬。</summary>
+        public const int ArtBlack = 0, ArtTan = 1, ArtFish = 2, ArtCalico = 3;
 
         public static int Count => Names.Length;
 
@@ -29,11 +36,24 @@ namespace BlockPet.Feed
         /// <summary>沒存過背景時用的背景：狗住森林、魚住水族館。</summary>
         public static string DefaultScene(int i) => Kind(i) == Fish ? "aquarium" : "forest";
 
-        /// <summary>開蛋抽品種，每種機率一樣（使用者 2026-11-15 決定各 1/3）。</summary>
+        /// <summary>新空間開蛋抽品種：牧羊犬、小丑魚各 1/2（2026-12-06 使用者決定）。</summary>
         public static int Roll(Random rng)
         {
-            int i = (int)(rng.NextDouble() * Count);
-            return i < 0 ? 0 : i >= Count ? Count - 1 : i;
+            int n = NewRoomPool.Length;
+            int i = (int)(rng.NextDouble() * n);
+            return NewRoomPool[i < 0 ? 0 : i >= n ? n - 1 : i];
+        }
+
+        /// <summary>
+        /// 寵物要用哪張圖（PetBreedArt.sprites 的位置）。evolvedType＝進化的型（DexRules；還沒進化傳 null）。
+        /// 牧羊犬：還沒進化、一般型＝黑色，極致型＝茶色，彩虹型＝花色。小丑魚進化的圖還沒畫，先用原圖（2026-12-06 使用者：先空著）。
+        /// </summary>
+        public static int ArtIndex(int breed, string evolvedType)
+        {
+            if (Kind(breed) == Fish) return ArtFish;
+            if (evolvedType == DexRules.Extreme) return ArtTan;
+            if (evolvedType == DexRules.Rainbow) return ArtCalico;
+            return ArtBlack;
         }
 
         /// <summary>商店家具分頁要看的種類：蛋還沒開時狗和魚的家具都給看、都能買（2026-11-26 使用者決定）；開了就照寵物分。</summary>

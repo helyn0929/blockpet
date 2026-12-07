@@ -131,13 +131,12 @@ namespace BlockPet.Hand
         {
             if (_dealt || _selected != null) return;
             if (!BlockPet.Feed.FeedGate.Check()) return; // 昏倒：打開復活視窗；蛋還沒開又不是房主：蛋說等人來開
-            if (CanEvolveNow()) { BlockPet.UI.Home.EvolutionFlow.Request(); return; } // 進化優先（5.25 ①、5.17 ④-2）
+            // 2026-12-07：進化不強制，點寵物照樣發牌（進化改按狀態欄進化條右端的「✦ 進化」，5.17 ④-2）
             if (PhotoCooldown.IsActive)
             {
                 SayFor(Say.Full, FullHold);
                 return;
             }
-            // 進化優先（5.25 ①）：進化系統還沒做，之後在這裡先進化
             if (_say == Say.Full) _say = Say.None;
             Deal();
         }
@@ -150,13 +149,6 @@ namespace BlockPet.Hand
             _likeTitle = action == "sleep" ? "Zz…" : action == "sit" ? "♪" : "♥";
             SayFor(Say.Like, seconds);
             _shownBubble = null;
-        }
-
-        /// <summary>滿 100 張、還沒進化：點寵物＝進化。</summary>
-        static bool CanEvolveNow()
-        {
-            var pcm = PetCollectionManager.Instance;
-            return pcm != null && !PetCollectionManager.IsEvolved && BlockPet.Feed.EvolutionRules.CanEvolve(pcm.FedCount);
         }
 
         void SayFor(Say say, float seconds)
@@ -231,7 +223,7 @@ namespace BlockPet.Hand
             if (_say != Say.None && _say != Say.Hungry && Time.unscaledTime >= _sayUntil) _say = Say.None;
 
             var rect = PetRectInDesign();
-            bool petVisible = rect.HasValue;
+            bool petVisible = rect.HasValue && BlockPet.UI.Home.LandSwitcher.ViewingMainLand; // 別塊地時主角不在（2026-12-07）
             var r = rect ?? DefaultPetRect;
 
             // 點擊區：寵物圖的範圍，至少 90×90
@@ -246,12 +238,11 @@ namespace BlockPet.Hand
             bool isEgg = FirebaseManager.Instance != null && FirebaseManager.Instance.IsEgg;
             bool hungry = petVisible && alive && !cooling && !_dealt && !isEgg; // 蛋不會餓
 
-            // 泡泡要說什麼：反應 > 乾淨了 > 飽飽的 > 可以進化了 > 進化預告（80%，取代「好餓」那句）> 好餓
+            // 泡泡要說什麼：反應 > 乾淨了 > 飽飽的 > 進化預告（80%，取代「好餓」那句）> 好餓
+            // 2026-12-07：可以進化時泡泡維持「好餓…」，不再說「可以進化了！」（按鈕本身就是提示，5.17 ④-2）
             var pcm = PetCollectionManager.Instance;
-            bool evolveReady = alive && !isEgg && CanEvolveNow();
             bool preview = alive && !isEgg && pcm != null && !PetCollectionManager.IsEvolved && BlockPet.Feed.EvolutionRules.ShowPreview(pcm.FedCount);
             Say say = _say != Say.None ? _say
-                : evolveReady ? Say.Evolve
                 : preview ? Say.Preview
                 : (hungry ? Say.Hungry : Say.None);
             if (BlockPet.UI.Home.EvolutionFlow.Playing || BlockPet.UI.Home.HatchScreen.IsOpen) say = Say.None;

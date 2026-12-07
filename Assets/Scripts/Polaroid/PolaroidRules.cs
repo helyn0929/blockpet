@@ -14,6 +14,7 @@ namespace BlockPet.Polaroid
         public string byName;   // 貼的人暱稱（「小美貼的」）
         public string kind;     // pet:happy … 或 star、heart …（PolaroidRules.Tray）
         public float x, y, rot;
+        public float scale;     // 兩指縮放的倍率（2026-12-07）；0＝舊資料，當 1 倍。x、y 是縮放後的左上
         public long at;
     }
 
@@ -147,9 +148,11 @@ namespace BlockPet.Polaroid
         /// <summary>Y2K 日期戳「'YY MM DD」（用照片拍的那天）。</summary>
         public static string DateStamp(DateTime t) => $"'{t.Year % 100:00} {t.Month:00} {t.Day:00}";
 
-        /// <summary>標題只有拍照的人能改（舊照片沒記拍照的人：誰都不能改）。</summary>
-        public static bool CanStyle(string photoOwner, string me) =>
-            !string.IsNullOrEmpty(photoOwner) && !string.IsNullOrEmpty(me) && photoOwner == me;
+        /// <summary>
+        /// 標題營地成員都能寫、能改（2026-12-07 使用者決定；原本只有拍照的人）。要登入（訪客不行）；
+        /// 舊照片沒記拍照的人也可以。photoOwner 留著不用，呼叫的地方不用改。
+        /// </summary>
+        public static bool CanStyle(string photoOwner, string me) => !string.IsNullOrEmpty(me);
 
         /// <summary>畫框、濾鏡營地成員都能換（2026-11-08 使用者決定；原本只有拍照的人能換）。</summary>
         public static bool CanFrameFilter(string me) => !string.IsNullOrEmpty(me);
@@ -182,6 +185,16 @@ namespace BlockPet.Polaroid
         public static bool IsPetSticker(string kind) => kind != null && kind.StartsWith("pet:");
 
         public static float StickerSize(string kind) => IsPetSticker(kind) ? PetStickerSize : DrawStickerSize;
+
+        /// <summary>貼紙兩指縮放的範圍（2026-12-07 使用者決定 0.5～2 倍）。</summary>
+        public const float StickerMinScale = 0.5f, StickerMaxScale = 2f;
+
+        /// <summary>存的倍率 → 實際倍率：0 或負數（舊資料）當 1，超出範圍夾回去。</summary>
+        public static float StickerScale(float raw) => raw <= 0f ? 1f : Mathf.Clamp(raw, StickerMinScale, StickerMaxScale);
+
+        /// <summary>這張貼紙在卡片上的邊長（種類的基本大小 × 縮放）。</summary>
+        public static float StickerSize(PolaroidSticker s) =>
+            s == null ? DrawStickerSize : StickerSize(s.kind) * StickerScale(s.scale);
 
         /// <summary>標題：去掉換行與前後空白，最多 16 字（以字為單位，emoji 不會被切一半）。</summary>
         public static string CleanCaption(string text)

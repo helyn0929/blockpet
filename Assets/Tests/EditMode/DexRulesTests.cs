@@ -14,13 +14,14 @@ namespace BlockPet.Tests
         // ─── 格子 ───────────────────────────────────────────────────
 
         [Test]
-        public void 每系列三格_彩虹極致進化()
+        public void 每系列三格_一般極致彩虹()
         {
             Assert.AreEqual(3, DexRules.CellsPerSeries);
             Assert.AreEqual(3, DexRules.Forms.Length);
-            Assert.AreEqual("彩虹型", DexRules.Forms[0].name);
+            Assert.AreEqual("一般型", DexRules.Forms[0].name);
+            Assert.AreEqual(DexRules.Evolved, DexRules.Forms[0].key, "存檔的 key 不變");
             Assert.AreEqual("極致型", DexRules.Forms[1].name);
-            Assert.AreEqual("進化型", DexRules.Forms[2].name);
+            Assert.AreEqual("彩虹型", DexRules.Forms[2].name);
             foreach (var f in DexRules.Forms) Assert.IsNotEmpty(f.how, f.name);
         }
 
@@ -120,14 +121,30 @@ namespace BlockPet.Tests
         }
 
         [Test]
-        public void 現在的寵物都算BowBow_一開始就有BowBow系列()
+        public void 現在的寵物都算牧羊犬系列_一開始就有()
         {
+            Assert.AreEqual("牧羊犬", DexRules.FindSeries(DexRules.DefaultSeries).shortName);
             var book = new DexBook();
             Assert.IsTrue(book.Owns("bowbow"));
             Assert.AreEqual(0, book.Got("bowbow"));
             Assert.IsFalse(book.Owns("cat"));
             book.Add("cat", DexRules.Evolved, E(1));
             Assert.IsTrue(book.Owns("cat"));
+        }
+
+        [Test]
+        public void 牧羊犬系列三格的名字()
+        {
+            var dog = DexRules.FindSeries(DexRules.DefaultSeries);
+            Assert.AreEqual("牧羊犬系列", dog.name);
+            Assert.AreEqual("小狗蛋", dog.eggName);
+            Assert.AreEqual("黑白牧羊犬", DexRules.FormName(dog, DexRules.Evolved));
+            Assert.AreEqual("茶色牧羊犬", DexRules.FormName(dog, DexRules.Extreme));
+            Assert.AreEqual("隕石牧羊犬", DexRules.FormName(dog, DexRules.Rainbow));
+            Assert.AreEqual("彩虹型", DexRules.FormName(DexRules.FindSeries("cat"), DexRules.Rainbow), "沒有自己名字的系列用型的名字");
+            Assert.AreEqual("", DexRules.FormName(dog, "unknown"));
+            Assert.AreEqual("黑白牧羊犬", DexRules.FullName(dog, DexRules.Evolved), "詳細標題不再接系列名");
+            Assert.AreEqual("彩虹型 貓咪", DexRules.FullName(DexRules.FindSeries("cat"), DexRules.Rainbow));
         }
 
         [Test]

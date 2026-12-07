@@ -9,7 +9,7 @@ namespace BlockPet.Weather
     /// - 雷雨：雨更大，每 8～20 秒隨機閃電（全畫面白光閃一下）。
     /// - 下雪：雪花慢慢飄、左右晃；地面幾分鐘內慢慢變白（只是畫面，不存檔）。
     /// - 多雲：畫面稍暗、雲影慢慢飄過地面。起霧：畫面霧白。
-    /// - 晚上：整體調暗偏藍（之後美術給夜晚版底圖再換）。
+    /// - 晚上：不再蓋整片藍色遮罩（2026-12-07 拿掉，霧霧的）；改由 CampBackground 換夜晚版底圖＋月亮。
     /// 地面上的東西（水窪、積雪、雲影）在 Background 圖層，壓在寵物、家具下面；
     /// 落下的雨雪、色調、閃電在 PetVFX 圖層，在寵物上面、UI 下面。
     /// 雨滴雪花用自己管理的 SpriteRenderer（圖是程式產生的，美術出圖後換掉 sprite 即可），不用 ParticleSystem，
@@ -41,9 +41,8 @@ namespace BlockPet.Weather
         float _cloud, _cloudTarget;
         float _snowCover;
 
-        SpriteRenderer _tint, _night, _flash, _fog, _snowGround;
+        SpriteRenderer _tint, _flash, _fog, _snowGround;
         Color _tintColor = Clear0;
-        float _nightA;
         float _nextLightning = -1f, _flashA;
 
         class Drop { public SpriteRenderer sr; public Vector2 pos; public float speed, endY, phase, size; }
@@ -114,7 +113,6 @@ namespace BlockPet.Weather
             _snowCover = Mathf.MoveTowards(_snowCover, _snowTarget, dt / (_snowTarget > 0f ? SnowCoverSeconds : 30f));
 
             FitFullScreen(_tint, view);
-            FitFullScreen(_night, view);
             FitFullScreen(_flash, view);
             FitFullScreen(_fog, view);
 
@@ -141,8 +139,6 @@ namespace BlockPet.Weather
             _tintColor = Color.Lerp(_tintColor, target, 1f - Mathf.Exp(-dt * 2f)); // 約 2 秒換過去
             _tint.color = _tintColor;
 
-            _nightA = Mathf.MoveTowards(_nightA, WeatherService.IsNight ? 0.42f : 0f, dt / FadeSeconds * 0.42f);
-            _night.color = new Color(0.04f, 0.07f, 0.24f, _nightA);
 
             float fogTarget = k == WeatherKind.Fog ? 0.42f : 0f;
             var f = _fog.color;
@@ -316,7 +312,6 @@ namespace BlockPet.Weather
 
         void Build()
         {
-            _night = Renderer("Night", _pixelSprite, FxLayer, 1);
             _tint = Renderer("Tint", _pixelSprite, FxLayer, 2);
             _fog = Renderer("Fog", _pixelSprite, FxLayer, 3);
             _fog.color = new Color(0.93f, 0.95f, 0.97f, 0f);

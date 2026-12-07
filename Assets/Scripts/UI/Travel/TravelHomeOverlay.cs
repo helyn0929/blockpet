@@ -13,8 +13,8 @@ namespace BlockPet.UI.Travel
     /// - 別的營地的寵物來玩（流程 10）：營地裡多一隻背背包的客人（只顯示最早到的）。
     /// - 2026-11-06 使用者決定：首頁上方的出門卡片、客人來玩白卡都拿掉（會蓋住 v9 的 Home 鍵和選單），旅行資訊去旅行頁面看。
     /// - 寄明信片（5.21，2026-11-08）：好友寄來的明信片送到時彈出「BowBow 送來一張明信片！」；
-    ///   我們的寵物寄完回到家時暗下來「BowBow 帶回一張明信片！」（對方營地的風景明信片，自動產生），明信片彈出、蓋郵戳。
-    ///   兩種都是「收進護照」。回寄已拿掉（2026-11-08 使用者決定，各寄各的）。
+    ///   我們的寵物寄完回到家時暗下來每趟 +5 金幣：對方有營地明信片 →「BowBow 帶回一張明信片！」紀念合照彈出；沒有 →「BowBow 從○○回來了！」＋金幣＋「好」（2026-12-07）。
+    ///   明信片和紀念合照都是「收進護照」。回寄已拿掉（2026-11-08 使用者決定，各寄各的）。
     ///   每個成員各看一次（記在手機上）。推播還沒做，打開 App 時才看到。
     /// - 回家結算：時間到了誰先打開 App 誰結算一次（好友路 +1 趟＝地圖上郵票的 ×N）。
     /// 執行時自動建立；只在首頁顯示（相機、相簿、聊天、其他頁面時藏起來）。
@@ -108,7 +108,8 @@ namespace BlockPet.UI.Travel
             bool away = phase == TripPhase.Going || phase == TripPhase.There || phase == TripPhase.Returning;
             ShowPet(!away);
             float k = _root.rect.width / DesignW;
-            _sign.gameObject.SetActive(away);
+            bool mainLand = BlockPet.UI.Home.LandSwitcher.ViewingMainLand; // 主角在第 1 塊地；別塊地不顯示（2026-12-07）
+            _sign.gameObject.SetActive(away && mainLand);
             if (away)
             {
                 if (_signWorld == null && AIController.Instance != null) _signWorld = AIController.Instance.transform.position;
@@ -123,7 +124,7 @@ namespace BlockPet.UI.Travel
                 if (now < g.arriveAt || now >= g.leaveAt) continue;
                 if (guest == null) guest = g;
             }
-            _guest.gameObject.SetActive(guest != null);
+            _guest.gameObject.SetActive(guest != null && mainLand);
             if (guest != null)
             {
                 _guestTag.text = guest.fromName;
@@ -138,7 +139,10 @@ namespace BlockPet.UI.Travel
             if (Time.unscaledTime >= _nextScenic)
             {
                 _nextScenic = Time.unscaledTime + 10f;
-                fb.CheckScenicPostcards(PostcardArt.RenderScenery); // 寵物回到家：帶回對方營地的風景明信片
+                // 寵物回到家（5.21 ⑥-2）：+5 金幣；對方有營地明信片就畫紀念合照（我們寵物真的樣子＋對方郵戳）
+                fb.SettleTripHome((sent, jpg, theirs) => PostcardArt.RenderMemorial(jpg, PetBreedArt.Current(),
+                    BlockPet.Travel.PostcardRules.StampArtOr(theirs?.stampArt, theirs != null && theirs.petIndex >= 0 ? BlockPet.Feed.PetBreeds.Kind(theirs.petIndex) : "dog"),
+                    theirs?.stampColor, !string.IsNullOrEmpty(theirs?.name) ? theirs.name : sent.toName, fb.ServerNowMs));
             }
             UpdatePopup(fb);
         }
@@ -240,7 +244,7 @@ namespace BlockPet.UI.Travel
             rt.pivot = new Vector2(0f, 1f);
             rt.sizeDelta = new Vector2(120f, 112f);
             var body = Place(rt, "Body", 0, 0, 120, 112);
-            UIShapes.AddRounded(Place(body, "Shadow", 14, 96, 92, 15).gameObject, new Color(30f / 255f, 45f / 255f, 20f / 255f, 0.3f), 7.5f).raycastTarget = false;
+            // 寵物腳下的陰影 2026-12-07 使用者決定全部拿掉
             if (_skin != null && _skin.pet != null)
             {
                 var pi = Place(body, "Pet", 0, 0, 120, 104).gameObject.AddComponent<Image>();
@@ -322,7 +326,7 @@ namespace BlockPet.UI.Travel
 
         /// <summary>
         /// 彈出一張明信片（back_card：266 × 324 在 (62,168)，照片 (14,18) 238、標題 y 262、右上郵票、郵戳）。
-        /// 對方寄來的、寵物帶回的風景明信片，都是「收進護照」。
+        /// 對方寄來的、寵物帶回的紀念合照，都是「收進護照」；沒帶明信片的「回來了」只有金幣＋「好」。
         /// </summary>
         void BuildPopup(FirebaseManager fb, FirebaseManager.Postcard p)
         {
@@ -339,9 +343,21 @@ namespace BlockPet.UI.Travel
             _popId = p.id;
             bool incoming = p.kind == FirebaseManager.PostcardKindPhoto;
             string myPet = !string.IsNullOrEmpty(fb.CurrentPetName) ? fb.CurrentPetName : "寵物";
+            string popId = p.id;
+            if (p.kind == FirebaseManager.PostcardKindHome)
+            {
+                // 對方沒設營地明信片：只說回來了＋金幣（5.21 ④ 流程 7）
+                _popCard = null; _postmark = null;
+                Label(design, 20, 300, DesignW - 40f, 30, $"{myPet} 從{p.fromName}回來了！", 20, Color.white, TextAlignmentOptions.Center);
+                Label(design, 20, 340, DesignW - 40f, 26, $"＋{Mathf.Max(0, p.coins)} 金幣", 18, Yellow, TextAlignmentOptions.Center);
+                Btn(design, 62, 400, 266f, true, "好", () => { MarkSeen(fb, popId); _backLayer.gameObject.SetActive(false); });
+                _backLayer.gameObject.SetActive(true);
+                return;
+            }
+            bool memorial = p.kind == FirebaseManager.PostcardKindMemorial;
             string theirPet = string.IsNullOrEmpty(p.fromPet) ? "好友的寵物" : p.fromPet;
             Label(design, 20, 110, DesignW - 40f, 30, incoming ? $"{theirPet} 送來一張明信片！" : $"{myPet} 帶回一張明信片！", 20, Color.white, TextAlignmentOptions.Center);
-            Label(design, 20, 140, DesignW - 40f, 18, incoming ? $"從{p.fromName}寄來" : $"{p.fromName}的風景", 12, new Color(1f, 1f, 1f, 0.8f), TextAlignmentOptions.Center);
+            Label(design, 20, 140, DesignW - 40f, 18, incoming ? $"從{p.fromName}寄來" : memorial ? $"從{p.fromName}回來了" : $"{p.fromName}的風景", 12, new Color(1f, 1f, 1f, 0.8f), TextAlignmentOptions.Center);
 
             _popCard = Place(design, "Card", 62, 168, 266, 324);
             _popCard.pivot = new Vector2(0.5f, 0.5f);
@@ -356,20 +372,32 @@ namespace BlockPet.UI.Travel
             string cap = string.IsNullOrEmpty(p.caption) ? p.fromName : p.caption;
             Label(_popCard, 14, 262, 238, 24, cap, 15, Ink, TextAlignmentOptions.Center);
             Label(_popCard, 14, 288, 238, 16, BlockPet.Travel.PostcardRules.PostmarkDate(p.visibleAt), 11, Brown, TextAlignmentOptions.Center);
-            // 右上郵票（58，轉 8°）
-            var stamp = Place(_popCard, "Stamp", 186, -14, 58, 58);
-            stamp.pivot = new Vector2(0.5f, 0.5f);
-            stamp.anchoredPosition = new Vector2(186f + 29f, -(-14f + 29f));
-            stamp.localRotation = Quaternion.Euler(0f, 0f, -8f);
-            if (_pc != null && _pc.stamp != null) { var si = stamp.gameObject.AddComponent<Image>(); si.sprite = _pc.stamp; si.raycastTarget = false; }
-            else UIShapes.AddRounded(stamp.gameObject, Hex(0xF7B6C2), 3).raycastTarget = false;
-            // 郵戳（營地名＋日期，0.5 秒後蓋下）
-            _postmark = PostcardArt.Postmark(_popCard, _pc, _font, 150, 6, 92, p.fromName, BlockPet.Travel.PostcardRules.PostmarkDate(p.visibleAt));
-            _postmark.localScale = Vector3.one * 0.01f;
+            _postmark = null;
+            if (!memorial) // 紀念合照：對方郵戳已經畫在圖上
+            {
+                // 右上郵票（58，轉 8°）
+                var stamp = Place(_popCard, "Stamp", 186, -14, 58, 58);
+                stamp.pivot = new Vector2(0.5f, 0.5f);
+                stamp.anchoredPosition = new Vector2(186f + 29f, -(-14f + 29f));
+                stamp.localRotation = Quaternion.Euler(0f, 0f, -8f);
+                if (_pc != null && _pc.stamp != null) { var si = stamp.gameObject.AddComponent<Image>(); si.sprite = _pc.stamp; si.raycastTarget = false; }
+                else UIShapes.AddRounded(stamp.gameObject, Hex(0xF7B6C2), 3).raycastTarget = false;
+                // 郵戳（營地名＋日期，0.5 秒後蓋下）
+                // 寄件營地自己的郵戳（5.21 ⑥-5）；舊資料沒有郵戳設定，用原本的紅色圓郵戳
+                _postmark = string.IsNullOrEmpty(p.stampArt) && string.IsNullOrEmpty(p.stampColor)
+                    ? PostcardArt.Postmark(_popCard, _pc, _font, 150, 6, 92, p.fromName, BlockPet.Travel.PostcardRules.PostmarkDate(p.visibleAt))
+                    : PostcardArt.CampStamp(_popCard, _pc, _font, 150, 6, 92, p.stampArt, p.stampColor, p.fromName, BlockPet.Travel.PostcardRules.PostmarkDate(p.visibleAt));
+                _postmark.localScale = Vector3.one * 0.01f;
+            }
             _popCard.localScale = Vector3.one * 0.6f;
             _backT = 0f;
 
             float y = 168f + 324f + 26f;
+            if (memorial && p.coins > 0)
+            {
+                Label(design, 20, y - 8f, DesignW - 40f, 24, $"＋{p.coins} 金幣", 16, Yellow, TextAlignmentOptions.Center);
+                y += 22f;
+            }
             const float W = 266f;
             string id = p.id;
             Btn(design, 62, y, W, true, "收進護照", () =>

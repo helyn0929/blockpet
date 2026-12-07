@@ -16,4 +16,5 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
   - {fileID: 21300000, guid: 8a359a36e48c8d54080d4fe5c30d9b64, type: 3}
   - {fileID: 21300000, guid: d58b47fd9cd48ea4ca7c9531b045753c, type: 3}
+  - {fileID: 21300000, guid: fdcb068fd170ba0418e6275a13a23e0d, type: 3}
   egg: {fileID: 21300000, guid: 47b3ee915c75f434880bcfd054c4dedd, type: 3}

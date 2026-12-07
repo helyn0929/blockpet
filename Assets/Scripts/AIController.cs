@@ -274,14 +274,20 @@ public class AIController : MonoBehaviour, IEditModeFreezable
         else if (dx < -0.05f) _sr.flipX = true;
     }
 
+    /// <summary>
+    /// 寵物永遠畫在家具上面，不被家具蓋掉（2026-12-06 使用者決定）。
+    /// 家具的順序是 SortOrderForY（大約 ±1000）；佈置時拿起來的家具再 +5000（RoomEditorController.LiftOrder），仍在寵物上面。
+    /// </summary>
+    public const int AboveFurniture = 3000;
+
     void ApplyYSort()
     {
-        _sr.sortingOrder = SortOrderForY(transform.position.y);
+        _sr.sortingOrder = SortOrderForY(transform.position.y) + AboveFurniture;
     }
 
     /// <summary>
-    /// 前後順序（設計文件 5.28 ③）：腳越低越前面。家具用底座最下角的高度、寵物用腳的位置，同一套公式，
-    /// 所以和 i + j + 寬 + 深 越大越前面的規則一樣。
+    /// 前後順序（設計文件 5.28）：腳越低越前面。家具用底座最下角的高度，i + j + 寬 + 深 越大越前面。
+    /// 寵物另外加 <see cref="AboveFurniture"/>，永遠在家具上面。
     /// </summary>
     public static int SortOrderForY(float worldY)
     {

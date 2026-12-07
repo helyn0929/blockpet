@@ -46,7 +46,7 @@ namespace BlockPet.UI.Home
                 // 過期（又變回蛋、已經是別隻）就刪掉；寵物狀態還沒讀到先等
                 if (EggRules.PendingHatchStale(fb.PetStateLoaded, fb.IsEgg, breed, fb.CurrentBreed)) { HatchScreen.ClearPending(fb.RoomId); return; }
                 if (!EggRules.ShowPendingHatch(fb.PetStateLoaded, fb.IsEgg, breed, fb.CurrentBreed)) return;
-                if (EvolutionFlow.Playing || DepartureScreen.IsOpen || !OnHome()) return;
+                if (EvolutionFlow.Playing || !OnHome()) return;
                 HatchScreen.Show(breed);
             }
 

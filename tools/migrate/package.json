@@ -1,0 +1,10 @@
+{
+  "name": "blockpet-migrate",
+  "private": true,
+  "description": "Realtime Database → Firestore 搬遷（docs/superpowers/specs/2026-12-06-firestore-mapping.md）",
+  "type": "module",
+  "bin": { "blockpet-migrate": "migrate.mjs" },
+  "dependencies": {
+    "firebase-admin": "^13.6.0"
+  }
+}

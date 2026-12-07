@@ -60,6 +60,65 @@ namespace BlockPet.Decoration
         /// <summary>家具擺好、移動、收回時（佈置畫面重算格子用）。</summary>
         public event Action OnLayoutChanged;
 
+        // ─── 多塊地（設計 5.18 ⓪，2026-12-07）────────────────────────────
+        // 每件家具記 land（沒有＝第 1 塊地）。場上只放「現在看的那塊地」的家具；還沒擺出來的（沒有格子座標）每塊地都看得到。
+        // 第 1 塊地的背景是 campScene（照舊、照寵物分）；其他地的背景在 Rooms/{room}/lands/{landId}/scene（大草地，不能換）。
+
+        /// <summary>一件家具的資料（全部地的都留著，切換地時用）。</summary>
+        struct DecorData
+        {
+            public string itemId, placedBy, land;
+            public float x, y, rotation;
+            public int sortingOrder;
+            public bool hasGrid;
+            public Cell anchor;
+        }
+        readonly Dictionary<string, DecorData> _all = new Dictionary<string, DecorData>();
+
+        /// <summary>現在看的是哪塊地（"l1"＝第 1 塊，主角在這裡）。</summary>
+        public string ViewLand { get; private set; } = BlockPet.Feed.PetRosterRules.MainLand;
+        public bool ViewingMainLand => ViewLand == BlockPet.Feed.PetRosterRules.MainLand;
+        /// <summary>切到別塊地了（主執行緒）。</summary>
+        public event Action OnViewLandChanged;
+
+        static string LandOf(DecorData d) => string.IsNullOrEmpty(d.land) ? BlockPet.Feed.PetRosterRules.MainLand : d.land;
+        bool VisibleHere(DecorData d) => !d.hasGrid || LandOf(d) == ViewLand;
+
+        /// <summary>第 1 塊地的背景（不管現在看哪塊地；好友看的、營地卡用）。</summary>
+        public string MainSceneId { get; private set; } = CampSceneRules.Default;
+
+        /// <summary>某塊地擺出來的家具（item、格子座標）；好友看的營地擺設用第 1 塊地。</summary>
+        public List<(string item, int gi, int gj)> GridItemsOn(string land)
+        {
+            var list = new List<(string, int, int)>();
+            foreach (var kv in _all)
+                if (kv.Value.hasGrid && LandOf(kv.Value) == land) list.Add((kv.Value.itemId, kv.Value.anchor.i, kv.Value.anchor.j));
+            return list;
+        }
+
+        /// <summary>切到另一塊地：場上換成那塊地的家具、換背景。</summary>
+        public void SetViewLand(string landId)
+        {
+            if (string.IsNullOrEmpty(landId)) landId = BlockPet.Feed.PetRosterRules.MainLand;
+            if (landId == ViewLand) return;
+            ViewLand = landId;
+            foreach (var kv in new List<KeyValuePair<string, DecorData>>(_all))
+            {
+                if (VisibleHere(kv.Value)) SpawnOrUpdate(kv.Key, kv.Value);
+                else RemoveLocal(kv.Key);
+            }
+            ApplyScene(_storedScene, force: true);
+            OnViewLandChanged?.Invoke();
+        }
+
+        /// <summary>別塊地的背景（lands/{id}/scene；沒有就大草地）。</summary>
+        static string SceneOfLand(string landId)
+        {
+            var fb = FirebaseManager.Instance;
+            if (fb != null) foreach (var l in fb.Lands) if (l.id == landId && !string.IsNullOrEmpty(l.scene)) return l.scene;
+            return FirebaseManager.MeadowScene;
+        }
+
         /// <summary>Fired right after a brand-new decoration is instantiated and Init()'d (not on position updates).</summary>
         public event Action<DecorationObject, DecorationItem> OnDecorationSpawned;
         /// <summary>Fired right before a decoration's GameObject is destroyed locally (deleted by anyone in the room).</summary>
@@ -81,6 +140,7 @@ namespace BlockPet.Decoration
             FirebaseManager.OnRoomChanged += OnRoomChanged;
             // 品種決定背景（魚住水族館）：寵物狀態載入或開蛋後重新選背景（2026-11-15）
             FirebaseManager.OnPetStateApplied += ReapplyScene;
+            FirebaseManager.OnRosterChanged += ReapplyScene; // 別塊地的背景讀到了
 
             // 若已登入（重新進主頁）直接啟動
             string roomId = FirebaseManager.Instance?.RoomId ?? "";
@@ -121,6 +181,7 @@ namespace BlockPet.Decoration
             FirebaseManager.OnLoginSuccess -= OnFirebaseReady;
             FirebaseManager.OnRoomChanged -= OnRoomChanged;
             FirebaseManager.OnPetStateApplied -= ReapplyScene;
+            FirebaseManager.OnRosterChanged -= ReapplyScene;
             StopListening();
             if (Instance == this) Instance = null;
         }
@@ -137,6 +198,8 @@ namespace BlockPet.Decoration
             {
                 ReleaseEditLock();   // 用舊房間的 editingBy ref 釋放
                 ClearSpawned();
+                _all.Clear();
+                if (!ViewingMainLand) { ViewLand = BlockPet.Feed.PetRosterRules.MainLand; OnViewLandChanged?.Invoke(); }
                 _storedScene = null;
                 ApplyScene(null); // 新房間的背景讀到之前先用寵物的預設背景
             }
@@ -193,13 +256,22 @@ namespace BlockPet.Decoration
         /// 本地換成這個背景的格子表，家具照新格子表重新擺（格子座標不變）。
         /// 存的背景不是給目前寵物用的（或沒存過）就用寵物的預設背景（2026-11-15：背景照寵物分）。
         /// </summary>
-        void ApplyScene(string stored)
+        void ApplyScene(string stored, bool force = false)
         {
             _storedScene = stored;
             string fallback = PetDefaultScene();
             var g = string.IsNullOrEmpty(stored) ? null : CampGrid.Load(stored);
             string sceneId = g != null && BlockPet.Feed.PetBreeds.KindMatches(g.petKind, PetKind()) ? stored : fallback;
-            if (sceneId == SceneId && _grid != null) return;
+            MainSceneId = sceneId;
+            if (!ViewingMainLand)
+            {
+                // 別塊地：背景照那塊地的（lands/{id}/scene，新蓋的是大草地；第一版狗和魚不分，2026-12-07）
+                sceneId = SceneOfLand(ViewLand);
+                g = CampGrid.Load(sceneId);
+                if (g == null) { sceneId = CampSceneRules.Default; g = CampGrid.Load(sceneId); }
+            }
+            if (sceneId == SceneId && _grid != null && !force) return;
+            if (sceneId == SceneId && _grid != null) { OnSceneChanged?.Invoke(); return; }
             if (g == null || g.sceneId != sceneId) g = CampGrid.Load(sceneId);
             if (g == null) { sceneId = CampSceneRules.Default; g = CampGrid.Load(sceneId); }
             SceneId = sceneId;
@@ -230,14 +302,23 @@ namespace BlockPet.Decoration
             }
             var away = CampSceneRules.ToPutAway(placed, g.ActiveCells(owned), g.ActiveBlocked(owned));
 
-            var data = new Dictionary<string, object> { { "campScene", sceneId } };
+            // 第 1 塊地存 campScene（好友看的、舊版都讀這個）；別塊地存 lands/{id}/scene（2026-12-07 使用者決定新的地也能換背景）
+            bool main = ViewingMainLand;
+            var data = new Dictionary<string, object> { { main ? "campScene" : $"lands/{ViewLand}/scene", sceneId } };
             foreach (var id in away)
             {
                 if (_spawned.TryGetValue(id, out var o) && o != null) o.SetGrid(false, default);
                 data[$"decorations/{id}/gi"] = null;
                 data[$"decorations/{id}/gj"] = null;
             }
-            ApplyScene(sceneId);
+            if (main) ApplyScene(sceneId);
+            else
+            {
+                // 先在手機上換好（lands 的監聽回來之前）
+                var fb = FirebaseManager.Instance;
+                if (fb != null) foreach (var l in fb.Lands) if (l.id == ViewLand) l.scene = sceneId;
+                ApplyScene(_storedScene, force: true);
+            }
             _decorRef.Parent.UpdateChildrenAsync(data).ContinueWith(task =>
             {
                 bool ok = !task.IsFaulted && !task.IsCanceled;
@@ -265,7 +346,7 @@ namespace BlockPet.Decoration
         {
             if (e.DatabaseError != null) { Debug.LogWarning($"[DecorationManager] ChildRemoved error: {e.DatabaseError}"); return; }
             var snap = e.Snapshot;
-            lock (_mainQueue) _mainQueue.Enqueue(() => { if (IsCurrentRoom(snap)) RemoveLocal(snap.Key); });
+            lock (_mainQueue) _mainQueue.Enqueue(() => { if (IsCurrentRoom(snap)) { _all.Remove(snap.Key); RemoveLocal(snap.Key); } });
         }
 
         /// <summary>丟掉切換房間前就排進佇列的舊房間事件（路徑為 Rooms/{roomId}/decorations/{decorId}）。</summary>
@@ -289,15 +370,31 @@ namespace BlockPet.Decoration
 
         void SpawnOrUpdate(DataSnapshot snap)
         {
-            string decorId      = snap.Key;
-            string itemId       = snap.Child("itemId").Value?.ToString() ?? "";
-            float  x            = ParseFloat(snap.Child("x").Value);
-            float  y            = ParseFloat(snap.Child("y").Value);
-            float  rotation     = ParseFloat(snap.Child("rotation").Value);
-            int    sortingOrder = ParseInt(snap.Child("sortingOrder").Value);
-            string placedBy     = snap.Child("placedBy").Value?.ToString() ?? "";
-            bool   hasGrid      = snap.HasChild("gi") && snap.HasChild("gj");
-            var    anchor       = new Cell(ParseInt(snap.Child("gi").Value), ParseInt(snap.Child("gj").Value));
+            var d = new DecorData
+            {
+                itemId       = snap.Child("itemId").Value?.ToString() ?? "",
+                x            = ParseFloat(snap.Child("x").Value),
+                y            = ParseFloat(snap.Child("y").Value),
+                rotation     = ParseFloat(snap.Child("rotation").Value),
+                sortingOrder = ParseInt(snap.Child("sortingOrder").Value),
+                placedBy     = snap.Child("placedBy").Value?.ToString() ?? "",
+                hasGrid      = snap.HasChild("gi") && snap.HasChild("gj"),
+                anchor       = new Cell(ParseInt(snap.Child("gi").Value), ParseInt(snap.Child("gj").Value)),
+                land         = snap.Child("land").Value?.ToString(),
+            };
+            _all[snap.Key] = d;
+            if (VisibleHere(d)) SpawnOrUpdate(snap.Key, d);
+            else RemoveLocal(snap.Key); // 搬到別塊地了
+        }
+
+        void SpawnOrUpdate(string decorId, DecorData d)
+        {
+            string itemId = d.itemId;
+            float x = d.x, y = d.y, rotation = d.rotation;
+            int sortingOrder = d.sortingOrder;
+            string placedBy = d.placedBy;
+            bool hasGrid = d.hasGrid;
+            var anchor = d.anchor;
 
             DecorationItem item = database.GetById(itemId);
             if (item == null) { Debug.LogWarning($"[DecorationManager] Unknown itemId: {itemId}"); return; }
@@ -392,6 +489,7 @@ namespace BlockPet.Decoration
                 { "x", world.x }, { "y", world.y }, { "rotation", 0f },
                 { "sortingOrder", 0 }, { "placedBy", _localUserId },
                 { "createdAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() },
+                { "land", ViewLand }, // 擺在現在看的那塊地（2026-12-07）
             };
             newRef.SetValueAsync(data).ContinueWith(task =>
             {
@@ -409,7 +507,8 @@ namespace BlockPet.Decoration
             obj.SetGrid(true, anchor);
             DecorationLayout.Apply(obj, item, Grid);
             OnLayoutChanged?.Invoke();
-            var data = new Dictionary<string, object> { { "gi", anchor.i }, { "gj", anchor.j }, { "x", world.x }, { "y", world.y } };
+            var data = new Dictionary<string, object> { { "gi", anchor.i }, { "gj", anchor.j }, { "x", world.x }, { "y", world.y }, { "land", ViewLand } };
+            if (_all.TryGetValue(decorId, out var cached)) { cached.hasGrid = true; cached.anchor = anchor; cached.land = ViewLand; _all[decorId] = cached; }
             _decorRef.Child(decorId).UpdateChildrenAsync(data).ContinueWith(task =>
             {
                 bool ok = !task.IsFaulted && !task.IsCanceled;
@@ -425,6 +524,7 @@ namespace BlockPet.Decoration
         {
             if (!_spawned.TryGetValue(decorId, out var obj)) { onDone?.Invoke(false); return; }
             obj.SetGrid(false, default);
+            if (_all.TryGetValue(decorId, out var cached)) { cached.hasGrid = false; _all[decorId] = cached; }
             DecorationLayout.Apply(obj, database.GetById(obj.ItemId), Grid); // 沒有格子座標：藏起來
             OnLayoutChanged?.Invoke();
             var data = new Dictionary<string, object> { { "gi", null }, { "gj", null } };
@@ -482,7 +582,7 @@ namespace BlockPet.Decoration
                 onResult?.Invoke(false);
                 return;
             }
-            _editingByRef.GetValueAsync().ContinueWith(readTask =>
+            _editingByRef.GetOnceAsync().ContinueWith(readTask =>
             {
                 if (readTask.IsFaulted || readTask.IsCanceled)
                 {
@@ -524,8 +624,8 @@ namespace BlockPet.Decoration
         {
             foreach (var kvp in _spawned)
             {
-                bool canDelete = kvp.Value.PlacedBy == _localUserId;
-                kvp.Value.SetEditMode(editing, canDelete);
+                // 2026-12-07 使用者決定：營地成員誰都能移動、收起任何家具（原本只有擺的人）
+                kvp.Value.SetEditMode(editing, true);
             }
         }
 

@@ -20,7 +20,7 @@ namespace BlockPet.Data
 
     /// <summary>
     /// Firebase Analytics 自訂事件（2026-11-30 使用者決定）：
-    /// - 只追蹤資料庫沒記錄的事：建立／加入／離開營地、寵物孵化／進化／畢業／死亡、寄出明信片、餵照片（類別、是否命中現在想吃）。
+    /// - 只追蹤資料庫沒記錄的事：建立／加入／離開營地、寵物孵化／進化／死亡、寄出明信片、餵照片（類別、是否命中現在想吃）。
     /// - 事件裡只放 ID 和類別，不放照片、名字、聊天內容（參數只能用 <see cref="AllowedParams"/>）。
     /// 名稱照 Firebase 規則：英文小寫開頭、40 字以內；文字參數 100 字以內。
     /// 不碰 Firebase；送出在 GameAnalytics。
@@ -47,10 +47,6 @@ namespace BlockPet.Data
         /// <summary>進化（只有判定進化的那台記）；evoType＝進化型（DexRules），mainCategory＝主色類別。</summary>
         public static AnalyticsEvent PetEvolve(string roomId, string evoType, string mainCategory) =>
             new AnalyticsEvent("pet_evolve", Room(roomId), Text("evo_type", evoType), Text("main_category", mainCategory));
-
-        /// <summary>畢業（畢業系統還沒做，先定義好）。</summary>
-        public static AnalyticsEvent PetGraduate(string roomId, int breed) =>
-            new AnalyticsEvent("pet_graduate", Room(roomId), new AnalyticsParam("breed", breed));
 
         /// <summary>寵物死亡（每台手機每一次死亡記一次，見 <see cref="ShouldLogDeath"/>）。</summary>
         public static AnalyticsEvent PetDeath(string roomId) => new AnalyticsEvent("pet_death", Room(roomId));

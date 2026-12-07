@@ -92,7 +92,6 @@ namespace BlockPet.UI.Room
             public float[] energy;       // 進化條各類別色段（0～100）；null：不顯示（新增、空位）
             public string createdAt;     // 空間建立時間（算「幾天大」）
             public Texture2D photo;
-            public BlockPet.Feed.GraduationRequest departure; // 準備出發（送寵物出發，2026-12-04）
             public bool Hungry => kind == Kind.Room && hearts >= 0f && hearts <= LowHearts;
             public static float LowHearts = 1f;
         }
@@ -369,7 +368,6 @@ namespace BlockPet.UI.Room
                     energy = EnergyOf(r, isCurrent),
                     photo = PhotoFor(r.roomId),
                     createdAt = r.createdAt,
-                    departure = isCurrent && fb != null ? fb.CurrentDeparture : r.departure,
                 };
                 used.Add(r.roomId);
                 _items.Add(item);
@@ -534,15 +532,6 @@ namespace BlockPet.UI.Room
         {
             bg = Coral; fg = Color.white; edge = CoralEdge;
             if (item.kind == Kind.Join) { bg = Blue; edge = BlueEdge; return "邀請"; }
-            // 送寵物出發（設計稿 GradSignals，2026-12-04）：黃底「準備出發・等你蓋章」（我還沒蓋）／「準備出發」
-            if (item.kind == Kind.Room && item.departure != null)
-            {
-                bg = Yellow; fg = Ink; edge = YellowEdge;
-                var fb = FirebaseManager.Instance;
-                string me = fb != null ? fb.GetUserId() : null;
-                bool needMe = !string.IsNullOrEmpty(me) && item.departure.by != me && !item.departure.votes.ContainsKey(me);
-                return needMe ? "準備出發・等你蓋章" : "準備出發";
-            }
             if (item.Hungry) return "肚子餓";
             return null;
         }
@@ -565,12 +554,6 @@ namespace BlockPet.UI.Room
 
             // 左側資訊
             _place.text = isNew ? (item.kind == Kind.Nest ? "空位" : "新的空間") : (item.place ?? "");
-            // 準備出發：「家人營地・還有 18 小時」（設計稿 GradSignals；以發起時間算，伺服器時間）
-            if (!isNew && item.departure != null && FirebaseManager.Instance != null)
-            {
-                long left = item.departure.at + BlockPet.Feed.GraduationRules.TimeoutMs - FirebaseManager.Instance.ServerNowMs;
-                if (left > 0) _place.text += $"・還有 {Mathf.Max(1, Mathf.CeilToInt(left / 3600000f))} 小時";
-            }
             float pw = _place.GetPreferredValues(_place.text).x;
             SetSize(_place.rectTransform, pw + 4f, 18f, 0f, 0f);
             string badge = BadgeOf(item, out var bg, out var fg, out var edge);
@@ -1007,14 +990,16 @@ namespace BlockPet.UI.Room
             string code = GenerateCode(inviteCodeLength);
             _busy = true;
             // 先寫好 meta／petState／members 再顯示，避免出現沒有 meta 的半成品房間
-            fb.CreateRoom(code, newRoomName, (ok, err) =>
+            // 第一個空間送免費蛋，之後用自己蛋籃的蛋（2026-12-07，NewRoomFlow）
+            NewRoomFlow.Create(code, newRoomName, (ok, err) =>
             {
                 _busy = false;
                 if (this == null) return;
                 if (!ok)
                 {
+                    if (err == null) return; // 取消、或去商店買蛋
                     Debug.LogWarning("[RoomRing] CreateRoom failed: " + err);
-                    _joinHint.text = "建立失敗，請再試一次";
+                    _joinHint.text = err.Length < 30 ? err : "建立失敗，請再試一次";
                     _joinHint.color = Coral;
                     return;
                 }
@@ -1085,7 +1070,15 @@ namespace BlockPet.UI.Room
             _sheetOpen = true;
             _sheetLayer.gameObject.SetActive(true);
             JoinHint("輸入朋友給你的 " + inviteCodeLength + " 碼邀請碼", false);
+            // 第一個空間送免費蛋；之後用自己蛋籃的蛋（2026-12-07，設計 5.24 ⑦）
+            FirebaseManager.Instance?.CheckFreeFirstEgg(free =>
+            {
+                if (this == null || _createSub == null) return;
+                _createSub.text = free ? "送你一顆免費的蛋，邀家人朋友一起養" : "用一顆自己蛋籃裡的蛋開新空間";
+            });
         }
+
+        TMP_Text _createSub;
 
         void CloseSheet(bool instant = false)
         {
@@ -1223,7 +1216,7 @@ namespace BlockPet.UI.Room
                 s.pet = Place(s.label, "Pet", 0, 0, 50, 43).gameObject.AddComponent<Image>();
                 s.pet.preserveAspect = true;
                 s.pet.raycastTarget = false;
-                s.pet.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.35f);
+                // 寵物圖的陰影 2026-12-07 使用者決定拿掉
                 s.plus = BuildPlusCircle(s.label);
             }
 
@@ -1296,8 +1289,7 @@ namespace BlockPet.UI.Room
         void BuildPet()
         {
             var host = Place(_top, "Pet", 4, 170, 200, 200);
-            // 腳下陰影 120 × 20 橢圓
-            UIShapes.AddRounded(Place(host, "Shadow", 42, 168, 120, 20).gameObject, new Color(30f / 255f, 45f / 255f, 20f / 255f, 0.3f), 10).raycastTarget = false;
+            // 寵物腳下的陰影 2026-12-07 使用者決定全部拿掉
             _pet = Place(host, "Sprite", 6, 0, 192, 180);
             _petImage = _pet.gameObject.AddComponent<Image>();
             _petImage.preserveAspect = true;
@@ -1542,7 +1534,7 @@ namespace BlockPet.UI.Room
             UIShapes.AddRounded(Place(tile, "DotB", 33, 36, 4, 4).gameObject, Blue, 2).raycastTarget = false;
             UIShapes.AddRounded(Place(tile, "Band", 21, 26, 22, 3).gameObject, Hex(0xF29A3A), 1.5f).raycastTarget = false;
             Label(egg, 88, 24, 230, 20, "建立新空間", 15, Ink, TextAlignmentOptions.Left);
-            Label(egg, 88, 47, 230, 16, "孵一顆蛋，邀家人朋友一起養", 11, Muted, TextAlignmentOptions.Left);
+            _createSub = Label(egg, 88, 47, 230, 16, "孵一顆蛋，邀家人朋友一起養", 11, Muted, TextAlignmentOptions.Left);
             Label(egg, 322, 34, 20, 20, ">", 16, Ink, TextAlignmentOptions.Center);
             var eb = egg.gameObject.AddComponent<Button>();
             eb.targetGraphic = eggBg;

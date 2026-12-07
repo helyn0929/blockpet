@@ -37,14 +37,15 @@ namespace BlockPet.Tests
         }
 
         [Test]
-        public void 標題只有拍照的人能改_畫框濾鏡大家都能換()
+        public void 標題和畫框濾鏡_登入的人都能改()
         {
             Assert.IsTrue(PolaroidRules.CanFrameFilter("amy"));
             Assert.IsFalse(PolaroidRules.CanFrameFilter(""), "沒登入不能換");
+            // 2026-12-07：標題大家都能寫，只要登入
             Assert.IsTrue(PolaroidRules.CanStyle("me", "me"));
-            Assert.IsFalse(PolaroidRules.CanStyle("amy", "me"));
-            Assert.IsFalse(PolaroidRules.CanStyle(null, "me"), "舊照片沒有拍照的人：誰都不能改");
-            Assert.IsFalse(PolaroidRules.CanStyle("me", null));
+            Assert.IsTrue(PolaroidRules.CanStyle("amy", "me"), "別人拍的也能寫標題");
+            Assert.IsTrue(PolaroidRules.CanStyle(null, "me"), "舊照片沒有拍照的人也能寫");
+            Assert.IsFalse(PolaroidRules.CanStyle("me", null), "訪客（沒登入）不能寫");
         }
 
         [Test]
@@ -165,6 +166,19 @@ namespace BlockPet.Tests
             Assert.IsTrue(PolaroidRules.IsDecorated(new PolaroidStyle { filter = PolaroidRules.Filters[0].key }, 0));
             Assert.IsTrue(PolaroidRules.IsDecorated(new PolaroidStyle { caption = "海邊" }, 0));
             Assert.IsFalse(PolaroidRules.IsDecorated(new PolaroidStyle { caption = "  " }, 0));
+        }
+
+        [Test]
+        public void 貼紙縮放_0點5到2倍_舊資料當1倍()
+        {
+            Assert.AreEqual(1f, PolaroidRules.StickerScale(0f), "舊貼紙沒有 scale");
+            Assert.AreEqual(1f, PolaroidRules.StickerScale(-1f));
+            Assert.AreEqual(1.5f, PolaroidRules.StickerScale(1.5f));
+            Assert.AreEqual(0.5f, PolaroidRules.StickerScale(0.1f), "最小 0.5 倍");
+            Assert.AreEqual(2f, PolaroidRules.StickerScale(5f), "最大 2 倍");
+            Assert.AreEqual(92f, PolaroidRules.StickerSize(new PolaroidSticker { kind = "pet:happy" }));
+            Assert.AreEqual(132f, PolaroidRules.StickerSize(new PolaroidSticker { kind = "star", scale = 2f }));
+            Assert.AreEqual(33f, PolaroidRules.StickerSize(new PolaroidSticker { kind = "star", scale = 0.5f }));
         }
     }
 }

@@ -12,7 +12,7 @@ namespace BlockPet.UI.Travel
     /// 抽好友（設計文件 5.21 ③；postcard_spec.json draw_card；元件 Postcard 的 draw／waiting／incoming）：
     /// - 地圖右上黃色「抽好友」＋小膠囊「今天免費」／金幣價格；有營地想加我們時紅點。
     /// - 抽到 → 卡片翻開（0.7 秒）：營地場景＋寵物、左上國家、營地名、寵物・品種・成員數、最常拍的類別、「你們都愛拍○○！」；「略過」／「加好友」。
-    /// - 按「加好友」→「等對方確認…」；對方也按了就成為好友（App 內通知，推播之後再做）。
+    /// - 按「加好友」→ 標題「已送出好友邀請！」、按鈕位置變灰底「已送出」（不轉圈）；對方也按了就成為好友（App 內通知，推播之後再做）。
     /// - 對方那邊：紅點 → 「有營地想跟你們當好友！」同樣的卡片。
     /// - 好友已滿：「好友已滿 N 個，解鎖更多位置？」。卡片下方都有「封鎖・檢舉」。
     /// </summary>
@@ -63,6 +63,7 @@ namespace BlockPet.UI.Travel
             cl.rectTransform.anchoredPosition = Vector2.zero;
             cl.rectTransform.sizeDelta = new Vector2(cw, 16f);
             Button(btn, fill, OpenDraw);
+            if (!_capture) BuildSettingsButton(DesignW - 14f - bw); // 旅行設定（5.21 ⑥-5）
             if (invites > 0)
             {
                 var dot = Place(btn, "Dot", bw - 12f, -5, 18, 18);
@@ -128,7 +129,7 @@ namespace BlockPet.UI.Travel
             _drawView = view;
             _drawLayer = OverlayLayer("Draw", 0.55f, out var design, view == DrawView.Waiting ? (Action)CloseDraw : null);
 
-            string title = view == DrawView.Incoming ? "有營地想跟你們當好友！" : view == DrawView.Waiting ? "等對方確認…" : "抽到一個營地！";
+            string title = view == DrawView.Incoming ? "有營地想跟你們當好友！" : view == DrawView.Waiting ? "已送出好友邀請！" : "抽到一個營地！";
             Label(design, 0, 84, DesignW, 30, title, 20, Color.white);
 
             _drawCard = Place(design, "Card", 40, 128, 310, 456);
@@ -144,14 +145,7 @@ namespace BlockPet.UI.Travel
             {
                 var wait = Place(_drawCard, "Wait", 18, by, W, 50);
                 SkinImage(wait, _pc?.btnWait, Beige, 15, true);
-                const string wt = "等對方確認…";
-                var wl = Label(wait, 0, 0, W, 50, wt, 15, SubText);
-                float ww = Mathf.Ceil(TextWidth(wl, wt));
-                _spinner = Place(wait, "Spinner", (W - ww) / 2f - 24f, 17, 16, 16);
-                _spinner.pivot = new Vector2(0.5f, 0.5f);
-                _spinner.anchoredPosition = new Vector2((W - ww) / 2f - 24f + 8f, -25f);
-                SkinImage(_spinner, _pc?.spinner, Line, 8, false);
-                wl.rectTransform.anchoredPosition = new Vector2(10f, 0f);
+                Label(wait, 0, 0, W, 50, "已送出", 15, SubText); // 2026-12-07：不轉圈，只顯示已送出
                 var note = Label(design, 30, 128 + 456 + 14, DesignW - 60f, 18, $"對方 {FirebaseManager.PostcardConfig.confirmExpireHours} 小時內確認就會成為好友・點空白處回地圖", 11, new Color(1f, 1f, 1f, 0.85f));
                 note.enableWordWrapping = true;
             }
@@ -165,7 +159,7 @@ namespace BlockPet.UI.Travel
                 var yes = Place(_drawCard, "Add", 18f + noW + 10f, by, yesW, 53);
                 UIShapes.AddRounded(Place(yes, "Edge", 0, 3, yesW, 50).gameObject, YellowEdge, 15).raycastTarget = false;
                 var yesImg = SkinImage(Place(yes, "Fill", 0, 0, yesW, 50), _pc?.btnYes, Yellow, 15, true);
-                Label(yes, 0, 0, yesW, 50, "加好友", 15, Ink);
+                Label(yes, 0, 0, yesW, 50, view == DrawView.Incoming ? "確認" : "加好友", 15, Ink); // 對方邀請時按鈕叫「確認」（2026-12-07）
                 Button(yes, yesImg, OnDrawAdd);
                 BlockReportLinks(design, 128 + 456 + 12, DesignW, p.roomId, p.name, null, view == DrawView.Incoming ? "match_in" : "draw", Color.white, () => { CloseDraw(); ShowNextIncoming(); });
             }
@@ -177,25 +171,26 @@ namespace BlockPet.UI.Travel
         void CardBody(RectTransform card, CampProfile p)
         {
             int tint = (int)(TravelMapGen.Hash(p.roomId ?? "") % 5u);
+            var art = ArtFor(p, tint); // 對方真的寵物和底圖（5.21 ⑥-4）；舊營地沿用上色
             var scene = Place(card, "Scene", 10, 10, 290, 220);
             var mask = UIShapes.AddRounded(scene.gameObject, SceneGreen, 18);
             mask.raycastTarget = false;
             scene.gameObject.AddComponent<Mask>().showMaskGraphic = true;
-            var camp = _skin != null ? _skin.campBackground : null;
+            var camp = art.scene;
             if (camp != null)
             {
                 var raw = Stretch(scene, "Camp").gameObject.AddComponent<RawImage>();
                 raw.texture = camp;
-                raw.color = FriendSceneTint[tint];
+                raw.color = art.sceneTint;
                 raw.raycastTarget = false;
                 raw.uvRect = new Rect(0f, 0.25f, 1f, 220f / 290f * camp.width / Mathf.Max(1f, camp.height));
             }
-            if (_skin != null && _skin.pet != null)
+            if (art.pet != null)
             {
                 var pet = Place(scene, "Pet", 85, 70, 120, 104).gameObject.AddComponent<Image>();
-                pet.sprite = _skin.pet;
+                pet.sprite = art.pet;
                 pet.preserveAspect = true;
-                pet.color = FriendPetTint[tint];
+                pet.color = art.petTint;
                 pet.raycastTarget = false;
             }
             string country = PostcardRules.CountryName(p.country);

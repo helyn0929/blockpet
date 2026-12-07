@@ -1,0 +1,193 @@
+rules_version = '2';
+
+// BlockPet Firestore 安全規則
+// 依據：docs/design/blockpet-data-split-spec.md 第 5 節、docs/superpowers/specs/2026-12-06-firestore-mapping.md
+// 原則：營地資料只有成員能讀寫；別的營地只能動「文件 ID 是自己營地」的那幾份（配對、好友、作客、封鎖、明信片）；
+//       好友營地的成員可以讀場景、家具、寵物（好友面板、風景明信片）。
+// 測試：tests/firebase（模擬器）。
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+
+    function roomDoc(roomId) { return /databases/$(database)/documents/rooms/$(roomId); }
+    function memberDoc(roomId, uid) { return /databases/$(database)/documents/rooms/$(roomId)/members/$(uid); }
+
+    // 是這個營地的成員（寫入前的狀態）
+    function isMember(roomId) {
+      return signedIn() && roomId is string && roomId != '' && exists(memberDoc(roomId, me()));
+    }
+    // 寫入後是成員（建立營地時，營地和成員文件同一批寫）
+    function isMemberAfter(roomId) {
+      return signedIn() && roomId is string && roomId != '' && existsAfter(memberDoc(roomId, me()));
+    }
+    function isMemberEither(roomId) { return isMember(roomId) || isMemberAfter(roomId); }
+
+    // 好友營地的成員：users/{我}.activeRoom＝我現在所在的營地 A；B 的 friends/{A} 存在，而且我真的是 A 的成員。
+    function isFriendReader(roomId) {
+      let a = get(/databases/$(database)/documents/users/$(me())).data.get('activeRoom', '');
+      return signedIn()
+        && a is string && a != '' && a != roomId
+        && exists(/databases/$(database)/documents/rooms/$(roomId)/friends/$(a))
+        && exists(memberDoc(a, me()));
+    }
+
+    function onlyKeys(keys) { return request.resource.data.keys().hasOnly(keys); }
+
+    // ─── 玩家 ─────────────────────────────────────────────
+    match /users/{userId} {
+      allow read: if signedIn() && me() == userId;
+      allow write: if signedIn() && me() == userId
+        && (request.resource == null || onlyKeys(['account', 'rooms', 'activeRoom']));
+    }
+
+    // 公開名片：只有暱稱和小頭像（2026-12-06 使用者決定，account 不公開）
+    match /userCards/{userId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && me() == userId && onlyKeys(['nickname', 'avatarThumb']);
+      allow delete: if signedIn() && me() == userId;
+    }
+
+    // ─── 邀請碼（單筆讀，不能列出全部）─────────────────────
+    match /inviteCodes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if onlyKeys(['roomId']) && isMemberEither(request.resource.data.roomId);
+      allow update: if false;
+      allow delete: if isMember(resource.data.roomId);
+    }
+
+    // 營地代碼（地圖種子、不重複登記用；舊 CampCodes）
+    match /campCodes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if onlyKeys(['roomId']) && isMemberEither(request.resource.data.roomId);
+      allow update: if false;
+      allow delete: if isMember(resource.data.roomId);
+    }
+
+    // ─── 公開營地資料（配對用）──────────────────────────────
+    match /campProfiles/{roomId} {
+      allow read: if signedIn();
+      allow create, update: if isMemberEither(roomId)
+        && onlyKeys(['name', 'pet', 'breed', 'memberCount', 'top', 'country', 'at']);
+      allow delete: if isMember(roomId);
+    }
+
+    // 搬遷紀錄：只有搬遷程式（管理員權限）能讀寫
+    match /system/{docId} {
+      allow read, write: if false;
+    }
+
+    // ─── 營地 ─────────────────────────────────────────────
+    match /rooms/{roomId} {
+      allow get: if isMember(roomId);
+      allow list: if false;
+      // 建立：自己是建立者，同一批寫入自己的 owner 成員文件
+      allow create: if signedIn()
+        && request.resource.data.ownerUserId == me()
+        && request.resource.data.roomId == roomId
+        && isMemberAfter(roomId);
+      allow update: if isMember(roomId)
+        && request.resource.data.ownerUserId == resource.data.ownerUserId
+        && request.resource.data.roomId == resource.data.roomId;
+      allow delete: if isMember(roomId);
+
+      // 成員：只能加自己、刪自己
+      match /members/{memberId} {
+        allow read: if isMember(roomId);
+        allow create: if signedIn() && memberId == me()
+          && request.resource.data.uid == me()
+          && request.resource.data.joinedAt == request.time
+          && onlyKeys(['uid', 'role', 'joinedAt', 'code'])
+          && (
+            // 建立營地：營地本來不存在，寫入後建立者是我
+            (request.resource.data.role == 'owner'
+              && !exists(roomDoc(roomId))
+              && getAfter(roomDoc(roomId)).data.ownerUserId == me())
+            ||
+            // 用邀請碼加入：邀請碼指向這個營地
+            (request.resource.data.role == 'member'
+              && request.resource.data.code is string
+              && get(/databases/$(database)/documents/inviteCodes/$(request.resource.data.code)).data.roomId == roomId)
+          );
+        allow update: if false;
+        allow delete: if signedIn() && memberId == me();
+      }
+
+      // 營地自己的資料：成員都能讀寫（members 另外處理）
+      match /{sub}/{docId} {
+        allow read: if sub != 'members' && isMember(roomId);
+        allow write: if sub != 'members' && isMemberEither(roomId);
+      }
+
+      // ─── 好友營地可以讀的：場景、家具、寵物 ─────────────────
+      match /state/{docId} {
+        allow read: if docId == 'scene' && isFriendReader(roomId);
+      }
+      match /decorations/{docId} {
+        allow read: if isFriendReader(roomId);
+      }
+      match /pets/{petId} {
+        allow read: if isFriendReader(roomId);
+      }
+      // 只給好友看的營地資料（5.21 ⑥-3、⑥-1，2026-12-07；搬遷前在 RTDB CampFriendView/{營地}）：
+      // layout＝底圖、寵物、家具擺設；postcard＝營地明信片（{ at, jpg }，jpg 是 base64）。
+      // 好友營地的成員能讀；自己營地的成員讀寫照上面的通用規則。
+      match /friendView/{docId} {
+        allow read: if docId in ['layout', 'postcard'] && isFriendReader(roomId);
+      }
+
+      // ─── 別的營地會寫進來的（文件 ID＝寫入的營地）──────────────
+      // 加好友：A 通知 B；B 封鎖了 A 就不行
+      match /matchIn/{fromRoom} {
+        allow create, update: if fromRoom != roomId && isMember(fromRoom)
+          && !exists(/databases/$(database)/documents/rooms/$(roomId)/blocked/$(fromRoom))
+          && onlyKeys(['name', 'pet', 'breed', 'top', 'country', 'members', 'at']);
+        allow delete: if fromRoom != roomId && isMember(fromRoom);
+      }
+      // A 只能刪 B 那邊的「等 A 確認」
+      match /matchOut/{otherRoom} {
+        allow delete: if otherRoom != roomId && isMember(otherRoom);
+      }
+      // 成為好友：B 先按過加好友（B 有 matchOut/A）；A 寫的那份 slot 必須是 -1（B 自己分格子）
+      match /friends/{otherRoom} {
+        allow create: if otherRoom != roomId && isMember(otherRoom)
+          && exists(/databases/$(database)/documents/rooms/$(roomId)/matchOut/$(otherRoom))
+          && onlyKeys(['slot', 'since', 'name', 'trips'])
+          && request.resource.data.slot == -1;
+        allow delete: if otherRoom != roomId && isMember(otherRoom);
+      }
+      // 封鎖：只能建立，內容只有時間
+      match /blockedBy/{fromRoom} {
+        allow create: if fromRoom != roomId && isMember(fromRoom) && onlyKeys(['at']);
+      }
+      // 作客：只有好友能來
+      match /guests/{fromRoom} {
+        allow create, update: if fromRoom != roomId && isMember(fromRoom)
+          && exists(/databases/$(database)/documents/rooms/$(roomId)/friends/$(fromRoom))
+          && request.resource.data.from == fromRoom
+          && onlyKeys(['from', 'fromName', 'petName', 'petIndex', 'arriveAt', 'leaveAt']);
+        allow delete: if fromRoom != roomId && isMember(fromRoom);
+      }
+      // 營地明信片被帶走（5.21 ⑥-1，2026-12-07）：文件 ID＝那一趟（寄出紀錄 id）；
+      // 帶走的營地 A 的成員寫，B 的 friends/{A} 要存在；只能建立一次（不能改），欄位只有 from、at。
+      // B 自己的成員讀、刪照上面的通用規則（被帶走 N 次只有 B 看得到）。
+      match /campPostcardTaken/{tripId} {
+        allow create: if request.resource.data.from is string
+          && request.resource.data.from != roomId
+          && isMember(request.resource.data.from)
+          && exists(/databases/$(database)/documents/rooms/$(roomId)/friends/$(request.resource.data.from))
+          && onlyKeys(['from', 'at']);
+      }
+      // 明信片：好友寄來，只能建立；之後只有收件營地的成員能改、刪（上面的通用規則）
+      match /postcards/{postcardId} {
+        allow create: if request.resource.data.from is string
+          && request.resource.data.from != roomId
+          && isMember(request.resource.data.from)
+          && exists(/databases/$(database)/documents/rooms/$(roomId)/friends/$(request.resource.data.from));
+      }
+    }
+  }
+}

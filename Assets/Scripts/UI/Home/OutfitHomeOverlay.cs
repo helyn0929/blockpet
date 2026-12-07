@@ -65,7 +65,7 @@ namespace BlockPet.UI.Home
             var cam = Camera.main;
             var sr = pet != null ? pet.GetComponentInChildren<SpriteRenderer>() : null;
             bool show = worn != null && worn.Count > 0 && pet != null && cam != null && sr != null
-                        && pet.gameObject.activeInHierarchy && sr.enabled && IsHome();
+                        && pet.gameObject.activeInHierarchy && sr.enabled && IsHome() && LandSwitcher.ViewingMainLand;
             _layer.gameObject.SetActive(show);
             if (!show) return;
 

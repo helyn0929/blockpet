@@ -4,7 +4,8 @@ using UnityEngine;
 namespace BlockPet.UI
 {
     /// <summary>
-    /// 品種圖（新空間開蛋，2026-11-15）：sprites 照 PetBreeds 的順序（0 一般牧羊犬、1 茶色牧羊犬、2 小丑魚）。
+    /// 寵物圖（新空間開蛋，2026-11-15）：sprites 的順序看 PetBreeds.ArtIndex（0 黑色牧羊犬、1 茶色牧羊犬、2 小丑魚、3 花色牧羊犬）。
+    /// 2026-12-06：牧羊犬照進化的型換圖（黑色＝一般型、茶色＝極致型、花色＝彩虹型；還沒進化是黑色）。
     /// 資產在 Resources/Pets/PetBreedArt（BlockPet/Build Egg Hatch 建立）。所有畫面的寵物圖都從這裡拿。
     /// </summary>
     [CreateAssetMenu(menuName = "BlockPet/Pet Breed Art")]
@@ -22,15 +23,34 @@ namespace BlockPet.UI
             return _loaded;
         }
 
-        /// <summary>這個品種的圖；找不到回 null（呼叫的地方用原本的圖）。</summary>
-        public static Sprite For(int breed)
+        /// <summary>這個品種還沒進化的圖；找不到回 null（呼叫的地方用原本的圖）。</summary>
+        public static Sprite For(int breed) => ForLook(breed, null);
+
+        /// <summary>這個品種、這個進化型（DexRules；還沒進化傳 null）的圖；找不到回 null。</summary>
+        public static Sprite ForLook(int breed, string evolvedType)
         {
             var a = Asset();
             if (a == null || a.sprites == null || a.sprites.Length == 0) return null;
-            int i = PetBreeds.Normalize(breed);
+            int i = PetBreeds.ArtIndex(breed, evolvedType);
             var s = i < a.sprites.Length ? a.sprites[i] : a.sprites[0];
             return s != null ? s : null; // 缺圖時回真正的 null（Unity 的假 null 不能用 ??，2026-11-30 修）
         }
+
+        /// <summary>
+        /// 現有的每一種樣子（照 sprites 順序：黑白牧羊犬、茶色牧羊犬、小丑魚、隕石牧羊犬），缺圖的跳過。
+        /// 登入畫面的朋友頭像輪流用（2026-12-07）。
+        /// </summary>
+        public static System.Collections.Generic.List<Sprite> AllLooks()
+        {
+            var list = new System.Collections.Generic.List<Sprite>();
+            var a = Asset();
+            if (a == null || a.sprites == null) return list;
+            foreach (var s in a.sprites)
+                if (s != null) list.Add(s);
+            return list;
+        }
+
+        static string CurrentLook(FirebaseManager fb) => fb != null && fb.CurrentEvolution != null ? fb.CurrentEvolution.type : null;
 
         /// <summary>蛋的圖；沒設定回 null。</summary>
         public static Sprite Egg()
@@ -44,7 +64,7 @@ namespace BlockPet.UI
         {
             var fb = FirebaseManager.Instance;
             if (fb != null && fb.IsEgg && Egg() != null) return Egg();
-            return For(fb != null ? fb.CurrentBreed : 0);
+            return ForLook(fb != null ? fb.CurrentBreed : 0, CurrentLook(fb));
         }
 
         /// <summary>目前房間的寵物圖（index＝目前房間的 petIndex）：還是蛋就是蛋。</summary>
@@ -52,7 +72,7 @@ namespace BlockPet.UI
         {
             var fb = FirebaseManager.Instance;
             if (fb != null && fb.IsEgg && Egg() != null) return Egg();
-            return For(index);
+            return ForLook(index, CurrentLook(fb));
         }
 
         /// <summary>有品種圖就用品種圖，沒有就用 fallback。</summary>

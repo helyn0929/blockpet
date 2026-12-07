@@ -19,6 +19,8 @@ public class PhotoMeta
     public string categoryVersion;
     /// <summary>拍的時候開了魚眼（設計文件 5.27 ③）：照片存原圖，顯示時再套魚眼（FisheyeImage）。</summary>
     public bool fisheye;
+    /// <summary>餵給哪一隻寵物（pets/{petId}，2026-12-07 多寵物）；舊照片沒有＝算舊營地的第一隻（PetRosterRules.PhotoBelongs）。</summary>
+    public string pet;
 
     public PhotoMeta(string fileName)
     {

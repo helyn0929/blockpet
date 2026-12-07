@@ -21,3 +21,8 @@ mono_crash.mem.*
 
 # 手牌 Editor 測試照片（PhotoLibrary 讀取）
 /EditorHandPhotos/
+
+# Firebase 模擬器測試（tests/firebase）
+tests/firebase/node_modules/
+*-debug.log
+tools/migrate/node_modules/

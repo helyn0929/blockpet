@@ -151,8 +151,7 @@ namespace BlockPet.UI.Polaroid
             frame.raycastTarget = false;
             if (_skin == null || _skin.petFrame == null) UIShapes.AddThinRing(PUI.Stretch(page, "Edge").gameObject, Cream, 20).raycastTarget = false;
 
-            // 寵物：(128, 80) 100 × 88，腳下陰影 72 × 11
-            UIShapes.AddRounded(PUI.Place(page, "Shadow", 128f + 14f, 80f + 88f - 8f, 72, 11).gameObject, new Color(30f / 255f, 45f / 255f, 20f / 255f, 0.3f), 5.5f).raycastTarget = false;
+            // 寵物：(128, 80) 100 × 88（ 寵物腳下的陰影 2026-12-07 使用者決定全部拿掉）
             _petBody = PUI.Place(page, "Pet", 128, 80, 100, 88);
             _petBody.pivot = new Vector2(0.5f, 0f); // 以腳底為軸
             _petBody.anchoredPosition = new Vector2(128f + 50f, -(80f + 88f));

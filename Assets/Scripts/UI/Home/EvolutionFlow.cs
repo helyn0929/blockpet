@@ -14,7 +14,7 @@ namespace BlockPet.UI.Home
     ///   Firebase 交易寫 Rooms/{營地}/evolution（別人先點了就用那個結果）→ 播進化動畫；點的人那台記圖鑑。
     /// - 其他成員：第一次看到進化後的寵物時補播一次（每人一次，記在手機上）。
     /// - 80～99 張：寵物旁邊發光的剪影（預告的一句話在寵物泡泡，HandController）。
-    /// - 進化後寵物上主色（EvolvedLook，暫用，待美術）。
+    /// - 進化後牧羊犬照型換圖（一般＝黑、極致＝茶、彩虹＝花，2026-12-06）；小丑魚進化圖還沒畫、先用原圖。
     /// 執行時自動建立，只在首頁顯示。
     /// </summary>
     public class EvolutionFlow : MonoBehaviour
@@ -65,8 +65,21 @@ namespace BlockPet.UI.Home
             _instance = go.AddComponent<EvolutionFlow>();
         }
 
-        /// <summary>點寵物／進化條：可以進化就開始（已經進化、還不夠 100 張、正在處理中都不做）。</summary>
-        public static void Request() => _instance?.DoRequest();
+        /// <summary>
+        /// 按「✦ 進化」：可以進化就先確認（2026-12-07，5.17 ④-2）「要讓 ○○ 進化嗎？…」→「進化」／「再等等」。
+        /// 已經進化、還不夠 100 張、正在處理中都不做。
+        /// </summary>
+        public static void Request() => _instance?.AskThenRequest();
+
+        void AskThenRequest()
+        {
+            var pcm = PetCollectionManager.Instance;
+            if (pcm == null || _claiming || _playing || PetCollectionManager.IsEvolved || !EvolutionRules.CanEvolve(pcm.FedCount)) return;
+            if (BlockPet.UI.Common.PetDialog.IsOpen) return;
+            string name = pcm.GetPetDisplayName();
+            BlockPet.UI.Common.PetDialog.Ask($"要讓 {name} 進化嗎？", "進化只有一次，之後長相就固定了",
+                new[] { "進化", "再等等" }, i => { if (i == 0) DoRequest(); });
+        }
 
         void Awake()
         {
@@ -122,10 +135,14 @@ namespace BlockPet.UI.Home
                 return;
             }
 
-            // 別人進化的：第一次看到時補播（每人一次）
+            // 別人進化的：第一次看到時補播（每人一次）。
+            // 換主角（2026-12-07）：換上來之前就進化過的寵物不補播，直接記成看過。
             if (rec != null && home && fb != null && !string.IsNullOrEmpty(fb.RoomId)
                 && PlayerPrefs.GetString(PrefsSeen + fb.RoomId, "") != rec.at.ToString())
-                Play(rec);
+            {
+                if (fb.MainSince > 0 && rec.at < fb.MainSince) PlayerPrefs.SetString(PrefsSeen + fb.RoomId, rec.at.ToString());
+                else Play(rec);
+            }
 
             UpdateSilhouette(home && rec == null);
         }
@@ -139,6 +156,8 @@ namespace BlockPet.UI.Home
             _hookedBar.OnEvolveRequested += Request;
             _hookedBar.Refresh();
         }
+
+        Sprite _shellSprite;
 
         void ApplyLook(FirebaseManager.EvolutionRecord rec)
         {
@@ -170,7 +189,7 @@ namespace BlockPet.UI.Home
                 Play(rec);
                 if (!mine) return;
                 var entry = new DexEntry { evolvedAt = rec.at, days = days, palette = (int[])rec.palette.Clone() };
-                fb.RecordDex(DexRules.DefaultSeries, rec.type, entry, r =>
+                fb.RecordDex(DexRules.DefaultSeries, rec.type, entry, fb.MainPetId, r =>
                 {
                     if (!r.isNewCell) return;
                     if (_playing || FirebaseManager.Instance?.RoomId != room) { _pendingDex = r; _pendingDexType = rec.type; _pendingDexKey = room + "@" + rec.at; } // 等「好」
@@ -182,9 +201,8 @@ namespace BlockPet.UI.Home
         /// <summary>養了幾天：這隻寵物的第一張照片到現在。</summary>
         static int DaysRaised(PetCollectionManager pcm)
         {
-            var photos = SaveManager.Instance != null ? SaveManager.Instance.data?.photos : null;
-            int i = Mathf.Max(0, pcm.StartingPhotoCount);
-            if (photos == null || i >= photos.Count || !DateTime.TryParse(photos[i]?.timestamp, out var t)) return 0;
+            var first = pcm.FirstPhoto(); // 這隻寵物的第一張（2026-12-07 多寵物）
+            if (first == null || !DateTime.TryParse(first.timestamp, out var t)) return 0;
             return Mathf.Max(0, (int)(DateTime.Now - t).TotalDays);
         }
 
@@ -201,11 +219,16 @@ namespace BlockPet.UI.Home
             _t = 0f;
             var sr = AIController.Instance != null ? AIController.Instance.GetComponentInChildren<SpriteRenderer>() : null;
             _pet.sprite = sr != null ? sr.sprite : null;
+            _shellSprite = _pet.sprite;
+            // 敲開後現身的是進化後的樣子：牧羊犬照型換圖（2026-12-06），小丑魚進化圖還沒畫、先用原圖
+            int breed = fb != null ? fb.CurrentBreed : 0;
+            var evolved = BlockPet.UI.PetBreedArt.ForLook(breed, rec.type);
+            if (evolved != null) _pet.sprite = evolved;
             _glow.enabled = false;
             _pet.enabled = false; // 敲開才現身
             _pet.color = Color.white;
-            _reveal.Shell.sprite = _pet.sprite;
-            _reveal.Shell.enabled = _pet.sprite != null;
+            _reveal.Shell.sprite = _shellSprite;
+            _reveal.Shell.enabled = _shellSprite != null;
             _cracked = false;
             _openedAt = 0f;
             _reveal.Begin(() => EvolvedLook.CrackLightFor(_rec, Time.unscaledTime), () => { _cracked = true; _openedAt = _t; });
@@ -246,7 +269,7 @@ namespace BlockPet.UI.Home
             _pet.enabled = _pet.sprite != null && u >= 0.1f;
             float bounce = u > 0.1f && u < 1.1f ? Mathf.Abs(Mathf.Sin((u - 0.1f) * Mathf.PI * 2f)) * 18f : 0f;
             _petRt.anchoredPosition = new Vector2(0f, -280f + bounce);
-            _pet.color = EvolvedLook.TintFor(_rec, Time.unscaledTime);
+            _pet.color = Color.white;
             float textA = Mathf.Clamp01((u - 0.2f) / 0.5f);
             _title.alpha = _sub.alpha = textA;
             _okRt.gameObject.SetActive(u >= OkAfter);
@@ -284,7 +307,7 @@ namespace BlockPet.UI.Home
             var pet = AIController.Instance;
             var cam = Camera.main;
             var sr = pet != null ? pet.GetComponentInChildren<SpriteRenderer>() : null;
-            bool on = show && pcm != null && sr != null && sr.enabled && sr.sprite != null && cam != null
+            bool on = show && LandSwitcher.ViewingMainLand && pcm != null && sr != null && sr.enabled && sr.sprite != null && cam != null
                       && EvolutionRules.ShowPreview(pcm.FedCount) && !BlockPet.UI.TopBar.DecorModeSettings.IsDecorating;
             _silhouette.enabled = on;
             if (!on) return;

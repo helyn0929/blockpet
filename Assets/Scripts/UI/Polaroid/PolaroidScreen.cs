@@ -512,7 +512,7 @@ namespace BlockPet.UI.Polaroid
         /// <summary>點自己照片的標題：留言框變成「寫一句標題…」並打開鍵盤。</summary>
         void BeginCaption()
         {
-            if (!IsOwner) return; // 別人的照片點標題沒反應
+            if (!IsOwner) return; // 沒登入點標題沒反應（2026-12-07 起別人的照片也能寫）
             Deselect();
             EnterCaptionMode(true);
         }

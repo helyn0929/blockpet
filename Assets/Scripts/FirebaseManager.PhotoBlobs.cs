@@ -32,6 +32,7 @@ public partial class FirebaseManager
         public float categoryConfidence;
         public string categoryVersion;
         public bool fisheye;
+        public string pet;          // 餵給哪一隻（2026-12-07）
     }
 
     DatabaseReference PhotoBlobRef(string roomId, string photoId) =>
@@ -69,7 +70,7 @@ public partial class FirebaseManager
         {
             if (_fb.dbRef == null) { done?.Invoke(null); return; }
             TraceListen("照片圖片：PhotoBlobs/" + photoId);
-            _fb.PhotoBlobRef(roomId, photoId).GetValueAsync().ContinueWith(t =>
+            _fb.PhotoBlobRef(roomId, photoId).GetOnceAsync().ContinueWith(t =>
             {
                 byte[] bytes = null;
                 if (t.IsCompleted && !t.IsFaulted && !t.IsCanceled && t.Result != null && t.Result.Exists)
@@ -176,7 +177,7 @@ public partial class FirebaseManager
             done?.Invoke(result);
         }
 
-        roomsRef.GetValueAsync().ContinueWith(t =>
+        roomsRef.GetOnceAsync().ContinueWith(t =>
         {
             var ids = new List<string>();
             if (t.IsCompleted && !t.IsFaulted && !t.IsCanceled && t.Result != null)
@@ -194,7 +195,7 @@ public partial class FirebaseManager
     {
         if (index >= ids.Count) { done(result); return; }
         string roomId = ids[index];
-        dbRef.Child("Rooms").Child(roomId).Child("SharedPhotos").GetValueAsync().ContinueWith(t =>
+        dbRef.Child("Rooms").Child(roomId).Child("SharedPhotos").GetOnceAsync().ContinueWith(t =>
         {
             var blobs = new List<(string id, string b64)>();
             int skipped = 0;

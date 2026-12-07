@@ -291,7 +291,7 @@ namespace BlockPet.UI.Polaroid
         /// <summary>貼紙放到卡片上（x、y＝左上，卡片座標；rot＝CSS 角度）。</summary>
         public RectTransform AddSticker(PolaroidSticker s, out RectTransform body)
         {
-            float size = PolaroidRules.StickerSize(s.kind);
+            float size = PolaroidRules.StickerSize(s); // 含兩指縮放（2026-12-07）
             var rt = PolaroidStickerArt.Create(stickerLayer, s.kind, size, _skin, out body);
             PlaceSticker(rt, s.x, s.y, s.rot, size);
             return rt;

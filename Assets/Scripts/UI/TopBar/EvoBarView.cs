@@ -9,6 +9,8 @@ namespace BlockPet.UI.TopBar
     /// 進化條：條總長代表 100 能量，每段寬 = 該類能量 %（固定順序、段與段間隔 1），
     /// 寬度變化用 0.6 秒 CSS ease 動畫。旁邊文字「進化 N%」。
     /// 補充：滿 100 → 金框＋「可進化！」，點條觸發 <see cref="OnEvolveRequested"/>；死亡時色段變灰。
+    /// 2026-12-07（5.17 ④-2）：可進化時進化條右端（原本文字的空位）出現金色發光「✦ 進化」小按鈕，按了觸發 <see cref="OnEvolveRequested"/>
+    ///（EvolutionFlow 先跳確認）；按鈕本身就是提示，不另外放字。
     /// </summary>
     public class EvoBarView : MonoBehaviour
     {
@@ -27,9 +29,11 @@ namespace BlockPet.UI.TopBar
         float _tweenTime = -1f;
         float _lastWidth = -1f;
         bool _dead;
+        RectTransform _evolveBtn;
+        Image _evolveGlow;
 
         public float TotalEnergy { get; private set; }
-        public bool IsReady => !_dead && TotalEnergy >= 100f && !Evolved;
+        public bool IsReady => !_dead && TotalEnergy >= 99.5f && !Evolved; // 超過 100 張照佔比分，加起來可能差一點點
 
         /// <summary>寵物進化過了沒（EvolutionFlow 設定）。進化後不再「可進化」，文字改「成長紀錄」（設計文件 5.17 ⑥）。</summary>
         public static Func<bool> IsEvolved;
@@ -49,7 +53,67 @@ namespace BlockPet.UI.TopBar
                 if (le == null) le = evoText.gameObject.AddComponent<LayoutElement>();
                 le.minWidth = le.preferredWidth = TextSlotWidth;
                 le.flexibleWidth = 0f;
+                BuildEvolveButton((RectTransform)evoText.transform);
             }
+        }
+
+        static readonly Color Gold = new Color(0xF6 / 255f, 0xC9 / 255f, 0x45 / 255f);
+        static readonly Color GoldEdge = new Color(0xD9 / 255f, 0xA9 / 255f, 0x2C / 255f);
+        static readonly Color Ink = new Color(0x3A / 255f, 0x2E / 255f, 0x22 / 255f);
+
+        /// <summary>「✦ 進化」小按鈕：疊在文字空位上（48.77 × 條高），金底＋深色字，外圈光暈慢慢呼吸。</summary>
+        void BuildEvolveButton(RectTransform slot)
+        {
+            var go = new GameObject("EvolveButton", typeof(RectTransform));
+            _evolveBtn = (RectTransform)go.transform;
+            _evolveBtn.SetParent(slot, false);
+            _evolveBtn.anchorMin = new Vector2(0f, 0.5f);
+            _evolveBtn.anchorMax = new Vector2(1f, 0.5f);
+            _evolveBtn.pivot = new Vector2(0.5f, 0.5f);
+            _evolveBtn.sizeDelta = new Vector2(-4f, 20f);
+            _evolveBtn.anchoredPosition = new Vector2(2f, 0f);
+
+            var glowGo = new GameObject("Glow", typeof(RectTransform));
+            var glowRt = (RectTransform)glowGo.transform;
+            glowRt.SetParent(_evolveBtn, false);
+            glowRt.anchorMin = Vector2.zero; glowRt.anchorMax = Vector2.one;
+            glowRt.offsetMin = new Vector2(-4f, -4f); glowRt.offsetMax = new Vector2(4f, 4f);
+            _evolveGlow = BlockPet.Hand.UIShapes.AddRounded(glowGo, new Color(1f, 0.85f, 0.35f, 0.5f), 14f);
+            _evolveGlow.raycastTarget = false;
+
+            var edgeGo = new GameObject("Edge", typeof(RectTransform));
+            var edgeRt = (RectTransform)edgeGo.transform;
+            edgeRt.SetParent(_evolveBtn, false);
+            edgeRt.anchorMin = Vector2.zero; edgeRt.anchorMax = Vector2.one;
+            edgeRt.offsetMin = new Vector2(0f, -1.5f); edgeRt.offsetMax = Vector2.zero;
+            BlockPet.Hand.UIShapes.AddRounded(edgeGo, GoldEdge, 10f).raycastTarget = false;
+
+            var fillGo = new GameObject("Fill", typeof(RectTransform));
+            var fillRt = (RectTransform)fillGo.transform;
+            fillRt.SetParent(_evolveBtn, false);
+            fillRt.anchorMin = Vector2.zero; fillRt.anchorMax = Vector2.one;
+            fillRt.offsetMin = Vector2.zero; fillRt.offsetMax = Vector2.zero;
+            var bg = BlockPet.Hand.UIShapes.AddRounded(fillGo, Gold, 10f);
+
+            var labelGo = new GameObject("Label", typeof(RectTransform));
+            var labelRt = (RectTransform)labelGo.transform;
+            labelRt.SetParent(_evolveBtn, false);
+            labelRt.anchorMin = Vector2.zero; labelRt.anchorMax = Vector2.one;
+            labelRt.offsetMin = labelRt.offsetMax = Vector2.zero;
+            var label = labelGo.AddComponent<TextMeshProUGUI>();
+            label.font = evoText.font;
+            label.text = "✦ 進化";
+            label.fontSize = 10.5f;
+            label.fontStyle = FontStyles.Bold;
+            label.color = Ink;
+            label.alignment = TextAlignmentOptions.Center;
+            label.enableWordWrapping = false;
+            label.raycastTarget = false;
+
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = bg;
+            btn.onClick.AddListener(() => { if (IsReady) OnEvolveRequested?.Invoke(); });
+            go.SetActive(false);
         }
 
         /// <summary>進化狀態變了：重畫金框和文字。</summary>
@@ -112,6 +176,7 @@ namespace BlockPet.UI.TopBar
                 segments[i].color = _dead ? config.deadSegmentColor : config.SegmentColor(cat);
             }
             if (readyGlow != null) readyGlow.SetActive(IsReady);
+            if (_evolveBtn != null && _evolveBtn.gameObject.activeSelf != IsReady) _evolveBtn.gameObject.SetActive(IsReady);
         }
 
         void RefreshText()
@@ -137,6 +202,12 @@ namespace BlockPet.UI.TopBar
 
         void Update()
         {
+            if (_evolveGlow != null && _evolveBtn.gameObject.activeSelf)
+            {
+                var c = _evolveGlow.color;
+                c.a = 0.25f + 0.3f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3f)); // 輕輕發光
+                _evolveGlow.color = c;
+            }
             float w = fill != null ? fill.rect.width : 0f;
             bool widthChanged = !Mathf.Approximately(w, _lastWidth);
             if (_tweenTime >= 0f)

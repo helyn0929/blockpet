@@ -273,9 +273,9 @@ public class RoomUIController : MonoBehaviour
         GUIUtility.systemCopyBuffer = code;
         string defaultPetName = PetNameAt(0);
         // 先寫好 meta／petState／members 再切換，避免監聽器先建出沒有 meta 的半成品房間。
-        FirebaseManager.Instance?.CreateRoom(code, defaultPetName, (ok, err) =>
+        BlockPet.UI.Room.NewRoomFlow.Create(code, defaultPetName, (ok, err) =>
         {
-            if (!ok) { Debug.LogWarning("[RoomUIController] CreateRoom failed: " + err); return; }
+            if (!ok) { if (err != null) Debug.LogWarning("[RoomUIController] CreateRoom failed: " + err); return; }
             FirebaseManager.Instance?.SetRoomId(code);
         });
         if (_generatedCodeLabel != null) _generatedCodeLabel.text = code;

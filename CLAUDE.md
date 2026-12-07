@@ -5,6 +5,8 @@
 ## 開始任務前
 
 - 先讀 `docs/feature_map.md`，以及和任務相關的 `docs/design/` 文件。
+- 需要了解整體架構（模組、資料流、後端）時，讀根目錄的 `blockpet-architecture.md`。
+- 讀根目錄的 `blockpet-dev-journal.md`，了解開發流程、費用控管和之後的方向。日記裡標「待討論」的項目還沒定案，不可以自行實作。
 
 ## 設計文件
 

@@ -58,7 +58,7 @@ namespace BlockPet.UI.Travel
         const string DemoCampName = "家人營地";
         const int DemoInvites = 1;
 
-        // 對方營地／寵物的上色（和風景明信片同一套，PostcardArt）
+        // 舊營地（沒有新版營地資料）的對方營地／寵物上色（PostcardArt；新版用真的，TravelScreen.CampArt）
         static readonly Color[] FriendPetTint = PostcardArt.FriendPetTint;
         static readonly Color[] FriendSceneTint = PostcardArt.FriendSceneTint;
 
@@ -119,6 +119,7 @@ namespace BlockPet.UI.Travel
             FirebaseManager.OnTravelChanged -= OnFriendsData;
             FirebaseManager.OnPostcardChanged -= OnPostcardData;
             FirebaseManager.OnRoomMetaChanged -= OnFriendsData;
+            OnDestroySettings();
             if (_instance == this) _instance = null;
         }
 
@@ -192,6 +193,7 @@ namespace BlockPet.UI.Travel
                 var fb = FirebaseManager.Instance;
                 fb?.StartCampFriends();
                 fb?.StartTravelState();
+                fb?.RefreshFriendProfiles(); // 好友真的寵物和底圖（5.21 ⑥-4）：每次打開重讀
                 FirebaseManager.OnTravelChanged += OnFriendsData;
                 FirebaseManager.OnCampFriendsChanged += OnFriendsData;
                 FirebaseManager.OnPostcardChanged += OnPostcardData;
@@ -202,7 +204,7 @@ namespace BlockPet.UI.Travel
 
         void OnFriendsData() { if (this != null) { CheckNewFriends(); RebuildContent(); } }
 
-        int _shownMatchIn = -1, _shownPostcards = -1, _shownCost = -1;
+        int _shownMatchIn = -1, _shownPostcards = -1, _shownCost = -1, _shownProfiles = -1;
 
         /// <summary>抽好友、明信片的資料變了：頂部紅點、價格、護照張數有變才重畫地圖；抽好友畫面跟著更新。</summary>
         void OnPostcardData()
@@ -210,8 +212,8 @@ namespace BlockPet.UI.Travel
             if (this == null) return;
             var fb = FirebaseManager.Instance;
             if (fb == null) return;
-            int mi = fb.MatchIn.Count, pcs = fb.VisiblePostcards().Count, cost = fb.DrawCostNow;
-            if (mi != _shownMatchIn || pcs != _shownPostcards || cost != _shownCost) RebuildContent();
+            int mi = fb.MatchIn.Count, pcs = fb.PassportPostcards().Count, cost = fb.DrawCostNow;
+            if (mi != _shownMatchIn || pcs != _shownPostcards || cost != _shownCost || fb.FriendProfilesVersion != _shownProfiles) RebuildContent();
             OnPostcardDataDraw();
         }
 
@@ -248,8 +250,9 @@ namespace BlockPet.UI.Travel
             }
             invites = fb.MatchIn.Count;
             _shownMatchIn = invites;
-            _shownPostcards = fb.VisiblePostcards().Count;
+            _shownPostcards = fb.PassportPostcards().Count;
             _shownCost = fb.DrawCostNow;
+            _shownProfiles = fb.FriendProfilesVersion;
         }
 
         readonly List<FirebaseManager.CampFriend> _friendRecords = new List<FirebaseManager.CampFriend>();
@@ -281,7 +284,7 @@ namespace BlockPet.UI.Travel
 
             int stamps = 0; // 護照裡收到的明信片張數
             var fbS = FirebaseManager.Instance;
-            if (!_capture && fbS != null && !string.IsNullOrEmpty(fbS.RoomId)) stamps = fbS.VisiblePostcards().Count;
+            if (!_capture && fbS != null && !string.IsNullOrEmpty(fbS.RoomId)) stamps = fbS.PassportPostcards().Count;
             else foreach (var t in trips) if (t > 0) stamps++;
             BuildHeader(map.friends.Count, invites);
             BuildBottom(map.friends.Count, stamps);
@@ -348,6 +351,16 @@ namespace BlockPet.UI.Travel
             }
         }
 
+        /// <summary>這一趟有沒有帶回紀念合照（從這個營地、回到家之後寫進來的 memorial）。</summary>
+        static bool BroughtMemorial(FirebaseManager.TravelTrip t)
+        {
+            var fb = FirebaseManager.Instance;
+            if (fb == null || t == null) return false;
+            foreach (var p in fb.PassportPostcards())
+                if (p.kind == FirebaseManager.PostcardKindMemorial && p.from == t.to && p.visibleAt >= t.HomeAt) return true;
+            return false;
+        }
+
         void StatusTexts(FirebaseManager.TravelTrip t, TripPhase phase, out string title, out string sub)
         {
             string pet = PetName(), to = string.IsNullOrEmpty(t.toName) ? "好友營地" : t.toName;
@@ -368,7 +381,8 @@ namespace BlockPet.UI.Travel
                     break;
                 default:
                     title = $"{pet} 回家了";
-                    sub = $"帶回一張{to}的風景明信片，收在護照";
+                    // 2026-12-07 使用者決定：帶回 5 金幣，有紀念合照時加「＋一張紀念合照」（結算好、紀念合照寫進來才會出現）
+                    sub = $"帶回 {FirebaseManager.PostcardConfig.tripCoins} 金幣" + (BroughtMemorial(t) ? "＋一張紀念合照" : "");
                     break;
             }
         }
@@ -696,8 +710,9 @@ namespace BlockPet.UI.Travel
             }
             var pin = Place(parent, "Pin " + name, x - 28f, y - 30f, 56, 56);
             UIShapes.AddShadow(pin, new Color(30f / 255f, 40f / 255f, 20f / 255f, 0.3f), 28, 10, 4);
+            var art = ArtForSlot(index);
             Portrait(pin, 56f, 3f, _skin?.pinMask, -26f, -102f, 110f, 217f, 10f, 15f, 34f, 30f,
-                     FriendSceneTint[index % FriendSceneTint.Length], FriendPetTint[index % FriendPetTint.Length], out _);
+                     art.sceneTint, art.petTint, out _, art.scene, art.pet);
             Frame(pin, _skin?.pinFrame, 0f, 56f, Cream, 3f);
             if (redRing) UIShapes.AddRing(Place(pin, "Red", 0, 0, 56, 56).gameObject, Coral, 28).raycastTarget = false; // 目的地紅框
             NameLabel(parent, x, y + 29f, name, 10, _skin?.labelBg, LabelBg, 16f, 8f, 0f);
@@ -765,7 +780,8 @@ namespace BlockPet.UI.Travel
         /// 圓形照片：營地場景＋寵物（設計稿用 img 絕對位置，相對外框內側；border 是外框的粗細）。
         /// </summary>
         void Portrait(RectTransform circle, float size, float border, Sprite mask, float bgL, float bgT, float bgW, float bgH,
-                      float petL, float petT, float petW, float petH, Color sceneTint, Color petTint, out RectTransform pet)
+                      float petL, float petT, float petW, float petH, Color sceneTint, Color petTint, out RectTransform pet,
+                      Texture sceneTex = null, Sprite petSprite = null)
         {
             var holder = Stretch(circle, "Photo");
             Image maskImg;
@@ -775,7 +791,7 @@ namespace BlockPet.UI.Travel
             holder.gameObject.AddComponent<Mask>().showMaskGraphic = true;
             maskImg.color = SceneGreen;
 
-            var camp = _skin != null ? _skin.campBackground : null;
+            var camp = sceneTex != null ? sceneTex : _skin != null ? _skin.campBackground : null;
             if (camp != null)
             {
                 // 底圖在外框內側的位置：left bgL、top bgT、bgW × bgH → 算出圓裡看得到的那一塊
@@ -787,10 +803,11 @@ namespace BlockPet.UI.Travel
                 raw.uvRect = new Rect(-ox / bgW, 1f - (size - oy) / bgH, size / bgW, size / bgH);
             }
             pet = Place(holder, "Pet", border + petL, border + petT, petW, petH);
-            if (_skin != null && _skin.pet != null)
+            var petArt = petSprite != null ? petSprite : _skin != null ? _skin.pet : null;
+            if (petArt != null)
             {
                 var img = pet.gameObject.AddComponent<Image>();
-                img.sprite = _skin.pet;
+                img.sprite = petArt;
                 img.preserveAspect = true;
                 img.color = petTint;
                 img.raycastTarget = false;
@@ -982,24 +999,25 @@ namespace BlockPet.UI.Travel
             var mask = UIShapes.AddRounded(hero.gameObject, SceneGreen, 18);
             mask.raycastTarget = false;
             hero.gameObject.AddComponent<Mask>().showMaskGraphic = true;
-            var camp = _skin != null ? _skin.campBackground : null;
+            var art = ArtForFriend(f.roomId, slot); // 對方真的寵物和底圖（5.21 ⑥-4）；舊營地沿用上色
+            var camp = art.scene;
             if (camp != null)
             {
                 var raw = Stretch(hero, "Scene").gameObject.AddComponent<RawImage>();
                 raw.texture = camp;
-                raw.color = FriendSceneTint[slot % FriendSceneTint.Length];
+                raw.color = art.sceneTint;
                 raw.raycastTarget = false;
                 raw.uvRect = new Rect(0f, 1f - 530f / 700f, 1f, 130f / 700f);
             }
             var shade = Place(hero, "Shade", 0, 70, W, 60).gameObject.AddComponent<RawImage>();
             shade.texture = GradientTex();
             shade.raycastTarget = false;
-            if (_skin != null && _skin.pet != null)
+            if (art.pet != null)
             {
                 var pet = Place(hero, "Pet", 230, 30, 90, 76).gameObject.AddComponent<Image>();
-                pet.sprite = _skin.pet;
+                pet.sprite = art.pet;
                 pet.preserveAspect = true;
-                pet.color = FriendPetTint[slot % FriendPetTint.Length];
+                pet.color = art.petTint;
                 pet.raycastTarget = false;
             }
             var hn = Label(hero, 14, 82, W - 28f, 16, f.name, 12, Color.white);
@@ -1016,7 +1034,7 @@ namespace BlockPet.UI.Travel
             y += 52f + 12f;
 
             string pet2 = PetName();
-            var desc = Label(_sheetPanel, 18, y, W, 20, $"選一張照片做成拍立得明信片，{pet2} 會帶過去。有人臉的照片不能寄；回家時會帶回一張那裡的風景明信片。", 12, SubText);
+            var desc = Label(_sheetPanel, 18, y, W, 20, $"選一張照片做成拍立得明信片，{pet2} 會帶過去。有人臉的照片不能寄。回家會帶回 {FirebaseManager.PostcardConfig.tripCoins} 金幣；對方有設營地明信片的話，還會帶回一張紀念合照", 12, SubText);
             desc.enableWordWrapping = true;
             desc.alignment = TextAlignmentOptions.TopLeft;
             desc.lineSpacing = 12f;
@@ -1115,18 +1133,9 @@ namespace BlockPet.UI.Travel
             _thereLayer = Stretch(_root, "There");
             _thereLayer.SetSiblingIndex(_content.GetSiblingIndex() + 1);
             int slot = Mathf.Max(0, trip.toSlot);
-            // 滿版對方營地
-            var bg = Stretch(_thereLayer, "Camp").gameObject.AddComponent<RawImage>();
-            bg.color = FriendSceneTint[slot % FriendSceneTint.Length];
-            var camp = _skin != null ? _skin.campBackground : null;
-            if (camp != null)
-            {
-                bg.texture = camp;
-                var fit = bg.gameObject.AddComponent<AspectRatioFitter>();
-                fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-                fit.aspectRatio = (float)camp.width / Mathf.Max(1, camp.height);
-            }
-            else bg.color = SceneGreen;
+            var art = ArtForFriend(trip.to, slot); // 對方真的寵物和底圖（5.21 ⑥-4）；舊營地沿用上色
+            // 滿版對方營地：真的底圖（白天／晚上＋月亮）＋對方擺的家具（5.21 ⑥-3；TravelScreen.There）
+            BuildThereCamp(_thereLayer, trip, art);
 
             _thereDesign = new GameObject("Design", typeof(RectTransform)).GetComponent<RectTransform>();
             _thereDesign.SetParent(_thereLayer, false);
@@ -1147,11 +1156,10 @@ namespace BlockPet.UI.Travel
             string host = string.IsNullOrEmpty(trip.toPet) ? "主人" : trip.toPet;
             // 主人寵物（左）＋客人（右，翻面、背背包）
             _hostPet = Place(_thereDesign, "Host", 60, 420, 130, 120);
-            UIShapes.AddRounded(Place(_hostPet, "Shadow", 15, 104, 100, 16).gameObject, new Color(30f / 255f, 45f / 255f, 20f / 255f, 0.3f), 8).raycastTarget = false;
-            PetImg(_hostPet, 0, 0, 130, 112, FriendPetTint[slot % FriendPetTint.Length], false);
+            // 寵物腳下的陰影 2026-12-07 使用者決定全部拿掉
+            PetImg(_hostPet, 0, 0, 130, 112, art.petTint, false, art.pet);
             _guestPet = Place(_thereDesign, "Guest", 210, 440, 120, 112);
-            UIShapes.AddRounded(Place(_guestPet, "Shadow", 14, 96, 92, 15).gameObject, new Color(30f / 255f, 45f / 255f, 20f / 255f, 0.3f), 7.5f).raycastTarget = false;
-            PetImg(_guestPet, 0, 0, 120, 104, Color.white, true);
+            PetImg(_guestPet, 0, 0, 120, 104, Color.white, true, _capture ? null : PetBreedArt.Current()); // 我們真的寵物
             if (_skin != null && _skin.backpack != null)
             {
                 var bp = Place(_guestPet, "Backpack", 14, 40, 30, 34).gameObject.AddComponent<Image>();
@@ -1193,11 +1201,12 @@ namespace BlockPet.UI.Travel
             note.fontSize = 12f * k;
         }
 
-        void PetImg(RectTransform parent, float x, float y, float w, float h, Color tint, bool flip)
+        void PetImg(RectTransform parent, float x, float y, float w, float h, Color tint, bool flip, Sprite sprite = null)
         {
-            if (_skin == null || _skin.pet == null) return;
+            if (sprite == null && _skin != null) sprite = _skin.pet;
+            if (sprite == null) return;
             var img = Place(parent, "Pet", x, y, w, h).gameObject.AddComponent<Image>();
-            img.sprite = _skin.pet;
+            img.sprite = sprite;
             img.preserveAspect = true;
             img.color = tint;
             img.raycastTarget = false;

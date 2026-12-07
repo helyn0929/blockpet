@@ -1,0 +1,108 @@
+{
+  "rules": {
+    "Users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+        "avatarThumb": { ".read": "auth != null" },
+        "nickname":    { ".read": "auth != null" },
+        "account":     { ".read": "auth != null" }
+      }
+    },
+    "CampCodes": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists()"
+      }
+    },
+    "CampProfiles": {
+      ".read": "auth != null",
+      ".indexOn": ["at", "top"],
+      "$room": {
+        ".write": "auth != null && root.child('Rooms').child($room).child('members').child(auth.uid).exists()"
+      }
+    },
+    "CampFriendView": {
+      "$room": {
+        ".read": "auth != null && (root.child('Rooms').child($room).child('members').child(auth.uid).exists() || (root.child('Rooms').child($room).child('friends').child(root.child('Users').child(auth.uid).child('activeRoom').val() + '').exists() && root.child('Rooms').child(root.child('Users').child(auth.uid).child('activeRoom').val() + '').child('members').child(auth.uid).exists()))",
+        ".write": "auth != null && root.child('Rooms').child($room).child('members').child(auth.uid).exists()"
+      }
+    },
+    "Reports": {
+      "$id": {
+        ".write": "auth != null && !data.exists()"
+      }
+    },
+    "PhotoBlobs": {
+      "$roomId": {
+        ".read": "auth != null && root.child('Rooms').child($roomId).child('members').child(auth.uid).exists()",
+        ".write": "auth != null && root.child('Rooms').child($roomId).child('members').child(auth.uid).exists()"
+      }
+    },
+    "Rooms": {
+      "$roomId": {
+        ".read": "auth != null && data.child('members').child(auth.uid).exists()",
+        ".write": "auth != null && data.child('members').child(auth.uid).exists()",
+        "members": {
+          "$uid": {
+            ".read": "auth != null && auth.uid == $uid",
+            ".write": "auth != null && auth.uid == $uid"
+          }
+        },
+        "meta": {
+          ".read": "auth != null",
+          ".write": "auth != null && !data.exists()"
+        },
+        "petState": {
+          ".write": "auth != null && !data.exists()"
+        },
+        "SharedPhotos": {
+          ".indexOn": "timestamp"
+        },
+        "Chat": {
+          ".indexOn": "timestamp"
+        },
+        "friends": {
+          "$other": {
+            ".write": "auth != null && root.child('Rooms').child($other).child('members').child(auth.uid).exists()"
+          }
+        },
+        "guests": {
+          "$from": {
+            ".write": "auth != null && root.child('Rooms').child($from).child('members').child(auth.uid).exists()"
+          }
+        },
+        "matchIn": {
+          "$from": {
+            ".write": "auth != null && root.child('Rooms').child($from).child('members').child(auth.uid).exists()"
+          }
+        },
+        "matchOut": {
+          "$other": {
+            ".write": "auth != null && root.child('Rooms').child($other).child('members').child(auth.uid).exists()"
+          }
+        },
+        "blockedBy": {
+          "$from": {
+            ".write": "auth != null && root.child('Rooms').child($from).child('members').child(auth.uid).exists()"
+          }
+        },
+        "campPostcardTaken": {
+          "$trip": {
+            ".write": "auth != null && !data.exists() && newData.child('from').exists() && root.child('Rooms').child(newData.child('from').val() + '').child('members').child(auth.uid).exists() && data.parent().parent().child('friends').child(newData.child('from').val() + '').exists()"
+          }
+        },
+        "postcards": {
+          "$id": {
+            ".write": "auth != null && newData.exists() && root.child('Rooms').child(newData.child('from').val() + '').child('members').child(auth.uid).exists()"
+          }
+        },
+        "postcardImg": {
+          "$id": {
+            ".write": "auth != null && newData.exists() && root.child('Rooms').child(newData.parent().parent().child('postcards').child($id).child('from').val() + '').child('members').child(auth.uid).exists()"
+          }
+        }
+      }
+    }
+  }
+}

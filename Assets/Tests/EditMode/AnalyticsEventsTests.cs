@@ -18,7 +18,6 @@ namespace BlockPet.Tests
             AnalyticsEvents.RoomLeave("QNGV2Z", deleted: true),
             AnalyticsEvents.PetHatch("QNGV2Z", 2, "fish"),
             AnalyticsEvents.PetEvolve("QNGV2Z", "rainbow", "美食"),
-            AnalyticsEvents.PetGraduate("QNGV2Z", 1),
             AnalyticsEvents.PetDeath("QNGV2Z"),
             AnalyticsEvents.PostcardSend("QNGV2Z", "X976YD"),
             AnalyticsEvents.PhotoFeed("QNGV2Z", "自然", hit: true),

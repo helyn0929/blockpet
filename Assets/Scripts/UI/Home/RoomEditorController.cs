@@ -176,6 +176,7 @@ namespace BlockPet.UI.Home
                 AnyEditModeActive = true;
                 _envTab = false; // 每次進來先看家具
                 SetTabLook();
+                // 每塊地都能換背景（2026-12-07 使用者改：新的地也可以換，換的是現在看的那塊地）
                 SetFrozen(true);
                 SetPetFaded(true);
                 dm.SetAllDecorationsEditMode(true);
@@ -544,21 +545,19 @@ namespace BlockPet.UI.Home
                 DM.PlaceOnGrid(item, anchor, (ok, id) => { if (!ok) Toast("沒有存到，請檢查網路"); });
         }
 
-        /// <summary>點到哪件家具（排在最前面的那件）；只能移自己擺的（同原本的規則）。</summary>
+        /// <summary>點到哪件家具（排在最前面的那件）；2026-12-07 起誰擺的都能移（佈置模式裡 CanDelete 全部是 true）。</summary>
         DecorationObject FindDecorAt(Vector3 world, bool quiet)
         {
             DecorationObject best = null;
             int bestOrder = int.MinValue;
-            bool others = false;
             foreach (var col in Physics2D.OverlapPointAll(world))
             {
                 var d = col.GetComponent<DecorationObject>();
                 if (d == null || !d.gameObject.activeInHierarchy || !d.HasGrid) continue;
-                if (!d.CanDelete) { others = true; continue; }
+                if (!d.CanDelete) continue;
                 int order = d.Renderer.sortingOrder;
                 if (best == null || order > bestOrder) { best = d; bestOrder = order; }
             }
-            if (best == null && others && !quiet) Toast("這件是別人擺的，只有擺的人能移動");
             return best;
         }
 
@@ -597,7 +596,7 @@ namespace BlockPet.UI.Home
             foreach (var kv in _tiles) if (!_cells.Contains(kv.Key)) drop.Add(kv.Key);
             foreach (var c in drop) { Destroy(_tiles[c].gameObject); _tiles.Remove(c); }
             var normal = _skin != null ? _skin.tileNormal : null;
-            float scale = normal != null && normal.bounds.size.x > 0f ? _grid.tileWorldWidth / normal.bounds.size.x : 1f;
+            float scale = normal != null && normal.bounds.size.x > 0f ? _grid.TileWorld / normal.bounds.size.x : 1f; // 跟著底圖縮放（CampGrid，2026-12-07）
             foreach (var c in _cells)
             {
                 if (_tiles.ContainsKey(c)) continue;

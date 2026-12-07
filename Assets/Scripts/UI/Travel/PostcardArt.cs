@@ -10,9 +10,10 @@ namespace BlockPet.UI.Travel
 {
     /// <summary>
     /// 寄明信片共用的圖（設計文件 5.21）：
-    /// - 風景明信片：對方 24 小時沒回時寵物帶回的那張——對方營地＋寵物的畫面（自動產生，不用對方的私人照片），做成白邊拍立得。
+    /// - 紀念合照：寵物回家帶回的對方營地明信片＋我們寵物貼圖＋對方郵戳（2026-12-07 取代自動產生的風景明信片）。
+    /// - 營地郵戳：線條頭像＋營地自己選的顏色＋營地名＋日期（寄出的明信片、紀念合照、護照都用）。
     /// - 明信片圖（整張拍立得 JPG）裡照片那一塊的 uv（小拍立得、帶回來的明信片只露照片）。
-    /// - 好友營地的上色（地圖、面板、風景明信片同一套；設計稿用 hue-rotate，先用上色近似）。
+    /// - 舊營地（還沒有新版營地資料）的上色：地圖、面板、在那邊畫面沿用。
     /// </summary>
     public static class PostcardArt
     {
@@ -20,8 +21,6 @@ namespace BlockPet.UI.Travel
         public static readonly Color[] FriendSceneTint = { new Color(0.95f, 0.95f, 0.9f), new Color(1f, 0.95f, 0.85f), new Color(0.85f, 0.95f, 1f), new Color(1f, 1f, 0.92f), new Color(0.9f, 1f, 0.95f) };
         public static readonly Color PostmarkRed = new Color(201f / 255f, 60f / 255f, 50f / 255f, 0.9f);
 
-        public static Color SceneTint(int slot) => FriendSceneTint[Mathf.Abs(slot) % FriendSceneTint.Length];
-        public static Color PetTint(int slot) => FriendPetTint[Mathf.Abs(slot) % FriendPetTint.Length];
 
         /// <summary>明信片 JPG（整張拍立得 354 × 431）裡照片那一塊（318 正方形）的 uv。</summary>
         public static Rect PhotoUv()
@@ -31,43 +30,91 @@ namespace BlockPet.UI.Travel
                             PolaroidRules.PhotoSize / w, PolaroidRules.PhotoSize / h);
         }
 
-        /// <summary>風景明信片：白邊拍立得（同拍立得的大小）、照片區是對方營地＋寵物、下面寫「○○的風景」。</summary>
-        public static byte[] RenderScenery(FirebaseManager.SentPostcard sent)
+        /// <summary>
+        /// 紀念合照（5.21 ⑥-2，2026-12-07）：對方的營地明信片（整張拍立得 JPG）＋我們寵物的貼圖固定在照片右下（約照片寬 1/3）
+        /// ＋右上蓋對方營地的郵戳和日期。回到家那一刻畫好、存成 JPG 就固定，之後對方換明信片或郵戳都不會變。
+        /// </summary>
+        public static byte[] RenderMemorial(byte[] campJpg, Sprite pet, string stampArt, string stampColor, string camp, long at)
         {
+            if (campJpg == null || campJpg.Length == 0) return null;
+            var tex = new Texture2D(2, 2, TextureFormat.RGB24, false);
+            if (!tex.LoadImage(campJpg)) { Object.Destroy(tex); return null; }
             var skin = TravelSkin.Load();
+            var pc = PostcardSkin.Load();
             int k = PolaroidScreen.PostcardScale;
             int w = Mathf.RoundToInt(PolaroidRules.CardW * k), h = Mathf.RoundToInt(PolaroidRules.CardH * k);
-            int slot = sent != null ? Mathf.Max(0, sent.toSlot) : 0;
-            string name = sent != null && !string.IsNullOrEmpty(sent.toName) ? sent.toName : "好友營地";
-            return PolaroidExport.RenderUI(w, h, holder =>
+            try
             {
-                var card = PUI.Stretch(holder, "Card");
-                card.gameObject.AddComponent<Image>().color = Color.white;
-                var photo = PUI.Place(card, "Photo", PolaroidRules.PhotoX * k, PolaroidRules.PhotoY * k, PolaroidRules.PhotoSize * k, PolaroidRules.PhotoSize * k);
-                photo.gameObject.AddComponent<RectMask2D>();
-                photo.gameObject.AddComponent<Image>().color = PUI.Hex(0x8FA868);
-                if (skin != null && skin.campBackground != null)
+                return PolaroidExport.RenderUI(w, h, holder =>
                 {
-                    var raw = PUI.Stretch(photo, "Camp").gameObject.AddComponent<RawImage>();
-                    raw.texture = skin.campBackground;
-                    raw.color = SceneTint(slot);
-                    // 營地底圖中間偏下那一塊（正方形）
-                    float aspect = (float)skin.campBackground.width / Mathf.Max(1, skin.campBackground.height);
-                    float uh = Mathf.Min(1f, aspect);
-                    raw.uvRect = new Rect(0f, 0.28f, 1f, uh);
-                }
-                if (skin != null && skin.pet != null)
-                {
-                    float s = PolaroidRules.PhotoSize * k;
-                    var pet = PUI.Place(photo, "Pet", s * 0.25f, s * 0.42f, s * 0.5f, s * 0.45f).gameObject.AddComponent<Image>();
-                    pet.sprite = skin.pet;
-                    pet.preserveAspect = true;
-                    pet.color = PetTint(slot);
-                }
-                var font = skin != null ? skin.font : null;
-                PUI.Label(font, card, 0, (PolaroidRules.PhotoY + PolaroidRules.PhotoSize + 22f) * k, PolaroidRules.CardW * k, 40f * k,
-                          $"{name}的風景", 20f * k, PUI.Hex(0x3A2E22), TextAlignmentOptions.Center);
-            }, 85);
+                    var card = PUI.Stretch(holder, "Card");
+                    var raw = card.gameObject.AddComponent<RawImage>();
+                    raw.texture = tex;
+                    float px = PolaroidRules.PhotoX * k, py = PolaroidRules.PhotoY * k, ps = PolaroidRules.PhotoSize * k;
+                    if (pet != null)
+                    {
+                        float s = ps * PostcardRules.MemorialPetFraction, pad = 8f * k;
+                        var img = PUI.Place(card, "Pet", px + ps - s - pad, py + ps - s - pad, s, s).gameObject.AddComponent<Image>();
+                        img.sprite = pet;
+                        img.preserveAspect = true;
+                        img.raycastTarget = false;
+                    }
+                    float ms = 84f * k;
+                    CampStamp(card, pc, skin != null ? skin.font : null, px + ps - ms - 6f * k, py + 6f * k, ms, stampArt, stampColor, camp, PostcardRules.PostmarkDate(at));
+                }, 85);
+            }
+            finally { Object.Destroy(tex); }
+        }
+
+        /// <summary>郵戳的顏色（#RRGGBB；壞掉用預設紅），蓋章感留一點透明。</summary>
+        public static Color StampColor(string hex)
+        {
+            if (!ColorUtility.TryParseHtmlString(PostcardRules.StampColorOr(hex), out var c)) c = PostmarkRed;
+            c.a = 0.92f;
+            return c;
+        }
+
+        /// <summary>
+        /// 營地郵戳（5.21 ⑥-5）：圓框、外圈營地名（沿上半圈排）、中間狗頭／魚頭線條、下面日期；轉 −14°，顏色營地自己選。
+        /// 回傳整個郵戳（pivot 中心）。art／color 空的時候用預設（狗頭、郵戳紅）。
+        /// </summary>
+        public static RectTransform CampStamp(RectTransform parent, PostcardSkin pc, TMP_FontAsset font, float x, float y, float size,
+                                              string art, string color, string camp, string date)
+        {
+            var col = StampColor(color);
+            var rt = PUI.Place(parent, "CampStamp", x, y, size, size);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(x + size / 2f, -(y + size / 2f));
+            rt.localRotation = Quaternion.Euler(0f, 0f, 14f); // CSS rotate(-14deg)：逆時針
+            UIShapes.AddRing(rt.gameObject, col, size / 2f);
+            float k = size / 92f;
+            // 外圈：營地名沿上半圈，一字一字排（2026-12-07 使用者決定：超過 8 個字用「…」截斷）
+            string name = PostcardRules.StampName(camp);
+            int n = name.Length;
+            float r = 33f * k, step = Mathf.Min(20f, 130f / Mathf.Max(1, n));
+            for (int i = 0; i < n; i++)
+            {
+                float deg = (i - (n - 1) / 2f) * step;
+                var ch = PUI.Label(font, rt, 0, 0, 14f * k, 14f * k, name[i].ToString(), 10f * k, col, TextAlignmentOptions.Center);
+                var cr = ch.rectTransform;
+                cr.anchorMin = cr.anchorMax = cr.pivot = new Vector2(0.5f, 0.5f);
+                float rad = deg * Mathf.Deg2Rad;
+                cr.anchoredPosition = new Vector2(Mathf.Sin(rad) * r, Mathf.Cos(rad) * r);
+                cr.localRotation = Quaternion.Euler(0f, 0f, -deg);
+            }
+            // 中間：線條頭像
+            var sprite = pc != null ? pc.StampArt(art) : null;
+            if (sprite != null)
+            {
+                var head = PUI.Place(rt, "Head", 46f * k - 15f * k, 28f * k, 30f * k, 30f * k).gameObject.AddComponent<Image>();
+                head.sprite = sprite;
+                head.preserveAspect = true;
+                head.color = col;
+                head.raycastTarget = false;
+            }
+            // 下面：日期
+            PUI.Label(font, rt, 0, 60f * k, size, 14f * k, date ?? "", 9f * k, col, TextAlignmentOptions.Center);
+            return rt;
         }
 
         /// <summary>郵戳（pc_postmark 圓框，上：營地名、下：日期；轉 −14°）。回傳整個郵戳（pivot 中心）。</summary>

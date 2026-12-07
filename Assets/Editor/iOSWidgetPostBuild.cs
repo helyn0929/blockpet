@@ -100,6 +100,15 @@ public class iOSWidgetPostBuild
 
         proj.WriteToFile(pbxPath);
 
+        // 放小工具要排在 Crashlytics 腳本前面，不然 Xcode 說「Cycle inside Unity-iPhone」不能 build（2026-12-06）
+        string text = File.ReadAllText(pbxPath);
+        string fixedText = MoveEmbedBeforeCrashlytics(text, mainTarget);
+        if (fixedText != text)
+        {
+            File.WriteAllText(pbxPath, fixedText);
+            Debug.Log("[iOSWidget] 已把「Embed App Extensions」移到 Crashlytics 腳本前面、拿掉腳本等 dSYM 的設定。");
+        }
+
         // 主 App 也要有同一個 App Group（iOSPostBuildSigning 已經建好 entitlements 檔，這裡只加這一項）
         AddAppGroup(Path.Combine(buildPath, "Unity-iPhone", "Unity-iPhone.entitlements"));
     }
@@ -120,6 +129,58 @@ public class iOSWidgetPostBuild
     /// 找已經存在的 target（Append 模式）。這版 Unity 的 PBXProject 沒有公開的「依名稱找 target」，
     /// 所以直接在 project.pbxproj 裡找「GUID /* 名稱 */ = { isa = PBXNativeTarget;」。找不到回傳 null。
     /// </summary>
+    /// <summary>
+    /// 主 App 的 build 步驟裡，Firebase 加的 Crashlytics 腳本要等 App 做完（要 dSYM）；
+    /// 如果「Embed App Extensions」排在它後面，Xcode 會繞成一圈（放小工具 → 等腳本 → 等 App 做完 → 等放小工具）。
+    /// 把放小工具那一步移到第一個 Crashlytics 腳本前面，並拿掉主 App 的 Crashlytics 腳本等 dSYM 的設定；找不到就原樣回傳。
+    /// </summary>
+    static string MoveEmbedBeforeCrashlytics(string pbx, string mainTarget)
+    {
+        var crash = new System.Collections.Generic.HashSet<string>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(pbx,
+                     @"([0-9A-F]{24}) /\* [^*]* \*/ = \{\s*isa = PBXShellScriptBuildPhase;(?:(?!isa = ).)*?name = ""Crashlytics Run Script"";",
+                     System.Text.RegularExpressions.RegexOptions.Singleline))
+            crash.Add(m.Groups[1].Value);
+        if (crash.Count == 0) return pbx;
+
+        int t = pbx.IndexOf(mainTarget + " /* ", System.StringComparison.Ordinal);
+        if (t < 0) return pbx;
+        int start = pbx.IndexOf("buildPhases = (", t, System.StringComparison.Ordinal);
+        if (start < 0) return pbx;
+        start = pbx.IndexOf('\n', start) + 1;
+        int end = pbx.IndexOf(");", start, System.StringComparison.Ordinal);
+        if (start <= 0 || end < 0) return pbx;
+
+        var lines = new System.Collections.Generic.List<string>(pbx.Substring(start, end - start).Split('\n'));
+        int embed = lines.FindIndex(l => l.Contains("/* Embed App Extensions */"));
+        int first = lines.FindIndex(l => { var g = l.Trim(); return g.Length >= 24 && crash.Contains(g.Substring(0, 24)); });
+        if (embed < 0 || first < 0) return pbx;
+
+        if (embed > first)
+        {
+            string line = lines[embed];
+            lines.RemoveAt(embed);
+            lines.Insert(first, line);
+            pbx = pbx.Substring(0, start) + string.Join("\n", lines) + pbx.Substring(end);
+        }
+
+        // 只調順序還是會繞圈（2026-12-06 實測）：Crashlytics 腳本的 inputPaths 有 dSYM，dSYM 要等 App 的 Info.plist，
+        // Info.plist 又要等小工具放進 App。主 App 的 Crashlytics 腳本拿掉 dSYM 那幾行（腳本排最後，照樣會跑）。
+        foreach (var g in crash)
+        {
+            if (!lines.Exists(l => l.Trim().StartsWith(g, System.StringComparison.Ordinal))) continue; // 只改主 App 的
+            var def = System.Text.RegularExpressions.Regex.Match(pbx, g + @" /\* [^*]* \*/ = \{"); // 腳本的定義（不是步驟清單裡那一行）
+            int b = def.Success ? def.Index : -1;
+            int e = b >= 0 ? pbx.IndexOf("shellScript =", b, System.StringComparison.Ordinal) : -1;
+            if (b < 0 || e < 0) continue;
+            var kept = new System.Collections.Generic.List<string>();
+            foreach (var l in pbx.Substring(b, e - b).Split('\n'))
+                if (!l.Contains("DWARF_DSYM")) kept.Add(l);
+            pbx = pbx.Substring(0, b) + string.Join("\n", kept) + pbx.Substring(e);
+        }
+        return pbx;
+    }
+
     static string FindTargetGuid(string pbxText, string name)
     {
         var m = System.Text.RegularExpressions.Regex.Match(pbxText,

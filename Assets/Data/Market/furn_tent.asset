@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   itemId: furn_tent
   displayName: "\u7167\u7247\u5E33\u7BF7"
-  icon: {fileID: 21300000, guid: 59be909c141754c2f821b4df6b7cab4d, type: 3}
-  worldSprite: {fileID: 21300000, guid: 59be909c141754c2f821b4df6b7cab4d, type: 3}
+  icon: {fileID: 21300000, guid: 128900c3e276cc440a6c0cb36f0335fd, type: 3}
+  worldSprite: {fileID: 21300000, guid: 128900c3e276cc440a6c0cb36f0335fd, type: 3}
   price: 300
   category: 0
   pivotOffset: {x: 0, y: 0}
@@ -23,4 +23,5 @@ MonoBehaviour:
   worldScale: 2
   footprintW: 2
   footprintD: 2
+  imageScale: 1.64
   hangPoint: 0

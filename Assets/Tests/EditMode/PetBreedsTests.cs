@@ -14,11 +14,11 @@ namespace BlockPet.Tests
         }
 
         [Test]
-        public void 名字照品種()
+        public void 名字照品種_舊的茶色房間也是牧羊犬()
         {
-            Assert.AreEqual(3, PetBreeds.Count);
-            Assert.AreEqual("一般牧羊犬", PetBreeds.Name(0));
-            Assert.AreEqual("茶色牧羊犬", PetBreeds.Name(1));
+            Assert.AreEqual(3, PetBreeds.Count, "品種只有牧羊犬和小丑魚；1 是舊資料（茶色牧羊犬），2026-12-06 改成極致型的樣子");
+            Assert.AreEqual("牧羊犬", PetBreeds.Name(0));
+            Assert.AreEqual("牧羊犬", PetBreeds.Name(1));
             Assert.AreEqual("小丑魚", PetBreeds.Name(2));
         }
 
@@ -34,23 +34,44 @@ namespace BlockPet.Tests
         }
 
         [Test]
-        public void 超出範圍的編號當一般牧羊犬()
+        public void 超出範圍的編號當牧羊犬()
         {
             Assert.AreEqual(0, PetBreeds.Normalize(5));
+            Assert.AreEqual(0, PetBreeds.Normalize(3), "三花牧羊犬拿掉了");
             Assert.AreEqual(0, PetBreeds.Normalize(-1));
             Assert.AreEqual(2, PetBreeds.Normalize(2));
-            Assert.AreEqual("一般牧羊犬", PetBreeds.Name(7));
+            Assert.AreEqual("牧羊犬", PetBreeds.Name(7));
             Assert.AreEqual(PetBreeds.Dog, PetBreeds.Kind(-3));
         }
 
         [Test]
-        public void 抽品種各三分之一()
+        public void 抽品種_牧羊犬和小丑魚各一半()
         {
             Assert.AreEqual(0, PetBreeds.Roll(new FixedRandom(0.0)));
-            Assert.AreEqual(0, PetBreeds.Roll(new FixedRandom(0.33)));
-            Assert.AreEqual(1, PetBreeds.Roll(new FixedRandom(0.34)));
-            Assert.AreEqual(2, PetBreeds.Roll(new FixedRandom(0.67)));
+            Assert.AreEqual(0, PetBreeds.Roll(new FixedRandom(0.49)));
+            Assert.AreEqual(2, PetBreeds.Roll(new FixedRandom(0.5)));
             Assert.AreEqual(2, PetBreeds.Roll(new FixedRandom(0.9999999)));
+        }
+
+        // ─── 牧羊犬的樣子（2026-12-06：黑色＝一般型、茶色＝極致型、花色＝彩虹型）────────
+
+        [Test]
+        public void 牧羊犬還沒進化是黑色_進化後照型換圖()
+        {
+            Assert.AreEqual(PetBreeds.ArtBlack, PetBreeds.ArtIndex(0, null));
+            Assert.AreEqual(PetBreeds.ArtBlack, PetBreeds.ArtIndex(1, null), "舊的茶色房間還沒進化：黑色");
+            Assert.AreEqual(PetBreeds.ArtBlack, PetBreeds.ArtIndex(0, DexRules.Evolved));
+            Assert.AreEqual(PetBreeds.ArtTan, PetBreeds.ArtIndex(0, DexRules.Extreme));
+            Assert.AreEqual(PetBreeds.ArtCalico, PetBreeds.ArtIndex(1, DexRules.Rainbow));
+            Assert.AreEqual(PetBreeds.ArtBlack, PetBreeds.ArtIndex(0, "unknown"));
+        }
+
+        [Test]
+        public void 小丑魚進化的圖還沒畫_先用原圖()
+        {
+            Assert.AreEqual(PetBreeds.ArtFish, PetBreeds.ArtIndex(2, null));
+            Assert.AreEqual(PetBreeds.ArtFish, PetBreeds.ArtIndex(2, DexRules.Rainbow));
+            Assert.AreEqual(PetBreeds.ArtFish, PetBreeds.ArtIndex(2, DexRules.Extreme));
         }
 
         [Test]
@@ -168,6 +189,18 @@ namespace BlockPet.Tests
             Assert.IsTrue(EggRules.PendingHatchStale(loaded: true, isEgg: false, pendingBreed: 2, currentBreed: 1));
             Assert.IsFalse(EggRules.PendingHatchStale(loaded: false, isEgg: false, pendingBreed: 2, currentBreed: 1), "還沒讀到不能判斷");
             Assert.IsFalse(EggRules.PendingHatchStale(loaded: true, isEgg: false, pendingBreed: 2, currentBreed: 2));
+        }
+
+        [Test]
+        public void 蛋籃的蛋固定孵出一個品種_但不說()
+        {
+            Assert.AreEqual(0, EggRules.BreedForEgg("egg_forest"), "小狗蛋→牧羊犬");
+            Assert.AreEqual(0, EggRules.BreedForEgg("egg_city"), "城市蛋（商店不賣了，已經買的）→牧羊犬");
+            Assert.AreEqual(2, EggRules.BreedForEgg("egg_star"), "星空蛋→小丑魚");
+            Assert.IsFalse(EggRules.IsBasketEgg("egg_calico"), "三花蛋拿掉了");
+            Assert.AreEqual(-1, EggRules.BreedForEgg("unknown"), "不認得的蛋");
+            Assert.IsTrue(EggRules.IsBasketEgg("egg_star"));
+            Assert.IsFalse(EggRules.IsBasketEgg("furn_bone"));
         }
     }
 }

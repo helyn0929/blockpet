@@ -13,7 +13,7 @@ using UnityEngine;
 /// - 封鎖：Rooms/{我}/blocked/{對方}＋Rooms/{對方}/blockedBy/{我}，刪掉兩邊的好友（地圖那塊地消失），以後不會再配到。
 /// - 檢舉：Reports/{id}（先存資料庫，審核方式待定）。
 /// - 明信片：Rooms/{收件營地}/postcards/{id}＝資料；Rooms/{收件營地}/postcardImg/{id}＝JPG base64（分開放，打開護照才讀圖）。
-///   寄件營地 Rooms/{我}/sent/{id}＝寄出的那張，replied＝""／"scenery"（寵物回到家帶回對方營地的風景明信片後標記，交易只做一次）。
+///   寄件營地 Rooms/{我}/sent/{id}＝寄出的那張，replied＝""／"home"（寵物回到家結算後標記：+5 金幣、紀念合照，交易只做一次；舊資料是 "scenery"）。
 ///   2026-11-08 使用者決定拿掉回寄、各寄各的：想收到對方的照片，要等對方用自己的寵物寄過來。
 /// 推播還沒做（2026-11-08 使用者決定先做 App 內通知）：對方打開 App 時看到紅點、明信片彈出。
 /// 規則與數字在 PostcardRules／Resources/Postcard/postcard_settings.json。
@@ -21,6 +21,11 @@ using UnityEngine;
 public partial class FirebaseManager
 {
     public const string PostcardKindPhoto = "photo", PostcardKindReply = "reply", PostcardKindScenery = "scenery";
+    /// <summary>2026-12-07：memorial＝寵物帶回的紀念合照（進護照）；home＝對方沒設營地明信片，只通知回來了＋金幣（不進護照）。</summary>
+    public const string PostcardKindMemorial = "memorial", PostcardKindHome = "home";
+
+    /// <summary>護照裡要放的（「回來了」通知不算明信片）。</summary>
+    public static bool InPassport(Postcard p) => p != null && p.kind != PostcardKindHome;
     const string CampProfilesNode = "CampProfiles";
     const string ReportsNode = "Reports";
     /// <summary>品種：還沒有品種系統，現在的寵物都算 BowBow（DexRules.DefaultSeries，2026-11-05 定）。</summary>
@@ -33,8 +38,15 @@ public partial class FirebaseManager
         public string name, pet, breed, top, country;
         public int members;
         public long at;
+        // 2026-12-07（5.21 ⑥-4）：卡片上顯示對方真的寵物和底圖
+        public int v, petIndex = -1;
+        public string look, scene, stampArt, stampColor;
 
-        public CampProfile ToProfile() => new CampProfile { roomId = roomId, name = name, pet = pet, breed = breed, top = top, country = country, members = members, at = at };
+        public CampProfile ToProfile() => new CampProfile
+        {
+            roomId = roomId, name = name, pet = pet, breed = breed, top = top, country = country, members = members, at = at,
+            v = v, petIndex = petIndex, look = look, scene = scene, stampArt = stampArt, stampColor = stampColor,
+        };
     }
 
     [Serializable]
@@ -43,7 +55,8 @@ public partial class FirebaseManager
         public string id;
         public string from, fromName, fromPet;
         public int fromSlot = -1;
-        /// <summary>photo＝對方用他們的寵物寄來的；scenery＝我們的寵物回家帶回的對方營地風景明信片；reply＝舊資料（回寄已拿掉）。</summary>
+        /// <summary>photo＝對方用他們的寵物寄來的；memorial＝我們的寵物帶回的紀念合照；home＝回來了（沒帶明信片）；
+        /// scenery＝舊的風景明信片（2026-12-07 不再產生，護照裡照樣顯示）；reply＝舊資料（回寄已拿掉）。</summary>
         public string kind;
         public string caption;
         public long at;
@@ -53,6 +66,10 @@ public partial class FirebaseManager
         public long arriveAt, homeAt;
         public bool replied;
         public string replyTo;
+        /// <summary>寄出那一刻寄件營地的郵戳（5.21 ⑥-5；空的＝舊資料，用原本的紅色圓郵戳）。</summary>
+        public string stampArt, stampColor;
+        /// <summary>這趟回家帶回的金幣（memorial／home 才有，彈出視窗顯示用）。</summary>
+        public int coins;
     }
 
     [Serializable]
@@ -120,6 +137,9 @@ public partial class FirebaseManager
         list.Sort((a, b) => b.visibleAt.CompareTo(a.visibleAt));
         return list;
     }
+
+    /// <summary>護照裡的明信片（不含「回來了」通知），新的在前。</summary>
+    public List<Postcard> PassportPostcards() => VisiblePostcards().FindAll(InPassport);
 
     // ─── 監聽 ──────────────────────────────────────────────────────
 
@@ -260,17 +280,22 @@ public partial class FirebaseManager
         });
     }
 
-    CampProfile MyProfile(int members) => new CampProfile
+    CampProfile MyProfile(int members)
     {
-        roomId = _roomId,
-        name = CurrentRoomName ?? "營地",
-        pet = CurrentPetName ?? (PetCollectionManager.Instance != null ? PetCollectionManager.Instance.GetPetDisplayName() : ""),
-        breed = DefaultBreed,
-        members = Mathf.Max(1, members),
-        top = MyTopCategory(),
-        country = BlockPet.Postcard.DeviceRegion.CountryCode(),
-        at = ServerNowMs,
-    };
+        var p = new CampProfile
+        {
+            roomId = _roomId,
+            name = CurrentRoomName ?? "營地",
+            pet = CurrentPetName ?? (PetCollectionManager.Instance != null ? PetCollectionManager.Instance.GetPetDisplayName() : ""),
+            breed = IsEgg ? "蛋" : BlockPet.Feed.PetBreeds.Name(CurrentBreed),
+            members = Mathf.Max(1, members),
+            top = MyTopCategory(),
+            country = BlockPet.Postcard.DeviceRegion.CountryCode(),
+            at = ServerNowMs,
+        };
+        FillCampLook(p); // 真的寵物、底圖、郵戳（FirebaseManager.CampPublic）
+        return p;
+    }
 
     // ─── 抽好友 ────────────────────────────────────────────────────
 
@@ -290,7 +315,7 @@ public partial class FirebaseManager
         foreach (var m in _matchIn) exclude.Add(m.roomId);
 
         // 最近活動的營地（最多 200 個）＋同類別的營地；在手機上挑
-        var recent = dbRef.Child(CampProfilesNode).OrderByChild("at").LimitToLast(200).GetValueAsync();
+        var recent = dbRef.Child(CampProfilesNode).OrderByChild("at").LimitToLast(200).GetOnceAsync();
         recent.ContinueWith(t =>
         {
             var list = new List<CampProfile>();
@@ -340,8 +365,8 @@ public partial class FirebaseManager
         {
             var mine = MyProfile(members != null ? members.Count : 1);
             long now = ServerNowMs;
-            var toThem = new MatchRequest { name = mine.name, pet = mine.pet, breed = mine.breed, top = mine.top, country = mine.country, members = mine.members, at = now };
-            var mineOut = new MatchRequest { name = target.name, pet = target.pet, breed = target.breed, top = target.top, country = target.country, members = target.members, at = now };
+            var toThem = ToRequest(mine, now);
+            var mineOut = ToRequest(target, now);
             var updates = new Dictionary<string, object>
             {
                 [$"Rooms/{me}/matchOut/{target.roomId}"] = ToDict(mineOut),
@@ -356,11 +381,26 @@ public partial class FirebaseManager
         });
     }
 
-    static Dictionary<string, object> ToDict(MatchRequest m) => new Dictionary<string, object>
+    static MatchRequest ToRequest(CampProfile p, long at) => new MatchRequest
     {
-        { "name", m.name ?? "" }, { "pet", m.pet ?? "" }, { "breed", m.breed ?? "" }, { "top", m.top ?? "" },
-        { "country", m.country ?? "" }, { "members", (long)m.members }, { "at", m.at },
+        name = p.name, pet = p.pet, breed = p.breed, top = p.top, country = p.country, members = p.members, at = at,
+        v = p.v, petIndex = p.petIndex, look = p.look, scene = p.scene, stampArt = p.stampArt, stampColor = p.stampColor,
     };
+
+    static Dictionary<string, object> ToDict(MatchRequest m)
+    {
+        var d = new Dictionary<string, object>
+        {
+            { "name", m.name ?? "" }, { "pet", m.pet ?? "" }, { "breed", m.breed ?? "" }, { "top", m.top ?? "" },
+            { "country", m.country ?? "" }, { "members", (long)m.members }, { "at", m.at },
+        };
+        if (m.v >= 2)
+        {
+            d["v"] = (long)m.v; d["petIndex"] = (long)m.petIndex; d["look"] = m.look ?? ""; d["scene"] = m.scene ?? "";
+            d["stampArt"] = m.stampArt ?? ""; d["stampColor"] = m.stampColor ?? "";
+        }
+        return d;
+    }
 
     /// <summary>對方想加我們、我們也按了「加好友」：兩邊寫好友（我們分格子，對方 -1 自己分），清掉兩邊的等待。</summary>
     public void AcceptMatch(MatchRequest r, Action<string> done)
@@ -463,14 +503,14 @@ public partial class FirebaseManager
             });
         };
         if (string.IsNullOrEmpty(postcardId)) { write(null); return; }
-        RoomRoot().Child("postcardImg").Child(postcardId).GetValueAsync().ContinueWith(t =>
+        RoomRoot().Child("postcardImg").Child(postcardId).GetOnceAsync().ContinueWith(t =>
         {
             string img = t.IsCompleted && !t.IsFaulted && t.Result != null && t.Result.Exists ? t.Result.Value?.ToString() : null;
             lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => write(img));
         });
     }
 
-    // ─── 寄明信片、寵物帶回的風景明信片 ────────────────────────────────
+    // ─── 寄明信片、寵物回家結算（金幣＋紀念合照）────────────────────────
 
     /// <summary>
     /// 寄一張明信片：派寵物出門（路程照地圖），寵物送到時對方才看得到。jpg＝寄出當下那一版拍立得（之後營地再改也不會變）。
@@ -488,6 +528,7 @@ public partial class FirebaseManager
             {
                 from = me, fromName = CurrentRoomName ?? "營地", fromPet = trip.petName, kind = PostcardKindPhoto, caption = caption ?? "",
                 at = trip.departAt, visibleAt = arrive, arriveAt = arrive, homeAt = trip.HomeAt,
+                stampArt = StampArt, stampColor = StampColor, // 寄出那一刻的郵戳，之後換了也不變
             };
             var sent = new SentPostcard { to = friend.roomId, toName = friend.name, toSlot = friend.slot, arriveAt = arrive, homeAt = trip.HomeAt, replied = "" };
             var updates = new Dictionary<string, object> { [$"Rooms/{me}/sent/{id}"] = SentToDict(sent) };
@@ -504,19 +545,20 @@ public partial class FirebaseManager
         });
     }
 
-    bool _checkingScenic;
+    bool _settlingHome;
 
     /// <summary>
-    /// 寵物寄完明信片回到家：帶回一張對方營地的風景明信片當紀念（render＝畫風景明信片的 JPG；不用對方的私人照片）。
-    /// 交易佔住 sent.replied＝scenery，只會做一次。首頁定時呼叫。
+    /// 寵物寄完明信片回到家（5.21 ⑥-2，2026-12-07）：誰先打開 App 誰結算一次（交易佔住 sent.replied＝home）。
+    /// 每趟 +5 金幣進營地；對方有設營地明信片 → 畫一張紀念合照（render(寄出紀錄, 對方明信片 JPG, 對方營地卡)）放進護照；
+    /// 沒設 → 只寫一筆「回來了」通知（kind home，不進護照）。首頁定時呼叫。
     /// </summary>
-    public void CheckScenicPostcards(Func<SentPostcard, byte[]> render)
+    public void SettleTripHome(Func<SentPostcard, byte[], CampProfile, byte[]> render)
     {
-        if (_checkingScenic || dbRef == null || string.IsNullOrEmpty(_roomId) || render == null) return;
+        if (_settlingHome || dbRef == null || string.IsNullOrEmpty(_roomId) || render == null) return;
         long now = ServerNowMs;
-        var due = _sent.Find(s => PostcardRules.SceneryDue(s.homeAt, now, !string.IsNullOrEmpty(s.replied)));
+        var due = _sent.Find(s => PostcardRules.HomeDue(s.homeAt, now, !string.IsNullOrEmpty(s.replied)));
         if (due == null) return;
-        _checkingScenic = true;
+        _settlingHome = true;
         string me = _roomId;
         bool claimed = false;
         RoomRoot().Child("sent").Child(due.id).Child("replied").RunTransaction(d =>
@@ -524,30 +566,50 @@ public partial class FirebaseManager
             string cur = d.Value?.ToString() ?? "";
             claimed = string.IsNullOrEmpty(cur);
             if (!claimed) return TransactionResult.Abort();
-            d.Value = "scenery";
+            d.Value = "home";
             return TransactionResult.Success(d);
         }).ContinueWith(t =>
         {
             lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() =>
             {
-                _checkingScenic = false;
-                if (t.IsFaulted || !claimed || me != _roomId) return;
-                byte[] jpg = null;
-                try { jpg = render(due); } catch (Exception ex) { Debug.LogWarning("[FirebaseManager] 畫風景明信片失敗：" + ex.Message); }
-                if (jpg == null) return;
-                string id = RoomRoot().Child("postcards").Push().Key;
-                var card = new Postcard
+                if (t.IsFaulted || !claimed || me != _roomId) { _settlingHome = false; return; }
+                int coins = PostcardConfig.tripCoins;
+                AddRoomCoins(coins, "trip_home"); // 先給金幣：後面讀圖失敗也不會少
+                LoadCampProfileOnce(due.to, profile => LoadCampPostcardJpg(due.to, jpg =>
                 {
-                    from = due.to, fromName = due.toName, fromSlot = due.toSlot, kind = PostcardKindScenery, caption = $"{due.toName}的風景",
-                    at = ServerNowMs, visibleAt = ServerNowMs, replyTo = due.id, replied = true,
-                };
-                var updates = new Dictionary<string, object>
-                {
-                    [$"Rooms/{me}/postcards/{id}"] = PostcardToDict(card),
-                    [$"Rooms/{me}/postcardImg/{id}"] = Convert.ToBase64String(jpg),
-                };
-                dbRef.UpdateChildrenAsync(updates);
+                    _settlingHome = false;
+                    if (me != _roomId) return;
+                    byte[] memorial = null;
+                    if (jpg != null)
+                        try { memorial = render(due, jpg, profile); } catch (Exception ex) { Debug.LogWarning("[FirebaseManager] 畫紀念合照失敗：" + ex.Message); }
+                    string id = RoomRoot().Child("postcards").Push().Key;
+                    long at = ServerNowMs;
+                    var card = new Postcard
+                    {
+                        from = due.to, fromName = due.toName, fromSlot = due.toSlot,
+                        kind = memorial != null ? PostcardKindMemorial : PostcardKindHome,
+                        caption = due.toName ?? "", at = at, visibleAt = at, replyTo = due.id, replied = true, coins = coins,
+                        stampArt = profile != null ? profile.stampArt : "", stampColor = profile != null ? profile.stampColor : "",
+                    };
+                    var updates = new Dictionary<string, object> { [$"Rooms/{me}/postcards/{id}"] = PostcardToDict(card) };
+                    if (memorial != null) updates[$"Rooms/{me}/postcardImg/{id}"] = Convert.ToBase64String(memorial);
+                    dbRef.UpdateChildrenAsync(updates);
+                    if (memorial != null) MarkCampPostcardTaken(due.to, due.id); // 對方營地「被帶走 N 次」
+                }));
             });
+        });
+    }
+
+    /// <summary>讀一次好友的營地卡（不快取；結算紀念合照用，要那一刻的郵戳）。done 主執行緒，讀不到是 null。</summary>
+    void LoadCampProfileOnce(string roomId, Action<CampProfile> done)
+    {
+        if (dbRef == null || string.IsNullOrEmpty(roomId) || roomId.StartsWith("DEBUG_")) { done?.Invoke(null); return; }
+        dbRef.Child(CampProfilesNode).Child(roomId).GetOnceAsync().ContinueWith(t =>
+        {
+            CampProfile p = null;
+            if (t.IsCompleted && !t.IsFaulted && t.Result != null && t.Result.Exists)
+                try { p = JsonUtility.FromJson<CampProfile>(t.Result.GetRawJsonValue()); } catch { }
+            lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => done?.Invoke(p));
         });
     }
 
@@ -556,6 +618,7 @@ public partial class FirebaseManager
         { "from", p.from ?? "" }, { "fromName", p.fromName ?? "" }, { "fromPet", p.fromPet ?? "" }, { "fromSlot", (long)p.fromSlot },
         { "kind", p.kind ?? PostcardKindPhoto }, { "caption", p.caption ?? "" }, { "at", p.at }, { "visibleAt", p.visibleAt },
         { "arriveAt", p.arriveAt }, { "homeAt", p.homeAt }, { "replied", p.replied }, { "replyTo", p.replyTo ?? "" },
+        { "stampArt", p.stampArt ?? "" }, { "stampColor", p.stampColor ?? "" }, { "coins", (long)p.coins },
     };
 
     static Dictionary<string, object> SentToDict(SentPostcard s) => new Dictionary<string, object>
@@ -570,7 +633,7 @@ public partial class FirebaseManager
         if (string.IsNullOrEmpty(id) || dbRef == null || string.IsNullOrEmpty(_roomId)) { done?.Invoke(null); return; }
         if (_postcardImages.TryGetValue(id, out var cached) && cached != null) { done?.Invoke(cached); return; }
         string room = _roomId;
-        RoomRoot().Child("postcardImg").Child(id).GetValueAsync().ContinueWith(t =>
+        RoomRoot().Child("postcardImg").Child(id).GetOnceAsync().ContinueWith(t =>
         {
             string b64 = t.IsCompleted && !t.IsFaulted && t.Result != null && t.Result.Exists ? t.Result.Value?.ToString() : null;
             lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() =>
@@ -593,7 +656,7 @@ public partial class FirebaseManager
     public void LoadPostcardJpg(string id, Action<byte[]> done)
     {
         if (string.IsNullOrEmpty(id) || dbRef == null || string.IsNullOrEmpty(_roomId)) { done?.Invoke(null); return; }
-        RoomRoot().Child("postcardImg").Child(id).GetValueAsync().ContinueWith(t =>
+        RoomRoot().Child("postcardImg").Child(id).GetOnceAsync().ContinueWith(t =>
         {
             byte[] bytes = null;
             try { if (t.IsCompleted && !t.IsFaulted && t.Result != null && t.Result.Exists) bytes = Convert.FromBase64String(t.Result.Value.ToString()); } catch { }
@@ -611,7 +674,7 @@ public partial class FirebaseManager
         RoomRoot().Child("matchIn").Child("DEBUG_MATCH_" + UnityEngine.Random.Range(100, 999)).SetValueAsync(ToDict(r));
     }
 
-    /// <summary>（測試用）假裝好友寄來一張明信片（kind photo），或寵物帶回一張風景明信片（kind scenery）；馬上看得到。</summary>
+    /// <summary>（測試用）假裝好友寄來一張明信片（kind photo），或寵物帶回一張紀念合照（kind memorial）；馬上看得到。</summary>
     public void DebugPostcardIn(byte[] jpg, string kind)
     {
         if (dbRef == null || string.IsNullOrEmpty(_roomId) || jpg == null) return;
@@ -622,7 +685,8 @@ public partial class FirebaseManager
         var card = new Postcard
         {
             from = from, fromName = name, fromPet = "小黑", fromSlot = _campFriends.Count > 0 ? _campFriends[0].slot : 0, kind = kind,
-            caption = kind == PostcardKindScenery ? $"{name}的風景" : "測試明信片", at = now, visibleAt = now, arriveAt = now, homeAt = now,
+            caption = kind == PostcardKindMemorial ? name : "測試明信片", at = now, visibleAt = now, arriveAt = now, homeAt = now,
+            stampArt = PostcardRules.StampFish, stampColor = PostcardRules.StampColors[1], coins = kind == PostcardKindMemorial ? PostcardConfig.tripCoins : 0,
         };
         var updates = new Dictionary<string, object>
         {

@@ -247,11 +247,19 @@ namespace BlockPet.UI.Market
             });
         }
 
+        static bool IsLandEntry(MarketEntry e) => e != null && e.id == FirebaseManager.MeadowEnvId;
+
+        static bool LandsFull()
+        {
+            var fb = FirebaseManager.Instance;
+            return fb != null && !BlockPet.Feed.PetRosterRules.CanAddLand(fb.Lands.Count);
+        }
+
         bool Owned(MarketEntry e) => e != null && _owned.TryGetValue(e.id, out var n) && n > 0;
         int OwnedCount(string id)
         {
             // 蛋：數蛋籃（新買的紀錄＋以前買的數量，2026-12-04）
-            if (BlockPet.Feed.GraduationRules.IsBasketEgg(id))
+            if (BlockPet.Feed.EggRules.IsBasketEgg(id))
             {
                 var fb = FirebaseManager.Instance;
                 if (fb == null) return 0;
@@ -463,6 +471,12 @@ namespace BlockPet.UI.Market
                     default: SetMain("買下", Yellow, YellowEdge, Ink, true, e.price); break;
                 }
             }
+            else if (IsLandEntry(e))
+            {
+                // 大草地（2026-12-07）：買一次多一塊地，可以重複買，最多 5 塊（含第 1 塊）
+                if (LandsFull()) SetMain("地已經 " + BlockPet.Feed.PetRosterRules.MaxLands + " 塊了", Line, Line, Muted2, false);
+                else SetMain("多蓋一塊地", Yellow, YellowEdge, Ink, true, e.price);
+            }
             else if (Locked(e)) SetMain("還沒解鎖", Line, Line, Muted2, false);
             else if (Owned(e))
             {
@@ -531,6 +545,12 @@ namespace BlockPet.UI.Market
             if (e == null || _busy) return;
             if (_tab == MarketTab.Egg) { Buy(e, 10, MarketCatalog.EggTenPrice); return; }
             if (_tab == MarketTab.Outfit) { OnOutfitMain(e); return; }
+            if (IsLandEntry(e))
+            {
+                if (LandsFull()) Toast("地最多 " + BlockPet.Feed.PetRosterRules.MaxLands + " 塊");
+                else Buy(e, 1, e.price);
+                return;
+            }
             if (Locked(e)) return;
             if (Owned(e))
             {
@@ -587,6 +607,28 @@ namespace BlockPet.UI.Market
                     fb.AddEggsToBasket(e.id, count);
                     Toast($"買到 {count} 顆{e.name}！放進蛋籃了");
                     ShowTab(_tab);
+                    AfterEggBought(e);
+                    return;
+                }
+                if (IsLandEntry(e))
+                {
+                    // 多蓋一塊地；沒蓋成（滿了或連線不穩）把錢退回去
+                    fb.AddLand((ok3, n) =>
+                    {
+                        _busy = false;
+                        if (this == null) return;
+                        if (!ok3)
+                        {
+                            fb.AddRoomCoins(price, "refund:" + e.id);
+                            Toast(LandsFull() ? "地最多 " + BlockPet.Feed.PetRosterRules.MaxLands + " 塊，金幣已退回" : "沒有蓋成，金幣已退回");
+                            ShowTab(_tab);
+                            return;
+                        }
+                        fb.AddRoomShopItem(e.id, 1, _ => { }); // 也記一筆（第 1 塊地的佈置「環境」照舊能換大草地）
+                        _owned[e.id] = OwnedCount(e.id) + 1;
+                        Toast($"多了第 {n} 塊地！到首頁左右滑過去看看");
+                        ShowTab(_tab);
+                    });
                     return;
                 }
                 fb.AddRoomShopItem(e.id, count, ok2 =>
@@ -608,6 +650,19 @@ namespace BlockPet.UI.Market
                     ShowTab(_tab);
                 });
             });
+        }
+
+        /// <summary>買完蛋（設計 5.24，2026-12-07）：「要現在孵嗎？」→「現在孵」／「先放進蛋籃」。</summary>
+        void AfterEggBought(MarketEntry e)
+        {
+            BlockPet.UI.Common.PetDialog.Ask("要現在孵嗎？", "現在孵的話，蛋會放到第 1 塊地，餵一張照片就開始孵",
+                new[] { "現在孵", "先放進蛋籃" }, pick =>
+                {
+                    if (pick != 0) return;
+                    var egg = BasketHatch.NewestOf(e.id);
+                    if (egg == null) { Toast("蛋還在路上，等一下到圖鑑的蛋籃孵"); return; }
+                    BasketHatch.Hatch(egg);
+                });
         }
 
         /// <summary>打開商店並選好某個商品（例如復活確認窗的「去商店買」）。</summary>
@@ -794,7 +849,7 @@ namespace BlockPet.UI.Market
 
             // 家具／環境：寵物在左邊、試擺的東西在右邊虛線框（可拖曳）
             _placeLayer = Place(pv, "Place", 0, 0, DesignW, PreviewH);
-            UIShapes.AddRounded(Place(_placeLayer, "PetShadow", 60, 236, 120, 20).gameObject, new Color(30f / 255f, 40f / 255f, 20f / 255f, 0.28f), 10).raycastTarget = false;
+            // 寵物腳下的陰影 2026-12-07 使用者決定全部拿掉
             _placePet = Place(_placeLayer, "Pet", 52, 128, 134, 116);
             _placePetImg = PetImage(_placePet);
             _tryBox = Place(_placeLayer, "Try", 200, 120, 150, 130);
@@ -836,8 +891,7 @@ namespace BlockPet.UI.Market
 
             // 穿搭：寵物放大置中、上下輕輕跳，穿搭直接穿在身上；頭上黃色小標籤（試穿／已擁有／穿著）
             _outfitLayer = Place(pv, "Outfit", 0, 0, DesignW, PreviewH);
-            UIShapes.AddRounded(Place(_outfitLayer, "PetShadow", OutfitPetX + 24f, OutfitPetY + OutfitPetH - 8f, OutfitPetW - 48f, 20).gameObject,
-                new Color(30f / 255f, 40f / 255f, 20f / 255f, 0.28f), 10).raycastTarget = false;
+            // 寵物腳下的陰影 2026-12-07 使用者決定全部拿掉
             _outfitPet = Place(_outfitLayer, "Pet", OutfitPetX, OutfitPetY, OutfitPetW, OutfitPetH);
             PetImage(_outfitPet);
             _outfitWear = Place(_outfitPet, "Wear", 0, 0, OutfitPetW, OutfitPetH);
@@ -1033,7 +1087,7 @@ namespace BlockPet.UI.Market
             {
                 Label(rt, 7, y, iw, 16, "未解鎖・" + e.lockText, 11, Muted2, TextAlignmentOptions.Left).enableWordWrapping = false;
             }
-            else if (Owned(e) && e.tab != MarketTab.Egg)
+            else if (Owned(e) && e.tab != MarketTab.Egg && !IsLandEntry(e))
             {
                 var chip = Place(rt, "Owned", 7, y, 52, 18);
                 UIShapes.AddRounded(chip.gameObject, Hex(0xE3EED9), 8).raycastTarget = false;
@@ -1044,7 +1098,8 @@ namespace BlockPet.UI.Market
                 var coin = Place(rt, "Coin", 7, y + 1, 14, 14).gameObject.AddComponent<Image>();
                 coin.sprite = SpriteByName("ui_coin");
                 coin.raycastTarget = false;
-                string price = e.price.ToString("N0") + (e.tab == MarketTab.Egg && OwnedCount(e.id) > 0 ? $"  有 {OwnedCount(e.id)} 顆" : "");
+                string price = e.price.ToString("N0") + (e.tab == MarketTab.Egg && OwnedCount(e.id) > 0 ? $"  有 {OwnedCount(e.id)} 顆" : "")
+                    + (IsLandEntry(e) && FirebaseManager.Instance != null ? $"  有 {FirebaseManager.Instance.Lands.Count} 塊地" : "");
                 Label(rt, 25, y, iw - 18f, 16, price, 12, Ink, TextAlignmentOptions.Left).enableWordWrapping = false;
             }
 

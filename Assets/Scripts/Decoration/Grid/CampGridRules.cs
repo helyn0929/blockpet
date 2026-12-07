@@ -74,13 +74,15 @@ namespace BlockPet.Decoration
 
         public static int DepthKey(Cell anchor, int w, int d) => anchor.i + anchor.j + Mathf.Max(1, w) + Mathf.Max(1, d);
 
-        public static ImagePlace ImagePlacement(Cell anchor, int w, int d, Vector2 origin)
+        /// <param name="imageScale">圖片大小倍率（2026-12-06：照使用者給的比例圖調家具大小，底座不變）；0 或負數當 1。</param>
+        public static ImagePlace ImagePlacement(Cell anchor, int w, int d, Vector2 origin, float imageScale = 1f)
         {
             w = Mathf.Max(1, w); d = Mathf.Max(1, d);
+            if (imageScale <= 0f) imageScale = 1f;
             // 底座最下角＝格子 (i0+w−1, j0+d−1) 的下頂點
             float bottomY = origin.y + (anchor.i + anchor.j + w + d) * TileH / 2f;
             float centerX = origin.x + (anchor.i - anchor.j + (w - d) / 2f) * TileW / 2f;
-            return new ImagePlace { bottom = bottomY - ImageLift, centerX = centerX, width = (w + d) * TileW / 2f * ImageWidthFactor };
+            return new ImagePlace { bottom = bottomY - ImageLift, centerX = centerX, width = (w + d) * TileW / 2f * ImageWidthFactor * imageScale };
         }
 
         /// <summary>底座中心（錨點，設計座標）。</summary>

@@ -85,8 +85,6 @@ namespace BlockPet.UI.Auth
         RectTransform _friends;
         RectTransform _friendsRow;
         float _friendsHalfW;
-        RectTransform _friendsCaption;
-        RectTransform _nudge;
 
         // 操作區
         RectTransform _panel;
@@ -160,8 +158,6 @@ namespace BlockPet.UI.Auth
             // 朋友頭像列往右流動（aFlow 16s：-50% → 0）
             if (_friends.gameObject.activeSelf && _friendsHalfW > 0f)
                 _friendsRow.anchoredPosition = new Vector2(-_friendsHalfW + _friendsHalfW * (t / 16f % 1f), _friendsRow.anchoredPosition.y);
-            if (_nudge != null)
-                _nudge.anchoredPosition = new Vector2(_nudgeX + 5f * (0.5f - 0.5f * Mathf.Cos(t / 1.4f * Mathf.PI * 2f)), _nudgeY);
 
             // 密碼錯誤：左右抖兩下（aShake 0.3s × 2）
             if (_shakeT >= 0f)
@@ -176,8 +172,6 @@ namespace BlockPet.UI.Auth
 
             RefreshSubmit();
         }
-
-        float _nudgeX, _nudgeY;
 
         // ─── 狀態切換 ──────────────────────────────────────────────────
 
@@ -240,7 +234,6 @@ namespace BlockPet.UI.Auth
             _logo.fontSize = small ? 30f : 42f;
             _tagline.gameObject.SetActive(!small);
             _friends.gameObject.SetActive(!small);
-            _friendsCaption.gameObject.SetActive(!small);
             _pet.sizeDelta = small ? new Vector2(96f, 84f) : new Vector2(140f, 124f);
 
             _layoutDirty = true;
@@ -587,13 +580,7 @@ namespace BlockPet.UI.Auth
             _pet.anchorMin = _pet.anchorMax = new Vector2(0.5f, 1f);
             _pet.pivot = new Vector2(0.5f, 1f);
             _margins[_pet] = 6f;
-            var shadow = Place(_pet, "Shadow", 0, 0, 0, 14);
-            shadow.anchorMin = new Vector2(0.18f, 0f);
-            shadow.anchorMax = new Vector2(0.82f, 0f);
-            shadow.pivot = new Vector2(0.5f, 0f);
-            shadow.anchoredPosition = Vector2.zero;
-            shadow.sizeDelta = new Vector2(0f, 14f);
-            UIShapes.AddRounded(shadow.gameObject, new Color(30f / 255f, 45f / 255f, 20f / 255f, 0.3f), 7).raycastTarget = false;
+            // 寵物腳下的陰影 2026-12-07 使用者決定全部拿掉
             _petSprite = Place(_pet, "Sprite", 0, 0, 0, 0);
             _petSprite.anchorMin = new Vector2(0f, 0.06f);
             _petSprite.anchorMax = Vector2.one;
@@ -610,7 +597,10 @@ namespace BlockPet.UI.Auth
 
         void BuildFriends()
         {
-            // 一串朋友的寵物頭像往右走：和每個朋友各養一隻
+            // 一串朋友的寵物頭像往右走（2026-12-07：底下「和每個朋友，各養一隻」和箭頭拿掉，會擋到分頁；
+            // 頭像改成現有的四種寵物輪流：黑白牧羊犬、茶色牧羊犬、小丑魚、隕石牧羊犬，圖從 PetBreedArt 拿）
+            var looks = PetBreedArt.AllLooks();
+            if (looks.Count == 0 && petSprites != null) looks.AddRange(petSprites);
             _friends = Place(_hero, "Friends", 0, 0, DesignW, 84);
             _margins[_friends] = 10f;
             _friends.gameObject.AddComponent<RectMask2D>();
@@ -629,7 +619,7 @@ namespace BlockPet.UI.Auth
                 UIShapes.AddRounded(Place(c, "Border", 0, 0, s, s).gameObject, Paper, s / 2f).raycastTarget = false;
                 UIShapes.AddRounded(Place(c, "Fill", 2.5f, 2.5f, s - 5f, s - 5f).gameObject, Hex(colors[b]), s / 2f - 2.5f).raycastTarget = false;
                 var img = Place(c, "Pet", s * 0.14f, s * 0.16f, s * 0.72f, s * 0.7f).gameObject.AddComponent<Image>();
-                img.sprite = petSprites != null && petSprites.Length > 0 ? petSprites[i % petSprites.Length] : null;
+                img.sprite = looks.Count > 0 ? looks[i % looks.Count] : null;
                 img.enabled = img.sprite != null;
                 img.preserveAspect = true;
                 img.raycastTarget = false;
@@ -637,19 +627,6 @@ namespace BlockPet.UI.Auth
                 if (i == 11) _friendsHalfW = x - 12f;
             }
             _friendsRow.sizeDelta = new Vector2(x, 84f);
-
-            _friendsCaption = Place(_hero, "Caption", 0, 0, DesignW, 18);
-            var cap = Label(_friendsCaption, 0, 0, DesignW - 28f, 18, "和每個朋友，各養一隻", 12, Color.white, TextAlignmentOptions.Center, onScene: true);
-            float tw = cap.GetPreferredValues(cap.text).x;
-            // 右邊的小箭頭會輕輕往右推
-            _nudgeX = (DesignW - 28f) / 2f + tw / 2f + 6f;
-            _nudgeY = -3f;
-            _nudge = Place(_friendsCaption, "Arrow", _nudgeX, 3, 22, 12);
-            var bar = Place(_nudge, "Bar", 2, 4.9f, 17, 2.2f).gameObject.AddComponent<Image>();
-            bar.raycastTarget = false;
-            var head = AddGraphic<UIPolygon>(Place(_nudge, "Head", 0, 0, 22, 12));
-            head.raycastTarget = false;
-            head.SetPoints(new Vector2(13.5f, 0.5f), new Vector2(20.5f, 6f), new Vector2(13.5f, 11.5f));
         }
 
         void BuildPanel()

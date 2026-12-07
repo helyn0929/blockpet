@@ -15,6 +15,9 @@ MonoBehaviour:
   sceneId: meadow
   displayName: "\u5927\u8349\u5730"
   background: {fileID: 21300000, guid: 300fee697f382304f8905e60f4d179aa, type: 3}
+  nightBackground: {fileID: 21300000, guid: d85e0c68a1af4a04a330dca985df7022, type: 3}
+  moonPosition: {x: 0.62, y: 0.195}
+  moonSize: 0.075
   unlockItemId: env_meadow
   petKind: dog
   worldOrigin: {x: 0.13224667, y: 0.22461537}

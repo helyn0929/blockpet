@@ -68,8 +68,9 @@
 - Scene：Feed.unity
 - 主要 Prefab：無；寵物是場景物件 `Zapup`（掛 `AIController`；大小＝場景裡的 scale 0.3288，2026-11-26 使用者要求放大 1.5 倍，原本 0.2192；狗和魚都是這隻，蛋跟著寵物圖一起變大）。整隻寵物一定留在畫面裡（`AIController.KeepOnScreen`，用寵物圖範圍和主相機畫面算，位置和目的地都往內推；2026-11-26），也不走到狀態欄、底部按鈕底下（`PetWalkArea`：`TopBarView`、`HandController` 每幀回報邊緣，收起來就不限制；夾的算法 `WalkLimits.ClampY`；2026-11-30）。`Assets/Prefabs/PetBase.prefab`（狗，舊餵食動畫用）2026-11-05 已從 Feed.unity 移除，檔案保留；`shiba.prefab` 沒有被任何場景引用
 - 主要腳本：`Scripts/AIController.cs`（待機移動；速度＝基本 1.5 × `EconomyRules` 愛心乘數，昏倒時停住；蛋還沒開時停住 `SetEgg`；魚用游的 `SetSwimming`：範圍換成場景的 `SwimBounds`，身體上下浮動、左右輕擺）、`Scripts/PetAnimationEvents.cs`、`Scripts/PetCollectionManager.cs`（寵物資料、進化能量；名字用品種名）、`Scripts/PetEatTest.cs`（測試用，待確認）
-- 品種（新空間開蛋，2026-11-15 使用者決定，和設計 5.24 ⑦ 不同，以 `docs/superpowers/specs/2026-11-15-new-room-egg-hatch-design.md` 為準）：`Rooms/{room}/petState/petIndex`＝品種（0 一般牧羊犬 `character_dog_00`、1 茶色牧羊犬 `character_dog_01`、2 小丑魚 `character_fish_00`），品種表 `Scripts/Economy/PetBreeds.cs`（名字、狗或魚、預設背景、抽品種各 1/3）；品種圖 `Scripts/UI/PetBreedArt.cs` ＋ `Resources/Pets/PetBreedArt.asset`（頭像、轉盤、設定、空間資訊、聊天、商店、拍立得、圖鑑、旅行路上的寵物都從這裡拿圖；各畫面原本的 petSprites 只當備用）
-- 新空間開蛋：建立空間時 `petState.egg = "egg"`（沒有這個欄位＝已孵化，舊房間都是）；規則 `Scripts/Economy/EggRules.cs`（測試 `Tests/EditMode/PetBreedsTests.cs`）。蛋還沒開：營地素色底 #FFF8EC、寵物位置放一顆搖晃的蛋（`Scripts/UI/Home/CampEggView.cs`，掛在 Zapup；也負責照品種換營地寵物的圖、魚切成游的）、不能佈置、只有開房間的人能餵（`FeedGate`；其他人點蛋說「等○○來打開我」）。開房間的人餵完第一張照片 → `Scripts/UI/Home/EggHatchFlow.cs` 抽品種 → `FirebaseManager.HatchEgg`（petState transaction，已孵化就沿用）→ 開蛋畫面 `Scripts/UI/Home/HatchScreen.cs`（2026-12-06 改成連點 20 下敲開，共用 `Scripts/UI/Home/TapReveal.cs`；敲到一半離開，回首頁再出現：PlayerPrefs `BlockPet.Hatch.Pending.{room}`，`EggHatchFlow` 的首頁檢查）；其他家人不播。轉盤上還是蛋的空間顯示蛋、「還沒孵化」；目前空間還是蛋時，頭像等畫面也顯示蛋（`PetBreedArt.ForCurrentRoom`），沒取名時名字是「新蛋」；寵物狀態還沒載入時先不給餵、寵物先不顯示（不會閃一下狗）；還不知道開房間的人（營地 meta 晚到）也先擋、不說「等○○來打開我」（`EggRules.FeedBlocked`／`SayWait`）；開蛋結果回來時已經換營地就不播開蛋畫面（2026-11-30）。場景元件由選單「BlockPet/Build Egg Hatch」（`Editor/Pets/EggSceneBuilder.cs`）接好
+- 品種（新空間開蛋，2026-11-15 使用者決定，和設計 5.24 ⑦ 不同，以 `docs/superpowers/specs/2026-11-15-new-room-egg-hatch-design.md` 為準）：`Rooms/{room}/petState/petIndex`＝品種（0 牧羊犬、1 舊資料也當牧羊犬、2 小丑魚），品種表 `Scripts/Economy/PetBreeds.cs`（名字、狗或魚、預設背景、新空間開蛋牧羊犬和小丑魚各 1/2、`ArtIndex` 照品種和進化型選圖）；寵物圖 `Scripts/UI/PetBreedArt.cs`（`For`、`ForLook`）＋ `Resources/Pets/PetBreedArt.asset`（sprites：0 黑白 `character_dog_00`＝沒進化／一般型、1 茶色 `character_dog_01`＝極致型、2 小丑魚 `character_fish_00`、3 隕石 `character_dog_02`＝彩虹型；2026-12-06）（頭像、轉盤、設定、空間資訊、聊天、商店、拍立得、圖鑑、旅行路上的寵物都從這裡拿圖；各畫面原本的 petSprites 只當備用）
+- 新空間開蛋：建立空間時 `petState.egg = "egg"`（沒有這個欄位＝已孵化，舊房間都是）；規則 `Scripts/Economy/EggRules.cs`（測試 `Tests/EditMode/PetBreedsTests.cs`）。蛋還沒開：營地素色底 #FFF8EC、寵物位置放一顆搖晃的蛋（`Scripts/UI/Home/CampEggView.cs`，掛在 Zapup；也負責照品種換營地寵物的圖、魚切成游的）、不能佈置、只有開房間的人能餵（`FeedGate`；其他人點蛋說「等○○來打開我」）。開房間的人餵完第一張照片 → `Scripts/UI/Home/EggHatchFlow.cs` 抽品種 → `FirebaseManager.HatchEgg`（petState transaction，已孵化就沿用）→ 開蛋畫面 `Scripts/UI/Home/HatchScreen.cs`（2026-12-06 改成連點 20 下敲開，共用 `Scripts/UI/Home/TapReveal.cs`；敲到一半離開，回首頁再出現：PlayerPrefs `BlockPet.Hatch.Pending.{room}`，`EggHatchFlow` 的首頁檢查）；其他家人不播。轉盤上還是蛋的空間顯示蛋、「還沒孵化」；目前空間還是蛋時，頭像等畫面也顯示蛋（`PetBreedArt.ForCurrentRoom`），沒取名時名字是「新蛋」；寵物狀態還沒載入時先不給餵、寵物先不顯示（不會閃一下狗）；還不知道開房間的人（營地 meta 晚到）也先擋、不說「等○○來打開我」（`EggRules.FeedBlocked`／`SayWait`）；開蛋結果回來時已經換營地就不播開蛋畫面（2026-11-30）。
+- 新空間的第一隻從哪來（2026-12-07，設計 5.24 ⑦）：`Scripts/UI/Room/NewRoomFlow.cs`（轉盤「建立新空間」和舊的 `RoomUIController` 都走這裡）＋ `Scripts/FirebaseManager.NewRoom.cs`。第一個空間送免費蛋（照上面開的時候抽，用過記 `Users/{uid}/freeEggUsed`；以前就有空間的老玩家當作用過）；之後要從自己營地的蛋籃選一顆（`LoadMyBasketEggs`，所有營地的蛋籃都列；`CreateRoomFromEgg` 先從那個營地拿走再建，建失敗放回去），孵出固定品種、任何成員都能餵；蛋籃都空了問「先去商店買一顆蛋」。不能帶寵物過去、不能空著。規則 `PetRosterRules.NewRoomFirstPet`。每人免費 3 個空間、之後付費解鎖還沒做場景元件由選單「BlockPet/Build Egg Hatch」（`Editor/Pets/EggSceneBuilder.cs`）接好
 
 ### 拍照
 - Scene：Feed.unity
@@ -98,12 +99,19 @@
 
 ### Analytics 與 Crashlytics（2026-11-30，Firebase 13.12.0，目前只出 iOS）
 - 送出：`Scripts/Analytics/GameAnalytics.cs`（`FirebaseManager` 初始化時 `Init`：開 Analytics 收集、C# 沒接住的例外當當機回報；登入設 uid）
-- 事件內容：`Scripts/Data/AnalyticsEvents.cs`（測試 `Tests/EditMode/AnalyticsEventsTests.cs`）：只放 ID 和類別。room_create／room_join／room_leave（deleted）、pet_hatch（開蛋那台）、pet_evolve（判定那台）、pet_graduate（畢業還沒做，先定義）、pet_death（每台手機每次死亡記一次，`PetHealthManager`）、postcard_send、photo_feed（類別、是否命中）
+- 事件內容：`Scripts/Data/AnalyticsEvents.cs`（測試 `Tests/EditMode/AnalyticsEventsTests.cs`）：只放 ID 和類別。room_create／room_join／room_leave（deleted）、pet_hatch（開蛋那台）、pet_evolve（判定那台）、pet_death（每台手機每次死亡記一次，`PetHealthManager`）、postcard_send、photo_feed（類別、是否命中）
 - Crashlytics 測試：設定頁連點版本號 7 下（只在 Development Build 和編輯器，正式版自動拿掉）；編輯器不會上傳
 - Android Resolver 還沒跑（之後做 Android 再處理）
 
+### Firestore 搬遷（2026-12-06 進行中，還沒切換；遊戲仍用 Realtime Database）
+- 對照表與決定：`docs/superpowers/specs/2026-12-06-firestore-mapping.md`（依 `docs/design/blockpet-data-split-spec.md`）
+- 規則與設定：`firebase/firebase.json`、`firebase/firestore.rules`、`firebase/firestore.indexes.json`（相簿篩選三個複合索引）、`firebase/database.cutover.rules.json`（切換後 Realtime Database：舊節點唯讀、成員看 `roomMembers`）、`firebase/database.rules.current.json`（現在正式版，對照用）
+- 搬遷程式：`tools/migrate/`（Node＋Firebase Admin；`migrate.mjs` 指令、`lib/transform.mjs` 對照轉換、`lib/run.mjs` 執行與保護；說明 `tools/migrate/README.md`）
+- 測試：`tests/firebase/run.sh`（Firebase 模擬器，要 Java 21：`/opt/homebrew/opt/openjdk@21`）：Firestore 規則、切換後 Realtime Database 規則、成員鏡像、搬遷、對照轉換
+- 資料層（RoomRepository、PhotoRepository、MembershipSync）還沒做（第二階段）
+
 ### 聊天室
-- 讀多少（2026-11-28 資料分工規格 2.2 B，方案 2）：進入營地讀一次最新 50 則＋只收新訊息的小監聽（timestamp 從進入營地的時間開始）；打開聊天室監聽最新 50 則、「看更早的訊息」再從伺服器讀 50 則；離開聊天室停止聊天室監聽、保留小監聽。規則 `Scripts/Data/ChatFeed.cs`（獨立組件 `BlockPet.Data`，測試 `Tests/EditMode/ChatFeedTests.cs`），Firebase 實作 `Scripts/FirebaseManager.ChatFeed.cs`；轉盤彈幕只讀最新 5 則（`GetRecentChat`）
+- 讀多少（2026-11-28 資料分工規格 2.2 B，方案 2）：進入營地讀一次最新 50 則＋只收新訊息的小監聽（timestamp 從進入營地的時間開始）；打開聊天室監聽最新 50 則、「看更早的訊息」再從伺服器讀 50 則；離開聊天室停止聊天室監聽、保留小監聽。規則 `Scripts/Data/ChatFeed.cs`（獨立組件 `BlockPet.Data`，測試 `Tests/EditMode/ChatFeedTests.cs`），Firebase 實作 `Scripts/FirebaseManager.ChatFeed.cs`（Unity 編輯器另一種做法，2026-12-06：desktop 版 Firebase 在同一個聊天位置「先讀一次、再開監聽」會當機，所以編輯器進營地就開一個最新 50 則的監聽一直到離開營地，不做一次性讀取、沒有「看更早的訊息」；手機照原本）；轉盤彈幕只讀最新 5 則（`GetRecentChat`）
 - Scene：Feed.unity（ChatPage）
 - 主要 Prefab：`Assets/Prefabs/MessageRow.prefab` 只在 Chat.unity 裡被引用，Feed.unity 是否還用待確認
 - 主要腳本：`Scripts/UI/Chat/ChatScreenController.cs`、`Scripts/UI/Chat/ChatPhotoGesture.cs`（照片訊息手勢：點一下開拍立得分割畫面、長壓只出 emoji 列、左右滑出去回覆，上下拖交給捲動；2026-11-26）、`Scripts/ChatEntry.cs`、`Scripts/ChatMassage.cs`
@@ -138,14 +146,16 @@
 - 操作：按住家具拖（面板卡片往上拖到營地），吸附格子，白框放得下、紅框放不下；也能點家具再點綠格；場上家具往下拖到面板＝收起來（`DecorationManager.PutAway`）；家具效果要用 `DecorationManager.CountOnCamp`（收起來的不算）
 - 佈置時收起狀態欄、選單、照片貼紙、底部按鈕：`Assets/Data/DecorModeSettings.asset`
 - 主要 Prefab：`Assets/Art/UI/Mainroom_UI/DecorationObject.prefab`
-- 主要腳本：`Scripts/Decoration/DecorationManager.cs`（`PlaceOnGrid`／`MoveOnGrid`、編輯鎖）、`Scripts/Decoration/DecorationObject.cs`、`Scripts/Decoration/DecorationDatabase.cs`、`Scripts/Decoration/DecorationLayout.cs`（家具在格子上的位置、大小、前後、影子）、`Scripts/UI/Home/RoomEditorController.cs`（佈置畫面、拖曳與點選流程）、`Scripts/UI/TopBar/DecorModeSettings.cs`
+- 主要腳本：`Scripts/Decoration/DecorationManager.cs`（`PlaceOnGrid`／`MoveOnGrid`、編輯鎖）、`Scripts/Decoration/DecorationObject.cs`、`Scripts/Decoration/DecorationDatabase.cs`、`Scripts/Decoration/DecorationLayout.cs`（家具在格子上的位置、大小、前後；腳下影子 2026-12-06 使用者決定先拿掉）、`Scripts/UI/Home/RoomEditorController.cs`（佈置畫面、拖曳與點選流程）、`Scripts/UI/TopBar/DecorModeSettings.cs`
 - 格子規則：`Scripts/Decoration/Grid/CampGridRules.cs`（獨立組件 `BlockPet.CampGrid`：`GridMath` 座標、底座、放得下、前後、圖片位置；測試 `Tests/EditMode/CampGridRulesTests.cs`）
-- 格子表：`Scripts/Decoration/Grid/CampGrid.cs`，檔案 `Assets/Resources/Camp/CampGrid_forest.asset`；在 Unity 選到它，在 Scene 畫面用滑鼠點格子標「存在／不能放／擴建」（`Assets/Editor/Decorate/CampGridEditor.cs`，選單 BlockPet/Decorate/Create Forest Camp Grid）
+- 格子表：`Scripts/Decoration/Grid/CampGrid.cs`，檔案 `Assets/Resources/Camp/CampGrid_forest.asset`；格子釘在底圖上（2026-12-07）：存的 worldOrigin／tileWorldWidth 是參考螢幕 iPhone 9:19.5 上對的，執行時照這支手機的螢幕比例跟著底圖縮放移動（`ToWorld`／`TileWorld`），明信片在那邊畫面用 `ToBackground`；在 Unity 選到它，在 Scene 畫面用滑鼠點格子標「存在／不能放／擴建」（`Assets/Editor/Decorate/CampGridEditor.cs`，選單 BlockPet/Decorate/Create Forest Camp Grid）
 - 家具底座：`DecorationItem` 的 `footprintW`／`footprintD`／`hangPoint`（`Assets/Data/Market/furn_*.asset`）
-- 骨頭 `furn_bone`（2026-11-15 使用者新增，100 金幣、1×1，美術 `Assets/Art/Furniture/furniture_bone_00.png`，商店卡片 `Art/UI/Market/Sprites/furn_bone.png`）
+- 骨頭 `furn_bone`（2026-11-15 使用者新增，100 金幣、1×1）；照片帳篷 `furn_tent`：2026-12-06 商店卡片和營地都換成新美術 `Assets/Art/Furniture/furniture_bone_00.png`、`furniture_tent_00.png`（商店卡片的圖照 `MarketCatalog` 的 sprite 名字，在 Feed.unity `MarketScreenController.sprites` 清單裡找）
+- 熊熊 `furn_bear`（2026-12-06 使用者新增，250 金幣、2×2、只有狗的房間；美術 `Assets/Art/Furniture/furniture_bear_00.png`；資料 `Assets/Data/Market/furn_bear.asset`、登記在 `Decoration Database.asset`）
+- 家具在營地的大小：圖寬＝底座寬 × `DecorationItem.imageScale`（圖片大小倍率，預設 1，2026-12-06 新增），底邊對齊，高度照圖的比例（`DecorationLayout.PlaceSprite`、`GridMath.ImagePlacement`）。2026-12-06 照使用者給的比例圖：帳篷 ×1.64、熊熊 ×0.48、骨頭 ×1.06（以狗的寬度為 1：帳篷 1.47、熊熊 0.43、骨頭 0.47）。帳篷、熊熊的圖用 Tight 網格，底下的透明留白不算，才不會浮起來
 - 素材：`Assets/Resources/UI/DecorateSkin.asset`（`Assets/Editor/Decorate/DecorateSkinBuilder.cs` 從 `Assets/Art/UI/Decorate/Sprites/` 自動填）
 - 資料：`Rooms/{room}/decorations/{id}` 多了 `gi`、`gj`（底座最上面那格）；沒有格子座標的舊家具不顯示，佈置時列在「還沒擺出來的家具」
-- 寵物和家具前後用同一套：`AIController.SortOrderForY`
+- 前後：家具用 `AIController.SortOrderForY`（越下面越前面）；寵物另外加 `AIController.AboveFurniture`（3000），永遠畫在家具上面（2026-12-06 使用者決定）
 - 環境（換營地背景，2026-11-15 使用者決定，設計文件沒有）：佈置面板上方「家具／環境」兩個分類；環境＝森林（免費）＋商店買過的背景，點一下換整個營地（`DecorationManager.SetScene`），新格子放不下的家具自動收起來（暫定）。每個背景是一張格子表（`CampGrid` 的 `displayName`／`background`／`unlockItemId`）：森林 `CampGrid_forest`、大草地 `CampGrid_meadow`（商店 `env_meadow`，草地上全部能放）。資料 `Rooms/{room}/campScene`；背景圖由 `Scripts/Decoration/CampBackground.cs`（掛在 MainRoomBackground_world）換；規則 `CampSceneRules`（測試 `CampSceneRulesTests.cs`）。拍立得寵物頁、商店試擺預覽、圖鑑的小營地圖跟著換（`CampBackground.CurrentTexture`／`CampTextureFollower`）；旅行地圖不換（使用者決定）
 - 背景與家具照寵物分（2026-11-15）：`CampGrid.petKind`、`MarketEntry.petKind`（空白算狗）。狗＝森林、大草地、原本的家具；魚＝水族館 `CampGrid_aquarium`（免費、沒存過背景時魚的預設；格子只在沙地上，15 格）、15 件海底家具（`MarketCatalog` 的 `Sea(...)`，50／100／150 金幣，管珊瑚和海草石頭 2×1）。沒存過背景或存的背景不是給目前寵物的，就用品種的預設背景（`DecorationManager`，寵物狀態變了會重選）。蛋還沒開時商店家具分頁狗和魚的都列出、都能買（`PetBreeds.ShopFurnitureKind`，2026-11-26），不是目前種類的不能「去擺放」（`MarketScreenController.PlaceableNow`）。佈置的環境、家具面板與商店家具／環境分頁只列出給目前寵物的
 - 水族館背景小魚群：`Scripts/Decoration/AquariumFishSchool.cs`（掛在 MainRoomBackground_world；6 色 × 2 張影格 `Art/Background/AquariumFish/`，只在水族館出現、點不到）。水族館的匯入設定、格子表、小魚群、`SwimBounds` 由選單「BlockPet/Build Aquarium」（`Editor/Pets/AquariumBuilder.cs`）建立；素材原檔 `docs/aquarium/`
@@ -161,7 +171,7 @@
 ### 圖鑑（設計文件 5.23）
 - Scene：無（執行時自動建立，sortingOrder 38）
 - 主要 Prefab：無；素材 `Assets/Resources/UI/DexSkin.asset`（由 `Assets/Editor/Dex/DexSkinBuilder.cs` 從 `Assets/Art/UI/Dex/Sprites/` 自動填）
-- 主要腳本：`Scripts/UI/Dex/DexScreen.cs`（主頁、詳細、還沒收到、圖鑑新增）、`Scripts/Economy/DexRules.cs`（系列與三種型目錄、圖鑑規則、進化型判斷 `TypeFor`）、`Scripts/FirebaseManager.cs`（`LoadRoomDex`、`RecordDex`：`Rooms/{room}/dex`）；入口 `Scripts/UI/TopBar/MenuToggle.cs` 的圖鑑按鈕
+- 主要腳本：`Scripts/UI/Dex/DexScreen.cs`（主頁、詳細、還沒收到、圖鑑新增）、`Scripts/Economy/DexRules.cs`（系列與三種型目錄、牧羊犬系列三格名字 `FormName`／`FullName`、圖鑑規則、型的判斷 `TypeFor`）、`Scripts/FirebaseManager.cs`（`LoadRoomDex`、`RecordDex`：`Rooms/{room}/dex`）；入口 `Scripts/UI/TopBar/MenuToggle.cs` 的圖鑑按鈕
 - 測試用：Editor 選單 BlockPet/Debug/圖鑑（`Assets/Editor/Dex/DexDebugMenu.cs`）
 - 待接：進化系統（進化那一刻呼叫 `RecordDex`＋`DexScreen.ShowNew`）、收滿送蛋（抽蛋系統）、其他成員補看「圖鑑新增」；各外型寵物圖待美術（暫用 shiba.png 上色）
 
@@ -169,24 +179,39 @@
 - Scene：無（執行時自動建立，sortingOrder 38）；入口 `MenuToggle` 的「旅行」按鈕（選單的字維持「旅行」）
 - 素材：`Assets/Resources/UI/TravelSkin.asset`（地圖，`Assets/Editor/Travel/TravelSkinBuilder.cs`）＋`Assets/Resources/UI/PostcardSkin.asset`（抽好友、選照片、護照，`Assets/Editor/Postcard/PostcardSkinBuilder.cs` 從 `Assets/Art/UI/Postcard/Sprites/` 自動填）
 - 地圖：`Scripts/Travel/TravelMapGen.cs`（照設計稿 TravelGrow 移植；獨立組件 `BlockPet.Travel`）、`Scripts/UI/Travel/TravelScreen.cs`（地圖＋頂部「明信片地圖」、底部護照與狀態卡、好友營地面板）、`Scripts/UI/Travel/MapCurveGraphic.cs`；地圖種子＝營地代碼（`FirebaseManager.EnsureCampCode`，不再顯示）
-- 規則：`Scripts/Travel/PostcardRules.cs`（抽好友次數與價格、台灣時間換日、好友上限與解鎖、配對、等確認／回寄期限、郵票郵戳）、`Scripts/Travel/TripRules.cs`（路程時間）、`Scripts/Travel/CampFriendRules.cs`（地圖格子）；數字在 `Assets/Resources/Postcard/postcard_settings.json`
+- 規則：`Scripts/Travel/PostcardRules.cs`（抽好友次數與價格、台灣時間換日、好友上限與解鎖、配對、等確認期限、回家結算、郵戳顏色與圖案、在那邊能不能看）、`Scripts/Travel/TripRules.cs`（路程時間）、`Scripts/Travel/CampFriendRules.cs`（地圖格子）；數字在 `Assets/Resources/Postcard/postcard_settings.json`
 - 抽好友：`Scripts/UI/Travel/TravelScreen.Draw.cs`（抽好友按鈕、配對卡、等對方確認、有營地想加你們、解鎖、封鎖・檢舉）；資料 `CampProfiles/{營地}`、`Rooms/{room}/matchIn`、`matchOut`、`postcardMeta`、`blocked`、`blockedBy`、`Reports`（`Scripts/FirebaseManager.Postcard.cs`）
 - 寄明信片：`Scripts/UI/Travel/TravelScreen.Postcard.cs`（選照片、人臉、裝飾過的拍立得、寄出、護照、放大看）；拍立得寄出模式 `Scripts/UI/Polaroid/PolaroidScreen.Send.cs`；資料 `Rooms/{收件}/postcards/{id}`＋`postcardImg/{id}`（JPG base64）、`Rooms/{寄件}/sent/{id}`；寵物出門沿用 `SendPetOnTrip`（`Rooms/{room}/trip`、`guests`）
 - 人臉偵測：`Scripts/Postcard/FaceDetector.cs`＋`Assets/Plugins/iOS/BlockPetFaceDetect.mm`（Vision）＋`Assets/Plugins/Android/BlockPetFaceDetect.java`（ML Kit，依賴 `Assets/Editor/Postcard/PostcardDependencies.xml`）；國家 `Scripts/Postcard/DeviceRegion.cs`
-- 首頁：`Scripts/UI/Travel/TravelHomeOverlay.cs`（出門木牌、客人、收到明信片／寵物回家帶回風景明信片的彈出，風景明信片 `PostcardArt.RenderScenery`）
-- 推播還沒做（App 內通知）；測試用選單 BlockPet/Debug/寄明信片；地圖截圖 BlockPet/Travel/Snapshot Map
+- 首頁：`Scripts/UI/Travel/TravelHomeOverlay.cs`（出門木牌、客人、收到明信片的彈出、寵物回家結算的彈出）
+- 回家結算（2026-12-07，取代風景明信片）：`FirebaseManager.SettleTripHome`（`sent.replied` 交易佔住＝home，一趟一次）→ 每趟 +5 金幣（`PostcardSettings.tripCoins`）；對方有營地明信片 → 紀念合照 `PostcardArt.RenderMemorial`（對方明信片＋我們寵物貼圖右下約 1/3＋對方郵戳＋日期，postcards kind `memorial`，進護照）並記 `Rooms/{對方}/campPostcardTaken/{趟}`；沒有 → kind `home`（只彈「○○ 從○○回來了！」＋金幣＋「好」，不進護照，`PassportPostcards()` 濾掉）。舊的風景明信片（kind `scenery`）護照照樣顯示
+- 營地公開資料（⑥-4）：`Scripts/FirebaseManager.CampPublic.cs`（`TickCampPublic` 每 3 秒比簽名、有變才寫）：`CampProfiles/{營地}` v2 多存 `petIndex`、`look`、`scene`、`stampArt`、`stampColor`；`CampFriendView/{營地}/layout`（底圖、寵物、家具 gi／gj）、`postcardImg`、`postcard`（只有好友讀得到，安全規則看 `Users/{uid}/activeRoom`）；`FriendProfile`／`RefreshFriendProfiles`／`LoadFriendLayout`／`LoadCampPostcardJpg`
+- 好友真的寵物和底圖：`Scripts/UI/Travel/TravelScreen.CampArt.cs`（`ArtFor`：v2 用真的、舊營地沿用 `PostcardArt.FriendPetTint／FriendSceneTint` 上色）；用在地圖小圈圈、抽好友卡片、好友營地面板、在那邊畫面、護照頭像
+- 在那邊（⑥-3）：`Scripts/UI/Travel/TravelScreen.There.cs`（對方目前空間的底圖，晚上換夜晚版＋`CampMoon.CreateUI` 月亮；家具用底圖座標 `CampGrid.ToBackground` 放在底圖上，和對方營地看到的位置一樣；只在 Phase＝There 打得開）
+- 旅行設定（⑥-5、⑥-1）：`Scripts/UI/Travel/TravelScreen.Settings.cs`（「抽好友」左邊郵票圓鈕 → 面板：營地明信片縮圖＋鉛筆（拍立得寄出模式按「設成營地明信片」）、換一張（選照片面板 `PickMode.CampPostcard`）、被帶走 N 次；郵戳預覽、狗頭／魚頭、6 色）。營地明信片那張照片的拍立得有存檔（哪裡改的都算）就自動換新版：`FirebaseManager.NoteCampPostcardEdited` → 改完 2 秒由存檔的人重畫（`TickCampPostcardRerender`）；資料 `Rooms/{room}/travelSettings`、`campPostcard`、`campPostcardTaken`
+- 郵戳：`PostcardArt.CampStamp`（圓框、外圈營地名、中間 `PostcardSkin.stampDog／stampFish` 線條上色、下面日期）；寄出的明信片記寄出當下的 `stampArt`／`stampColor`，彈出和護照用它蓋；舊資料沒有就用原本的紅色圓郵戳
+- 推播還沒做（App 內通知）；測試用選單 BlockPet/Debug/寄明信片（含「假裝寵物帶回紀念合照」）；地圖截圖 BlockPet/Travel/Snapshot Map
 
-### 送寵物出發（原「畢業」，設計文件 5.18 ②③、5.24 ①-2，2026-12-04）
-- 規則：`Scripts/Economy/GraduationRules.cs`（發起條件、蛋籃空的不能出發、蓋章／不出發／24 小時逾時算同意、新成員從加入時算、剩幾小時、陪伴天數、蛋→品種；測試 `Tests/EditMode/GraduationRulesTests.cs`）；出發留下的蛋 `EggRules.FeedBlocked／SayWait／HatchBreed`（任何人能餵、孵出固定品種）
-- 資料：`Scripts/FirebaseManager.Departure.cs`：`Rooms/{room}/departure`（請求：by、at、eggId、egg、breed、petName、votes、waitFrom）、`eggBasket/{id}`（蛋籃：egg、by、byName、at；以前在商店買的數量也算，顯示「之前買的」）、`departures/{id}`（出發紀錄：圖鑑歷代、每個成員補看送別）；`petState` 新欄位 `eggFrom`、`eggBreed`、`bornAt`、`genStartAt`、`generation`。收尾由任何成員的 App 用 transaction 搶下請求，只有一台寫入：寵物變回蛋、愛心 5 顆、進化清掉、這一代從現在算（`PetCollectionManager` 用時間算起點）、寵物名字清掉（下一代先叫「新蛋」）、蛋籃拿掉那顆、送 `pet_graduate`。時間全用伺服器時間
-- 畫面（設計稿 artifact「送寵物出發」Grad 頁）：`Scripts/UI/Home/DepartureScreen.cs`（蛋籃空的、挑蛋、送行卡、寵物的信、不出發了、出發送別；背包、蛋籃、腳印章、信封是程式畫的示意圖）、`Scripts/UI/Home/DepartureFlow.cs`（首頁跳信、補看送別、取消提示；冒險卡入口 `OpenFromRoomInfo`）；空間資訊的冒險卡與「蛋籃」列 `RoomInfoScreenController.BuildAdventure`；轉盤標籤「準備出發・等你蓋章」與「還有 N 小時」`RoomRingController`；聊天室系統訊息 `ChatMessage.KindSystem`＋`ChatScreenController.BuildSystemMessage`
-- 商店的蛋（森林蛋、城市蛋、星空蛋）買了放進蛋籃（`FirebaseManager.AddEggsToBasket`），不說會孵出什麼
+### 蛋籃（5.24；送寵物出發 2026-12-07 取消，設計 5.18 ②）
+- 送寵物出發已拿掉（`DepartureScreen`、`DepartureFlow`、`GraduationRules`、`FirebaseManager.Departure` 刪除；空間資訊冒險卡、轉盤「準備出發」標籤、出發聊天訊息也拿掉）。舊的 `Rooms/{room}/departure`、`departures` 資料留著、不再讀寫。
+- 資料：`Scripts/FirebaseManager.EggBasket.cs`：`eggBasket/{id}`（egg、by、byName、at；以前在商店買的數量也算，顯示「之前買的」）、`AddEggsToBasket`、`EggName`、`SendSystemMessage`（聊天室系統訊息 `ChatMessage.KindSystem`）；`petState` 欄位 `eggFrom`（"departure"＝任何人能餵、孵出固定品種 `eggBreed`）、`bornAt`、`genStartAt`、`generation`
+- 商店的蛋（小狗蛋 `egg_forest`、星空蛋；2026-12-06 拿掉三花蛋、城市蛋不賣了但舊的照樣孵牧羊犬）買了放進蛋籃，不說會孵出什麼；蛋→品種對照 `EggRules.BreedForEgg`／`IsBasketEgg`（測試在 `PetBreedsTests`）。空間資訊「蛋籃」列顯示顆數。
+- 孵蛋籃的蛋（2026-12-07）：商店買完蛋問「要現在孵嗎？」（「現在孵」／「先放進蛋籃」，`MarketScreenController.AfterEggBought`）；圖鑑右上「蛋籃」鈕（紅色數字＝顆數）打開蛋籃，每顆「孵這顆」（`DexScreen.OpenBasket`）。兩邊都走 `Scripts/UI/Home/BasketHatch.cs` → `FirebaseManager.HatchBasketEgg`：蛋放到第 1 塊地當主角（任何成員餵第一張照片、連點 20 下敲開），原本的主角一塊地時去休息、有空地就搬過去、都滿了問「讓 ○○ 去休息／去商店蓋一塊地」；魚最多 10 隻
+
+### 多隻寵物、多塊地（設計 5.18 ⓪、5.23、5.24，2026-12-07；計畫 `docs/superpowers/plans/2026-12-07-multi-pet-lands.md`）
+- 資料：`Scripts/FirebaseManager.Pets.cs`：`Rooms/{room}/pets/{petId}`、`lands/{landId}`（order、scene、pet）、`schema=2`；舊營地第一次打開時在手機上搬（`EnsureRosterSchema`：p1、l1，買過大草地多給 l2）。主角（第 1 塊地）照舊用 `petState`、`evolution`、`outfit`、`meta/petName`，`petState.petId` 記是哪一隻；換主角 `CallPetOut` 把舊主角存回 pets（愛心凍結）、新主角搬進來；讀寵物用 `PetView`（主角換成即時資料）
+- 規則（純函式）：`Scripts/Economy/PetRosterRules.cs`（最多 5 塊地、魚 10 隻、照片歸屬、空地、叫出來換位置、孵蛋時主角去哪、滑動方向、系統訊息），測試 `PetRosterRulesTests.cs`
+- 首頁切地：`Scripts/UI/Home/LandSwitcher.cs`（兩側白色箭頭、左右滑或點箭頭，整個營地畫面滑過去；陪伴寵物 `CompanionPet` 照家具愛好遊蕩、點了沒反應；主角在別塊地時藏起來）；每塊地的家具 `DecorationManager`（`decorations/{id}/land`，沒寫算 l1；`SetViewLand`、`GridItemsOn`）；每塊地都能在佈置的「環境」換背景（第 1 塊地存 `campScene`，其他存 `lands/{id}/scene`，新蓋的地先是大草地）
+- 只有主角要餵：照片寫 `pet`（`SaveManager.CurrentPetId`、`PhotoMeta.pet`、`CloudPhotoRecord.pet`），進化條只算這隻的照片（`PetCollectionManager.MyPhotos`；超過 100 張照比例 `EvolutionRules.BarFill`）
+- 進化不強制：點寵物照常發牌；進化條滿了右端金色「✦ 進化」（`EvoBarView`），確認視窗 `Scripts/UI/Common/PetDialog.cs`（通用的問題視窗＋提示）
+- 圖鑑：孵出來記一般型（`RecordDexHatch`，不給金幣），進化時移到新格子（`RecordDex` 帶 petId）；在營地上的寵物格子黃框＋「出來玩中」，詳細有「叫牠出來」／「出來玩中・在營地的第 N 塊地」／「換到第 1 塊地」，沒空地問「○○ 也想出來玩！」（`DexScreen.CallOutFlow`）；沒進化的日期寫「還沒進化」
+- 商店大草地：買一次多一塊地（`FirebaseManager.AddLand`，交易、最多 5 塊；沒蓋成退金幣），可以重複買
 
 ### 進化與家具愛好（設計文件 5.17、5.18 ⑤，2026-11-14）
 - 規則：`Scripts/Economy/EvolutionRules.cs`（調色盤、三種型、主色副色、80% 預告句）、`Scripts/Economy/FurnitureLikeRules.cs`（喜歡哪些家具、什麼時候走過去）；測試 `EvolutionRulesTests.cs`、`FurnitureLikeRulesTests.cs`
 - 規則表：`Assets/Resources/Pets/furniture_likes.json`（品種 → 主色／rainbow／juvenile → 家具、互動方式、比重；走過去的機率、停留、冷卻）
 - 資料：`Rooms/{room}/evolution`（`Scripts/FirebaseManager.Evolution.cs`，交易寫入：誰先點誰決定）
-- 畫面：`Scripts/UI/Home/EvolutionFlow.cs`（點寵物／進化條進化、敲光繭 20 下才揭曉（2026-12-06，共用 `Scripts/UI/Home/TapReveal.cs`，節奏規則 `Scripts/Economy/TapRevealRules.cs`、測試 `TapRevealRulesTests.cs`）、補播也要敲、80% 剪影；執行時自動建立）、`Scripts/UI/Home/EvolvedLook.cs`（進化後上主色，暫用）、`Scripts/Hand/HandController.Pet.cs`（「可以進化了！」、預告句、家具旁的泡泡）、`Scripts/UI/TopBar/EvoBarView.cs`（進化後「成長紀錄」）
+- 畫面：`Scripts/UI/Home/EvolutionFlow.cs`（點寵物／進化條進化、敲光繭 20 下才揭曉（2026-12-06，共用 `Scripts/UI/Home/TapReveal.cs`，節奏規則 `Scripts/Economy/TapRevealRules.cs`、測試 `TapRevealRulesTests.cs`）、補播也要敲、80% 剪影；執行時自動建立）、`Scripts/UI/Home/EvolvedLook.cs`（記目前顯示的進化結果、光繭和剪影的顏色；2026-12-06 起不上色）；營地寵物照型換圖在 `Scripts/UI/Home/CampEggView.cs`（`ApplyBreed`）、`Scripts/Hand/HandController.Pet.cs`（「可以進化了！」、預告句、家具旁的泡泡）、`Scripts/UI/TopBar/EvoBarView.cs`（進化後「成長紀錄」）
 - 走去喜歡的家具：`Scripts/Decoration/PetFurnitureVisits.cs`（掛在寵物上，用 `AIController.TryDirectedIdle`）；商店紅愛心在 `MarketScreenController`
 - 測試用：Editor 選單 BlockPet/Debug/進化（`Assets/Editor/Pets/EvolutionDebugMenu.cs`：模擬 80%、滿 100 張三種型、清掉進化結果）
 
@@ -215,15 +240,21 @@
 - 主要 Prefab：無
 - 主要腳本：`Scripts/Haptics.cs`、`Scripts/ShareText.cs`；原生程式在 `Assets/Plugins/iOS/`
 
+### iOS 啟動（UIScene）
+- Scene：無（只在 iOS 實機）
+- 主要 Prefab：無
+- 主要腳本：`Assets/Plugins/iOS/BlockPetSceneDelegate.mm`（場景事件轉給 UnityAppController）；`Assets/Editor/iOSScenePostBuild.cs`（Info.plist 加場景設定、Unity 改成場景作用中才初始化）。2026-12-07 起 Xcode 27 編譯的 App 沒有 UIScene 會啟動失敗
+
 ### 測試
 - Scene：無
-- 主要腳本：`Assets/Tests/EditMode/`（`BlockPet.Tests.EditMode.asmdef`，引用 `BlockPet.Economy`、`BlockPet.Travel`、`BlockPet.Home`、`BlockPet.Polaroid`、`BlockPet.Outfit`、`BlockPet.CampGrid`、`BlockPet.Data`）：`PhotoSyncTests.cs`（照片下載、跑錯營地）、`ChatFeedTests.cs`（聊天讀取）、`AnalyticsEventsTests.cs`（Analytics 事件）、`RoomCleanupTests.cs`（營地列表善後、跑錯營地照片、寵物走路範圍）、`PetBreedsTests.cs`（品種、開蛋）、`TapRevealRulesTests.cs`（敲開揭曉的次數與節奏）、`EvolutionRulesTests.cs`、`FurnitureLikeRulesTests.cs`、`CampGridRulesTests.cs`、`CampSceneRulesTests.cs`、`SampleTest.cs`、`EconomyRulesTests.cs`（經濟規格第 2 節驗收條件）、`WantScheduleTests.cs`（現在想吃時段）、`DexRulesTests.cs`（圖鑑規則）、`TravelMapGenTests.cs`（旅行地圖生成，期望值用設計稿原程式算）、`CampFriendRulesTests.cs`（地圖格子）、`PostcardRulesTests.cs`（寄明信片）、`TripRulesTests.cs`（旅行時間與階段）、`StickerRulesTests.cs`（首頁照片貼紙）、`PolaroidRulesTests.cs`（拍立得規則與濾鏡）、`OutfitRulesTests.cs`（穿搭部位、限定月份、商店狀態）；執行 `scripts/run-tests.sh`
+- 主要腳本：`Assets/Tests/EditMode/`（`BlockPet.Tests.EditMode.asmdef`，引用 `BlockPet.Economy`、`BlockPet.Travel`、`BlockPet.Home`、`BlockPet.Polaroid`、`BlockPet.Outfit`、`BlockPet.CampGrid`、`BlockPet.Data`）：`PhotoSyncTests.cs`（照片下載、跑錯營地）、`ChatFeedTests.cs`（聊天讀取）、`AnalyticsEventsTests.cs`（Analytics 事件）、`RoomCleanupTests.cs`（營地列表善後、跑錯營地照片、寵物走路範圍）、`PetBreedsTests.cs`（品種、開蛋）、`TapRevealRulesTests.cs`（敲開揭曉的次數與節奏）、`EvolutionRulesTests.cs`、`FurnitureLikeRulesTests.cs`、`CampGridRulesTests.cs`、`CampSceneRulesTests.cs`、`SampleTest.cs`、`EconomyRulesTests.cs`（經濟規格第 2 節驗收條件）、`WantScheduleTests.cs`（現在想吃時段）、`DexRulesTests.cs`（圖鑑規則）、`TravelMapGenTests.cs`（旅行地圖生成，期望值用設計稿原程式算）、`CampFriendRulesTests.cs`（地圖格子）、`PostcardRulesTests.cs`（寄明信片）、`TripRulesTests.cs`（旅行時間與階段）、`StickerRulesTests.cs`（首頁照片貼紙）、`PolaroidRulesTests.cs`（拍立得規則與濾鏡）、`OutfitRulesTests.cs`（穿搭部位、限定月份、商店狀態）、`PetRosterRulesTests.cs`（多寵物、多塊地）；執行 `scripts/run-tests.sh`
 
 ## 規劃中、專案裡找不到程式的功能
 
 | 功能 | 狀態 |
 |---|---|
-| 抽蛋、蛋籃（5.24 ①～⑥） | 沒做；商店寵物蛋分頁只能直接買指定的蛋，買了沒地方用 |
+| 抽蛋（5.24 機率池、保底） | 沒做；商店的蛋是指定品種，買了放蛋籃、可以孵（2026-12-07） |
+| 每人免費 3 個空間、付費解鎖空間格（5.24 ⑧） | 沒做（價格待定） |
 | 營地數量上限與付費解鎖（5.18 ①、5.24 ⑧） | 沒做 |
 | 特殊反應（5.2：派對、殭屍、過胖、拉肚子、每日活動） | 沒做 |
 | 推播 | 沒做（有 `Editor/com.unity.mobile.notifications` 設定資料夾；設定頁通知開關只存在手機）；目前只有 App 內通知 |

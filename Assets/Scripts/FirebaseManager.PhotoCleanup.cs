@@ -50,7 +50,7 @@ public partial class FirebaseManager
             done?.Invoke(scan);
         }
 
-        roomsRef.GetValueAsync().ContinueWith(t =>
+        roomsRef.GetOnceAsync().ContinueWith(t =>
         {
             var ids = new List<string>();
             if (t.IsCompleted && !t.IsFaulted && !t.IsCanceled && t.Result != null)
@@ -70,7 +70,7 @@ public partial class FirebaseManager
         string roomId = ids[index];
         void Next() => ScanRoom(ids, index + 1, scan, log, finish);
 
-        dbRef.Child("Rooms").Child(roomId).Child("SharedPhotos").GetValueAsync().ContinueWith(t =>
+        dbRef.Child("Rooms").Child(roomId).Child("SharedPhotos").GetOnceAsync().ContinueWith(t =>
         {
             var old = new Dictionary<string, string>();
             int alreadyNew = 0;
@@ -91,7 +91,7 @@ public partial class FirebaseManager
                 scan.alreadyNew += alreadyNew;
                 if (old.Count == 0) { log?.Invoke($"營地 {roomId}：沒有舊欄位（新格式 {alreadyNew} 筆）"); Next(); return; }
 
-                dbRef.Child(PhotoBlobsNode).Child(roomId).GetValueAsync().ContinueWith(tb =>
+                dbRef.Child(PhotoBlobsNode).Child(roomId).GetOnceAsync().ContinueWith(tb =>
                 {
                     bool bok = tb.IsCompleted && !tb.IsFaulted && !tb.IsCanceled && tb.Result != null;
                     var list = new List<string>();

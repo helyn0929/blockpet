@@ -78,8 +78,7 @@ namespace BlockPet.UI.Home
             ApplyBreed(fb);
             // 進營地時寵物狀態還沒載入：先不顯示寵物（不然會先閃一下預設的狗，再變成蛋或魚，2026-11-30 修）
             bool loading = fb != null && !string.IsNullOrEmpty(fb.RoomId) && !fb.HasRoomPetState;
-            // 出發畫面自己畫了寵物（揹背包、說話）：營地上的先藏起來，免得兩隻（2026-12-04）
-            float alpha = _showing || loading || DepartureScreen.HidesCampPet ? 0f : 1f;
+            float alpha = _showing || loading ? 0f : 1f;
             if (!Mathf.Approximately(_pet.color.a, alpha)) { var c = _pet.color; c.a = alpha; _pet.color = c; }
             if (!_showing || _egg == null) return;
 
@@ -90,16 +89,25 @@ namespace BlockPet.UI.Home
         }
 
         int _appliedBreed = -1;
+        string _appliedLook;
 
-        /// <summary>營地寵物的圖照品種換（PetBreedArt；找不到品種圖就留原本的圖）。</summary>
+        /// <summary>
+        /// 營地寵物的圖照品種和進化的型換（PetBreedArt；找不到圖就留原本的圖）。
+        /// 進化的型看 EvolvedLook.Record：進化動畫播完才換樣子（2026-12-06 牧羊犬照型換圖）。
+        /// </summary>
         void ApplyBreed(FirebaseManager fb)
         {
             if (fb == null || !fb.HasRoomPetState) return;
             int breed = fb.CurrentBreed;
-            if (breed == _appliedBreed) return;
+            var evolved = GetComponent<EvolvedLook>();
+            string look = evolved != null && evolved.Record != null ? evolved.Record.type : null;
+            if (breed == _appliedBreed && look == _appliedLook) return;
+            bool breedChanged = breed != _appliedBreed;
             _appliedBreed = breed;
-            var sprite = BlockPet.UI.PetBreedArt.For(breed);
+            _appliedLook = look;
+            var sprite = BlockPet.UI.PetBreedArt.ForLook(breed, look);
             if (sprite != null) _pet.sprite = sprite;
+            if (!breedChanged) return;
             var ai = GetComponent<AIController>();
             if (ai != null) ai.SetSwimming(PetBreeds.Kind(breed) == PetBreeds.Fish); // 魚用游的
             OnBreedApplied?.Invoke(breed);

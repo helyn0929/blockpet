@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace BlockPet.Feed
 {
-    /// <summary>圖鑑的一格＝進化的一種型：彩虹型、極致型、進化型（設計文件 5.17 ②、5.23 ①；2026-11-05 從 7 格改成 3 格）。</summary>
+    /// <summary>圖鑑的一格＝進化的一種型：一般型、極致型、彩虹型（設計文件 5.17 ②、5.23 ①；2026-11-05 從 7 格改成 3 格；2026-12-06 進化型改名一般型、順序改成一般、極致、彩虹，key 不變）。</summary>
     public class DexForm
     {
         public string key;
@@ -27,6 +27,8 @@ namespace BlockPet.Feed
         /// <summary>季節限定：顯示「季節限定」標籤；還沒有時說明開放期間。</summary>
         public bool seasonal;
         public string seasonNote;
+        /// <summary>這個系列三格自己的名字（照 DexRules.Forms 的順序：一般、極致、彩虹）；沒設就用型的名字。</summary>
+        public string[] formNames;
     }
 
     /// <summary>圖鑑裡的一筆紀錄＝營地的一代寵物（進化那一刻記下）。</summary>
@@ -40,10 +42,14 @@ namespace BlockPet.Feed
         public int days;
         /// <summary>進化時的調色盤：五大類（美食、自然、城市、生活人物、寵物）各佔幾 %。</summary>
         public int[] palette = new int[5];
+        /// <summary>是哪一隻寵物（pets/{petId}，2026-12-07 起有；舊紀錄沒有）。</summary>
+        public string pet;
+        /// <summary>還沒進化（孵出來就記在一般型那一格，2026-12-07）：evolvedAt 是 0。</summary>
+        public bool NotEvolved => evolvedAt <= 0;
     }
 
     /// <summary>
-    /// 圖鑑規則（設計文件 5.23；docs/dex/dex_spec.json）：營地共用一本、分系列、每系列 3 格（彩虹型、極致型、進化型，沒有稀有）、進化那一刻記。
+    /// 圖鑑規則（設計文件 5.23；docs/dex/dex_spec.json）：營地共用一本、分系列、每系列 3 格（一般型、極致型、彩虹型，沒有稀有）、進化那一刻記。
     /// 系列目前照設計稿先放 BowBow、貓咪、兔子、萬聖節（2026-11-05 定）；之後有正式品種時改這裡的清單。
     /// 獎勵數字在 <see cref="EconomyRules"/>。
     /// </summary>
@@ -52,7 +58,7 @@ namespace BlockPet.Feed
         public const int CellsPerSeries = 3;
 
         /// <summary>
-        /// 遊戲還沒有品種系統：現在的寵物都算 BowBow（2026-11-05 定），所以每個營地一開始就有 BowBow 這個系列（7 格剪影）。
+        /// 現在的寵物都記在牧羊犬系列（id 還是 bowbow，舊紀錄不用搬；2026-12-06 改名），每個營地一開始就有這個系列。
         /// 之後有品種系統時改成看營地養過哪些品種。
         /// </summary>
         public const string DefaultSeries = "bowbow";
@@ -65,9 +71,9 @@ namespace BlockPet.Feed
 
         public static readonly DexForm[] Forms =
         {
-            new DexForm { key = Rainbow, name = "彩虹型", how = "五種照片都要餵，而且不要偏一種：最多的顏色不到 30%。" },
+            new DexForm { key = Evolved, name = "一般型", how = "有兩、三種照片餵得比較多，就會變成這樣，最常見。" },
             new DexForm { key = Extreme, name = "極致型", how = "專心餵同一種照片，讓一種顏色超過一半。哪一種都可以，偏的顏色不同，樣子也不一樣。" },
-            new DexForm { key = Evolved, name = "進化型", how = "有兩、三種照片餵得比較多，就會變成這樣，最常見。" },
+            new DexForm { key = Rainbow, name = "彩虹型", how = "五種照片都要餵，而且不要偏一種：最多的顏色不到 30%。" },
         };
 
         public const string Rainbow = "rainbow", Extreme = "extreme", Evolved = "evolved";
@@ -97,15 +103,44 @@ namespace BlockPet.Feed
 
         public static readonly DexSeries[] Series =
         {
-            new DexSeries { id = "bowbow",    name = "BowBow 系列", shortName = "BowBow", eggName = "BowBow 蛋", iconBg = "#FCE7A6", eggLine = "#F29A3A" },
+            new DexSeries { id = "bowbow",    name = "牧羊犬系列",  shortName = "牧羊犬", eggName = "小狗蛋", iconBg = "#FCE7A6", eggLine = "#F29A3A",
+                              formNames = new[] { "黑白牧羊犬", "茶色牧羊犬", "隕石牧羊犬" } }, // 2026-12-06 使用者決定
             new DexSeries { id = "cat",       name = "貓咪系列",    shortName = "貓咪",   eggName = "貓咪蛋",    iconBg = "#F6E2F4", eggLine = "#D78AD0" },
             new DexSeries { id = "rabbit",    name = "兔子系列",    shortName = "兔子",   eggName = "兔子蛋",    iconBg = "#E3EED9", eggLine = "#6FA45F" },
             new DexSeries { id = "halloween", name = "萬聖節系列",  shortName = "萬聖節", eggName = "萬聖節蛋",  iconBg = "#FFE3C7", eggLine = "#E86B4F", seasonal = true, seasonNote = "10/15～11/15 才抽得到萬聖節蛋" },
         };
 
+        /// <summary>孵出來記在哪一格（2026-12-07：沒有幼年，沒進化的就是一般型）。</summary>
+        public const string HatchForm = Evolved;
+
+        /// <summary>
+        /// 進化時這隻寵物原本那筆紀錄怎麼辦（2026-12-07）：進化成別的型就從原本那格移過去（回 true）；
+        /// 進化成一般型就留在原格、只更新（回 false）。
+        /// </summary>
+        public static bool EvolveMovesRecord(string fromForm, string toForm) =>
+            !string.IsNullOrEmpty(fromForm) && fromForm != toForm;
+
         public static DexForm Form(string key) => Array.Find(Forms, f => f.key == key);
         public static DexSeries FindSeries(string id) => Array.Find(Series, s => s.id == id);
         public static int FormIndex(string key) => Array.FindIndex(Forms, f => f.key == key);
+
+        /// <summary>格子上的名字：系列有自己的名字（牧羊犬：黑白、茶色、隕石）就用，沒有用型的名字；不認得的型回空字串。</summary>
+        public static string FormName(DexSeries s, string key)
+        {
+            int i = FormIndex(key);
+            if (i < 0) return "";
+            if (s != null && s.formNames != null && i < s.formNames.Length && !string.IsNullOrEmpty(s.formNames[i])) return s.formNames[i];
+            return Forms[i].name;
+        }
+
+        /// <summary>詳細的標題：有自己名字的系列只寫名字（「黑白牧羊犬」），其他是「型 系列」（「彩虹型 貓咪」）。</summary>
+        public static string FullName(DexSeries s, string key)
+        {
+            int i = FormIndex(key);
+            if (i < 0) return "";
+            bool own = s != null && s.formNames != null && i < s.formNames.Length && !string.IsNullOrEmpty(s.formNames[i]);
+            return own ? s.formNames[i] : Forms[i].name + (s != null ? " " + s.shortName : "");
+        }
 
         /// <summary>
         /// 收滿一個系列的獎勵：免費抽一次寵物蛋（設計文件 5.23 ①，2026-11-05 定案）。

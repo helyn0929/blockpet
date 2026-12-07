@@ -10,7 +10,7 @@ namespace BlockPet.UI.Chat
 {
     /// <summary>
     /// 營地聊天室（設計稿「聊天室與相簿」Chat.dc.html、ChatMenu、ChatReply）：
-    /// - 頂部：返回、寵物頭像、空間名稱、「N 位成員・一起養 寵物」、相簿。
+    /// - 頂部：返回、寵物頭像、空間名稱、「N 位成員・一起養 寵物」（右上相簿鈕 2026-12-07 拿掉）。
     /// - 訊息由舊到新、最新在最下面；自己的黃色靠右，別人的米白靠左（頭像＋名字）；跨日加日期。
     /// - 餵食照片也會出現（「餵了 寵物 一張照片」，FirebaseManager 存照片時自動發）。
     /// - 訊息下方是 emoji（點一下按／取消）；點訊息：上方 emoji 列、下方「回覆／複製／收回（只有自己的）」。
@@ -802,17 +802,12 @@ namespace BlockPet.UI.Chat
             preview.anchoredPosition = new Vector2(mine ? w - preview.sizeDelta.x : 0f, -y);
             y += preview.sizeDelta.y + 8f;
 
-            // 回覆／複製／收回
+            // 回覆／複製（「收回」2026-12-07 使用者決定拿掉：聊天室不能收回訊息）
             var items = new List<(string label, Color color, Action act)>
             {
                 ("回覆", Ink, () => { SetReply(e.key); CloseMenu(); _input.ActivateInputField(); }),
                 ("複製", Ink, () => { GUIUtility.systemCopyBuffer = e.msg.message ?? ""; CloseMenu(); Toast("已複製"); }),
             };
-            if (mine) items.Add(("收回", Red, () =>
-            {
-                CloseMenu();
-                FirebaseManager.Instance?.RecallChatMessage(e.key, ok => { if (!ok && this != null) Toast("收回失敗，請再試一次"); });
-            }));
             var menu = Place(_menuBox, "Menu", 0, y, 200, items.Count * 48f);
             UIShapes.AddShadow(menu, new Color(0, 0, 0, 0.25f), 16, 20, 8);
             UIShapes.AddRounded(Place(menu, "Fill", 0, 0, 200, items.Count * 48f).gameObject, Card, 16).raycastTarget = false;
@@ -923,12 +918,6 @@ namespace BlockPet.UI.Chat
         {
             if (pageManager == null) pageManager = FindObjectOfType<PageManager>(true);
             pageManager?.ShowHomePage();
-        }
-
-        void OpenAlbum()
-        {
-            if (pageManager == null) pageManager = FindObjectOfType<PageManager>(true);
-            pageManager?.ShowAlbumFromChat();
         }
 
         void Toast(string msg)
@@ -1046,7 +1035,7 @@ namespace BlockPet.UI.Chat
 
             // 第一行營地名稱 16 Black；第二行「N 位成員・一起養 寵物名」11 Bold #8A6A4E（RefreshHeader 填）。
             // 文字框高度要比字的行高高，不然 TMP 的「…」截斷會把整行藏起來（之前名稱是空的就是這個原因）
-            float textW = DesignW - 12f - 44f - 8f - 116f;
+            float textW = DesignW - 12f - 116f; // 相簿鈕拿掉，名字可以寫到右邊
             _roomName = Label(row, 116, 9, textW, 25, "", 16, Ink, TextAlignmentOptions.Left);
             _roomName.enableWordWrapping = false;
             _roomName.overflowMode = TextOverflowModes.Ellipsis;
@@ -1054,32 +1043,7 @@ namespace BlockPet.UI.Chat
             _roomSub.enableWordWrapping = false;
             _roomSub.overflowMode = TextOverflowModes.Ellipsis;
 
-            // 相簿鈕：首頁 v9 底部相簿的「拍立得疊」線條圖示 26，#3A2E22，沒有底、加白光（同首頁上方圖示）；點擊範圍 44 × 44
-            var album = Place(row, "Album", DesignW - 12f - 44f, 10, 44, 44);
-            var hit = album.gameObject.AddComponent<Image>();
-            hit.color = new Color(1, 1, 1, 0);
-            var albumSprite = BlockPet.UI.Home.Home9Skin.Load()?.iconAlbum;
-            var glowSprite = albumSprite != null ? BlockPet.UI.Home.Home9TopIcons.Glow(albumSprite) : null;
-            if (glowSprite != null)
-            {
-                float gk = 26f / albumSprite.rect.width;
-                var glow = Place(album, "Glow", 0, 0, glowSprite.rect.width * gk, glowSprite.rect.height * gk);
-                glow.anchorMin = glow.anchorMax = glow.pivot = new Vector2(0.5f, 0.5f);
-                glow.anchoredPosition = Vector2.zero;
-                var gi = glow.gameObject.AddComponent<Image>();
-                gi.sprite = glowSprite;
-                gi.raycastTarget = false;
-            }
-            var icon = Place(album, "Icon", 9, 9, 26, 26).gameObject.AddComponent<Image>();
-            icon.sprite = albumSprite;
-            icon.color = Color.white; // 圖示本身就是 #3A2E22（上色是乘上去的，用白色保持原色）
-            icon.preserveAspect = true;
-            icon.raycastTarget = false;
-            icon.enabled = albumSprite != null;
-            var ab = album.gameObject.AddComponent<Button>();
-            ab.targetGraphic = hit;
-            ab.transition = Selectable.Transition.None;
-            ab.onClick.AddListener(OpenAlbum);
+            // 右上相簿鈕 2026-12-07 使用者決定拿掉（相簿和聊天室不再互相跳）
         }
 
         void BuildMessagesArea()

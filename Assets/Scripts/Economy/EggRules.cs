@@ -8,6 +8,22 @@ namespace BlockPet.Feed
     {
         public const string EggValue = "egg";
 
+        /// <summary>
+        /// 蛋籃的蛋 → 品種（PetBreeds；2026-12-04：小狗蛋、城市蛋＝牧羊犬（2026-12-06 改），星空蛋＝小丑魚；畫面上不說）。
+        /// 2026-12-07 從 GraduationRules 搬過來（送寵物出發取消）。
+        /// </summary>
+        static readonly System.Collections.Generic.Dictionary<string, int> EggBreeds = new System.Collections.Generic.Dictionary<string, int>
+        {
+            ["egg_forest"] = 0,
+            ["egg_city"] = 0, // 2026-12-06：茶色牧羊犬改成極致型的樣子，城市蛋也孵牧羊犬
+            ["egg_star"] = 2,
+        };
+
+        public static bool IsBasketEgg(string eggType) => eggType != null && EggBreeds.ContainsKey(eggType);
+
+        /// <summary>這種蛋孵出的品種；不認得回 -1。</summary>
+        public static int BreedForEgg(string eggType) => eggType != null && EggBreeds.TryGetValue(eggType, out int b) ? b : -1;
+
         public static bool IsEgg(string egg) => egg == EggValue;
 
         /// <summary>開蛋時 transaction 用：還是蛋就寫入抽到的品種；已經孵化（別台手機先開了）就沿用現有的，不重抽。</summary>
@@ -39,7 +55,6 @@ namespace BlockPet.Feed
         public static bool SayWait(bool loaded, bool isEgg, bool ownerKnown, bool isOwner, bool anyoneCanHatch) =>
             !anyoneCanHatch && SayWait(loaded, isEgg, ownerKnown, isOwner);
 
-        /// <summary>孵出的品種：蛋有固定品種（出發留下的蛋）就用它，不然用抽的（新營地）。</summary>
         /// <summary>敲蛋敲到一半離開（2026-12-06）：回首頁要不要再播開蛋畫面——寵物狀態讀到了、已經孵化、還是那一隻。</summary>
         public static bool ShowPendingHatch(bool loaded, bool isEgg, int pendingBreed, int currentBreed) =>
             loaded && !isEgg && pendingBreed >= 0 && pendingBreed == currentBreed;
@@ -48,6 +63,7 @@ namespace BlockPet.Feed
         public static bool PendingHatchStale(bool loaded, bool isEgg, int pendingBreed, int currentBreed) =>
             loaded && (isEgg || pendingBreed != currentBreed);
 
+        /// <summary>孵出的品種：蛋有固定品種（蛋籃的蛋）就用它，不然用抽的（新營地）。</summary>
         public static int HatchBreed(int fixedBreed, int rolled) =>
             fixedBreed >= 0 && fixedBreed < PetBreeds.Count ? fixedBreed : rolled;
 

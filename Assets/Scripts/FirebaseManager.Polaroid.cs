@@ -97,7 +97,7 @@ public partial class FirebaseManager
         {
             bool ok = !t.IsFaulted && !t.IsCanceled;
             if (!ok) Debug.LogWarning("[FirebaseManager] 存拍立得樣式失敗：" + t.Exception?.GetBaseException().Message);
-            lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => done?.Invoke(ok));
+            lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => { if (ok) NoteCampPostcardEdited(fileName); done?.Invoke(ok); });
         });
     }
 
@@ -115,6 +115,7 @@ public partial class FirebaseManager
         {
             if (t.IsFaulted) Debug.LogWarning("[FirebaseManager] 貼貼紙失敗：" + t.Exception?.GetBaseException().Message);
         });
+        NoteCampPostcardEdited(fileName);
         return s.id;
     }
 
@@ -124,6 +125,16 @@ public partial class FirebaseManager
         var node = PolaroidNode(fileName);
         if (node == null || string.IsNullOrEmpty(id)) return;
         node.Child("stickers").Child(id).UpdateChildrenAsync(new Dictionary<string, object> { { "x", (double)x }, { "y", (double)y } });
+        NoteCampPostcardEdited(fileName);
+    }
+
+    /// <summary>兩指縮放完自己的貼紙：寫回倍率和新的左上位置（縮放時中心不動，2026-12-07）。</summary>
+    public void ResizePolaroidSticker(string fileName, string id, float x, float y, float scale)
+    {
+        var node = PolaroidNode(fileName);
+        if (node == null || string.IsNullOrEmpty(id)) return;
+        node.Child("stickers").Child(id).UpdateChildrenAsync(new Dictionary<string, object> { { "x", (double)x }, { "y", (double)y }, { "scale", (double)scale } });
+        NoteCampPostcardEdited(fileName);
     }
 
     /// <summary>撕掉貼紙。</summary>
@@ -132,6 +143,7 @@ public partial class FirebaseManager
         var node = PolaroidNode(fileName);
         if (node == null || string.IsNullOrEmpty(id)) return;
         node.Child("stickers").Child(id).RemoveValueAsync();
+        NoteCampPostcardEdited(fileName);
     }
 
     // ─── 首頁最新照片貼紙的畫框（2026-11-26）：和上面看拍立得畫面的監聽分開，兩邊不互相換掉 ───
@@ -184,28 +196,47 @@ public partial class FirebaseManager
         TraceListen("GetAllPolaroids");
         var result = new Dictionary<string, (PolaroidStyle, List<PolaroidSticker>)>();
         if (dbRef == null || string.IsNullOrEmpty(_roomId)) { done?.Invoke(result); return; }
-        RoomRoot().Child("polaroid").GetValueAsync().ContinueWith(t =>
+        RoomRoot().Child("polaroid").GetOnceAsync().ContinueWith(t =>
         {
             if (t.IsCompleted && !t.IsFaulted && t.Result != null && t.Result.Exists)
                 foreach (var photo in t.Result.Children)
                 {
-                    var style = new PolaroidStyle();
-                    var st = photo.Child("style");
-                    if (st.Exists) try { style = JsonUtility.FromJson<PolaroidStyle>(st.GetRawJsonValue()) ?? style; } catch { }
-                    var stickers = new List<PolaroidSticker>();
-                    foreach (var c in photo.Child("stickers").Children)
-                        try
-                        {
-                            var sk = JsonUtility.FromJson<PolaroidSticker>(c.GetRawJsonValue());
-                            if (sk == null || string.IsNullOrEmpty(sk.kind)) continue;
-                            sk.id = c.Key;
-                            stickers.Add(sk);
-                        }
-                        catch { }
-                    stickers.Sort((a, b) => a.at != b.at ? a.at.CompareTo(b.at) : string.CompareOrdinal(a.id, b.id));
+                    ReadPolaroidSnap(photo, out var style, out var stickers);
                     result[photo.Key] = (style, stickers);
                 }
             lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => done?.Invoke(result));
         });
+    }
+
+    /// <summary>讀一張照片的拍立得資料（營地明信片自動換新版用）。done 主執行緒；沒資料是預設樣式、沒有貼紙。</summary>
+    public void GetPolaroid(string fileName, Action<PolaroidStyle, List<PolaroidSticker>> done)
+    {
+        var node = PolaroidNode(fileName);
+        if (node == null) { done?.Invoke(new PolaroidStyle(), new List<PolaroidSticker>()); return; }
+        node.GetOnceAsync().ContinueWith(t =>
+        {
+            PolaroidStyle style = new PolaroidStyle();
+            List<PolaroidSticker> stickers = new List<PolaroidSticker>();
+            if (t.IsCompleted && !t.IsFaulted && t.Result != null && t.Result.Exists) ReadPolaroidSnap(t.Result, out style, out stickers);
+            lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => done?.Invoke(style, stickers));
+        });
+    }
+
+    static void ReadPolaroidSnap(DataSnapshot photo, out PolaroidStyle style, out List<PolaroidSticker> stickers)
+    {
+        style = new PolaroidStyle();
+        var st = photo.Child("style");
+        if (st.Exists) try { style = JsonUtility.FromJson<PolaroidStyle>(st.GetRawJsonValue()) ?? style; } catch { }
+        stickers = new List<PolaroidSticker>();
+        foreach (var c in photo.Child("stickers").Children)
+            try
+            {
+                var sk = JsonUtility.FromJson<PolaroidSticker>(c.GetRawJsonValue());
+                if (sk == null || string.IsNullOrEmpty(sk.kind)) continue;
+                sk.id = c.Key;
+                stickers.Add(sk);
+            }
+            catch { }
+        stickers.Sort((a, b) => a.at != b.at ? a.at.CompareTo(b.at) : string.CompareOrdinal(a.id, b.id));
     }
 }

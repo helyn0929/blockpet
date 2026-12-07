@@ -20,6 +20,8 @@ namespace BlockPet.Travel
         public int unlockSlots = 1;
         /// <summary>按「加好友」後，對方多久沒確認就失效（小時，暫定 24）。</summary>
         public int confirmExpireHours = 24;
+        /// <summary>寵物寄完明信片回到家，每一趟給營地幾金幣（設計文件 5.21 ⑥-2，2026-12-07 定案 5）。</summary>
+        public int tripCoins = 5;
     }
 
     /// <summary>抽好友時看得到的營地資料（設計文件 5.21 ①：只有營地名稱和寵物，不顯示真名、照片、帳號）。</summary>
@@ -37,12 +39,45 @@ namespace BlockPet.Travel
         public string country;
         /// <summary>最後一次更新（伺服器時間 ms）。</summary>
         public long at;
+
+        // ─── 2026-12-07（設計文件 5.21 ⑥-4）：對方真的寵物和營地、郵戳。v＜2 的舊營地沒有這些，沿用舊的顯示方式 ───
+        /// <summary>資料版本；2＝有下面這些欄位。</summary>
+        public int v;
+        /// <summary>寵物品種代碼（PetBreeds：0 牧羊犬、2 小丑魚）；-1＝還是蛋。</summary>
+        public int petIndex = -1;
+        /// <summary>進化型（DexRules 的 key：evolved／extreme／rainbow）；空字串＝還沒進化。</summary>
+        public string look;
+        /// <summary>營地目前那個空間的底圖代碼（CampGrid.sceneId：forest、meadow、aquarium…）。</summary>
+        public string scene;
+        /// <summary>郵戳圖案（dog／fish）和顏色（#RRGGBB）。</summary>
+        public string stampArt, stampColor;
+    }
+
+    /// <summary>
+    /// 只給好友看的營地擺設（CampFriendView/{營地}/layout，設計文件 5.21 ⑥-3、⑥-4）：在那邊畫面用。
+    /// 陌生營地（抽好友時）讀不到；安全規則照「讀的人目前所在的營地是不是這個營地的好友」判斷。
+    /// </summary>
+    [Serializable]
+    public class CampLayout
+    {
+        public string scene;
+        public int petIndex = -1;
+        public string look;
+        public List<CampLayoutItem> items = new List<CampLayoutItem>();
+        public long at;
+    }
+
+    [Serializable]
+    public class CampLayoutItem
+    {
+        public string item;
+        public int gi, gj;
     }
 
     /// <summary>
     /// 寄明信片的規則（設計文件 5.21，2026-11-08；docs/postcard/postcard_spec.json）：
     /// 抽好友的次數與價格、好友上限與解鎖、配對（最常拍的類別一樣優先、國家隨機、已是好友／封鎖過的不會再抽到）、
-    /// 等確認的期限、寵物回家帶回風景明信片、郵票與郵戳的字。全部用伺服器時間算。
+    /// 等確認的期限、寵物回家結算（金幣＋紀念合照）、郵票與郵戳的字。全部用伺服器時間算。
     /// </summary>
     public static class PostcardRules
     {
@@ -119,13 +154,48 @@ namespace BlockPet.Travel
         // ─── 明信片 ────────────────────────────────────────────────────
 
         /// <summary>
-        /// 寵物回到家了、還沒帶回紀念：要帶回一張對方營地的風景明信片（2026-11-08 使用者決定拿掉回寄，各寄各的；
-        /// 寵物每趟回家都帶一張對方營地的風景明信片當紀念）。
+        /// 寵物回到家了、這一趟還沒結算：要給金幣（每趟 5）＋對方有營地明信片就帶回紀念合照（設計文件 5.21 ⑥-2，2026-12-07；
+        /// 取代原本的風景明信片）。一趟只結算一次（sent.replied 用交易佔住）。
         /// </summary>
-        public static bool SceneryDue(long homeAt, long now, bool alreadyBrought) =>
-            !alreadyBrought && homeAt > 0 && now >= homeAt;
+        public static bool HomeDue(long homeAt, long now, bool alreadySettled) =>
+            !alreadySettled && homeAt > 0 && now >= homeAt;
 
         /// <summary>地圖大頭針右上的小郵票：寄過一次只有郵票，兩次以上「×N」。</summary>
+        // ─── 郵戳、營地公開資料（2026-12-07，設計文件 5.21 ⑥-5）────────────────
+
+        public const string StampDog = "dog", StampFish = "fish";
+        /// <summary>郵戳可以選的 6 色（2026-12-07 使用者選「印泥色」）；第一個是預設郵戳紅。</summary>
+        public static readonly string[] StampColors = { "#C93C32", "#2F4A7A", "#3F7A4A", "#8A5A2B", "#6E4A8E", "#2E2A26" };
+        public static string DefaultStampColor => StampColors[0];
+
+        /// <summary>預設圖案＝營地目前寵物的種類（設計【未定】暫用：牧羊犬→狗頭、小丑魚→魚）。kind＝PetBreeds.Kind（dog／fish）。</summary>
+        public static string DefaultStampArt(string petKind) => petKind == StampFish ? StampFish : StampDog;
+
+        /// <summary>存的圖案不認得就用預設。</summary>
+        public static string StampArtOr(string art, string petKind) => art == StampDog || art == StampFish ? art : DefaultStampArt(petKind);
+
+        /// <summary>存的顏色不在 6 色裡就用預設紅。</summary>
+        public static string StampColorOr(string color) => Array.IndexOf(StampColors, color) >= 0 ? color : DefaultStampColor;
+
+        /// <summary>郵戳外圈的營地名最多幾個字（2026-12-07 使用者決定）。</summary>
+        public const int StampNameMax = 8;
+
+        /// <summary>郵戳外圈的營地名：超過 8 個字留前 8 個字＋「…」；沒名字寫「營地」。</summary>
+        public static string StampName(string camp)
+        {
+            if (string.IsNullOrEmpty(camp)) return "營地";
+            return camp.Length > StampNameMax ? camp.Substring(0, StampNameMax) + "…" : camp;
+        }
+
+        /// <summary>營地資料是不是新版（有真的寵物和底圖）；舊營地沿用舊的顯示方式（2026-12-07 先不處理）。</summary>
+        public static bool HasRealLook(CampProfile p) => p != null && p.v >= 2;
+
+        /// <summary>紀念合照上我們寵物貼圖的寬度＝照片寬的幾分之幾（設計【未定】約 1/3，看實際畫面調）。</summary>
+        public const float MemorialPetFraction = 1f / 3f;
+
+        /// <summary>在那邊畫面只有寵物待在對方營地的時候能打開（送到之後、離開之前）。</summary>
+        public static bool CanViewThere(long arriveAt, long leaveAt, long now) => arriveAt > 0 && now >= arriveAt && now < leaveAt;
+
         public static string StampLabel(int times) => times > 1 ? "×" + times : "";
 
         /// <summary>郵戳下面的日期（台灣時間 yyyy.MM.dd）。</summary>

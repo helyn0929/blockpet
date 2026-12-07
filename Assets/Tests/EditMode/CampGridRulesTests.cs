@@ -11,6 +11,47 @@ namespace BlockPet.Tests
         static readonly Vector2 O = new Vector2(205, 370); // 設計稿 OX, OY
 
         [Test]
+        public void 底圖等比填滿螢幕_窄螢幕照高度_寬螢幕照寬度()
+        {
+            // 底圖 2×4（寬高比 0.5），相機高 10
+            CampGrid.CoverBounds(new Vector2(2f, 4f), 5f, 0.4f, out float minX, out float maxY, out float w);
+            Assert.AreEqual(5f, w, 1e-4f, "螢幕比底圖窄：高度撐滿 10，寬 5（左右超出螢幕）");
+            Assert.AreEqual(-2.5f, minX, 1e-4f);
+            Assert.AreEqual(5f, maxY, 1e-4f);
+            CampGrid.CoverBounds(new Vector2(2f, 4f), 5f, 0.75f, out minX, out maxY, out w);
+            Assert.AreEqual(7.5f, w, 1e-4f, "螢幕比底圖寬：寬度撐滿 7.5，上下超出");
+            Assert.AreEqual(7.5f, maxY, 1e-4f);
+        }
+
+        [Test]
+        public void 格子換成底圖上的位置_跟螢幕無關()
+        {
+            var tex = new Texture2D(200, 400);
+            var grid = ScriptableObject.CreateInstance<CampGrid>();
+            try
+            {
+                grid.background = Sprite.Create(tex, new Rect(0, 0, 200, 400), new Vector2(0.5f, 0.5f), 100f); // 世界大小 2×4
+                CampGrid.CoverBounds(new Vector2(2f, 4f), CampGrid.ReferenceOrtho, CampGrid.ReferenceAspect, out float minX, out float maxY, out float w);
+                // 格子原點放在底圖左上角、一格寬＝底圖寬的 1/10
+                grid.worldOrigin = new Vector2(minX, maxY);
+                grid.tileWorldWidth = w / 10f;
+                Assert.IsTrue(grid.ToBackground(Vector2.zero, out var p, out float pxToBg));
+                Assert.AreEqual(0f, p.x, 1e-4f);
+                Assert.AreEqual(0f, p.y, 1e-4f);
+                Assert.AreEqual(1f / 10f / GridMath.TileW, pxToBg, 1e-6f);
+                grid.ToBackground(new Vector2(GridMath.TileW * 5f, GridMath.TileW * 2f), out p, out _);
+                Assert.AreEqual(0.5f, p.x, 1e-4f, "往右 5 格＝底圖寬的一半");
+                Assert.AreEqual(0.2f, p.y, 1e-4f, "往下也以底圖寬為 1");
+            }
+            finally
+            {
+                Object.DestroyImmediate(grid.background);
+                Object.DestroyImmediate(grid);
+                Object.DestroyImmediate(tex);
+            }
+        }
+
+        [Test]
         public void 格子中心_照公式()
         {
             Assert.AreEqual(new Vector2(205, 385), GridMath.Center(new Cell(0, 0), O));
@@ -66,6 +107,18 @@ namespace BlockPet.Tests
             Assert.AreEqual((2 + 1) * 30f * 0.86f, place.width, 0.01f);
             // 水平置中在底座中心
             Assert.AreEqual(205f + (0 - 0 + (2 - 1) / 2f) * 30f, place.centerX, 0.01f);
+        }
+
+        [Test]
+        public void 家具圖大小倍率_只改寬度_底部和中心不變()
+        {
+            var normal = GridMath.ImagePlacement(new Cell(0, 0), 2, 2, O);
+            var big = GridMath.ImagePlacement(new Cell(0, 0), 2, 2, O, 1.64f);
+            Assert.AreEqual(normal.width * 1.64f, big.width, 0.01f);
+            Assert.AreEqual(normal.bottom, big.bottom, 0.01f);
+            Assert.AreEqual(normal.centerX, big.centerX, 0.01f);
+            // 0 或負數當 1（舊資料沒有這個欄位）
+            Assert.AreEqual(normal.width, GridMath.ImagePlacement(new Cell(0, 0), 2, 2, O, 0f).width, 0.01f);
         }
 
         [Test]

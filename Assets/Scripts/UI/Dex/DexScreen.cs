@@ -10,7 +10,7 @@ namespace BlockPet.UI.Dex
 {
     /// <summary>
     /// 圖鑑（設計文件 5.23；設計稿「圖鑑」DexHome／DexDetail／DexLocked／DexNew；docs/dex/dex_spec.json）。
-    /// - 主頁：頂部（返回、標題、總進度；2026-11-05 拿掉系列分頁）＋系列卡（品種蛋圖示、進度、說明、一排 3 格：彩虹型、極致型、進化型）。
+    /// - 主頁：頂部（返回、標題、總進度；2026-11-05 拿掉系列分頁）＋系列卡（品種蛋圖示、進度、說明、一排 3 格：一般型、極致型、彩虹型）。
     /// - 點收到的格子：下方滑出詳細（大圖、第幾代、進化日期、養了幾天、調色盤；收過好幾代可左右切換）。
     /// - 點還沒收到的格子：中間跳出小卡（剪影、怎麼養、知道了）。
     /// - 收到新的一格：全畫面「圖鑑新增！」（光芒旋轉、+金幣、系列進度、看圖鑑）。
@@ -122,8 +122,33 @@ namespace BlockPet.UI.Dex
             _instance.Build();
         }
 
-        void OnEnable() => FirebaseManager.OnRoomChanged += OnRoomChanged;
-        void OnDisable() => FirebaseManager.OnRoomChanged -= OnRoomChanged;
+        void OnEnable()
+        {
+            FirebaseManager.OnRoomChanged += OnRoomChanged;
+            FirebaseManager.OnRosterChanged += OnRosterChanged;
+            FirebaseManager.OnBasketChanged += OnBasketChanged;
+        }
+
+        void OnDisable()
+        {
+            FirebaseManager.OnRoomChanged -= OnRoomChanged;
+            FirebaseManager.OnRosterChanged -= OnRosterChanged;
+            FirebaseManager.OnBasketChanged -= OnBasketChanged;
+        }
+
+        // 寵物換地、叫出來：格子的「出來玩中」和詳細的按鈕跟著換
+        void OnRosterChanged()
+        {
+            if (!gameObject.activeSelf || !_design.gameObject.activeSelf) return;
+            RebuildHome();
+            if (_sheetOpen && !_basketOpen && _detailSeries != null) BuildDetailContent();
+        }
+
+        void OnBasketChanged()
+        {
+            RefreshBasketBadge();
+            if (_sheetOpen && _basketOpen) BuildBasketContent();
+        }
         void OnDestroy() { if (_instance == this) _instance = null; }
 
         void OnRoomChanged() => Close();
@@ -310,6 +335,38 @@ namespace BlockPet.UI.Dex
             _total = Label(_design, DesignW - Side - 140f, 14, 140, 28, "", 22, Ink, TextAlignmentOptions.Right);
             _total.richText = true;
             Label(_design, DesignW - Side - 140f, 42, 140, 14, "已收集", 10, Brown, TextAlignmentOptions.Right);
+
+            // 蛋籃（設計 5.24，2026-12-07）：總進度左邊，紅色數字是有幾顆
+            var basket = Place(_design, "Basket", DesignW - Side - 96f - 44f, 14, 44, 44);
+            var bImg = Img(basket, null, false, Beige, 22);
+            bImg.raycastTarget = true;
+            var egg = Place(basket, "Egg", 12, 9, 20, 24);
+            if (_skin != null && _skin.egg != null) Img(egg, _skin.egg, false, Cream, 0);
+            else UIShapes.AddRounded(egg.gameObject, Cream, 10).raycastTarget = false;
+            Label(basket, 0, 30, 44, 12, "蛋籃", 9, Brown, TextAlignmentOptions.Center);
+            var basketBtn = basket.gameObject.AddComponent<Button>();
+            basketBtn.targetGraphic = bImg;
+            basketBtn.onClick.AddListener(OpenBasket);
+            _basketBadge = Place(basket, "Badge", 28, -4, 20, 18);
+            UIShapes.AddRounded(_basketBadge.gameObject, Coral, 9).raycastTarget = false;
+            _basketBadgeText = Label(_basketBadge, 0, 0, 20, 18, "", 10, Color.white, TextAlignmentOptions.Center);
+            RefreshBasketBadge();
+        }
+
+        RectTransform _basketBadge;
+        TMP_Text _basketBadgeText;
+        bool _basketOpen;
+
+        void RefreshBasketBadge()
+        {
+            if (_basketBadge == null) return;
+            int n = FirebaseManager.Instance != null ? FirebaseManager.Instance.BasketCount : 0;
+            _basketBadge.gameObject.SetActive(n > 0);
+            string t = n > 99 ? "99+" : n.ToString();
+            _basketBadgeText.text = t;
+            float w = Mathf.Max(18f, Mathf.Ceil(TextWidth(_basketBadgeText, t)) + 10f);
+            _basketBadge.sizeDelta = new Vector2(w, 18f);
+            _basketBadgeText.rectTransform.sizeDelta = new Vector2(w, 18f);
         }
 
         void BuildList()
@@ -330,6 +387,7 @@ namespace BlockPet.UI.Dex
 
         void RebuildHome()
         {
+            RefreshBasketBadge();
             _total.text = $"{_book.TotalGot()}<size=14><color=#8A6A4E> / {DexBook.TotalMax}</color></size>";
 
             Clear(_listContent);
@@ -441,7 +499,7 @@ namespace BlockPet.UI.Dex
 
             if (has)
             {
-                Label(rt, 0, nameTop, CellW, 13, f.name, 11, Ink, TextAlignmentOptions.Center);
+                Label(rt, 0, nameTop, CellW, 13, DexRules.FormName(s, f.key), 11, Ink, TextAlignmentOptions.Center);
             }
             if (count > 1)
             {
@@ -455,11 +513,25 @@ namespace BlockPet.UI.Dex
                 probe.rectTransform.sizeDelta = new Vector2(w, 16f);
             }
 
+            // 這一格有寵物正在營地上：黃框＋「出來玩中」（設計 5.23，2026-12-07）
+            if (has && CellIsOut(s.id, f.key))
+            {
+                UIShapes.AddRing(Place(rt, "OutFrame", 0, 0, CellW, CellH).gameObject, Yellow, 14).raycastTarget = false;
+                const string outText = "出來玩中";
+                var probe = Label(rt, 0, 0, 10, 16, outText, 9, Ink, TextAlignmentOptions.Center);
+                float w = Mathf.Ceil(TextWidth(probe, outText)) + 10f;
+                var pill = Place(rt, "Out", 4, 4, w, 16);
+                UIShapes.AddRounded(pill.gameObject, Yellow, 8).raycastTarget = false;
+                probe.rectTransform.SetParent(pill, false);
+                probe.rectTransform.anchoredPosition = Vector2.zero;
+                probe.rectTransform.sizeDelta = new Vector2(w, 16f);
+            }
+
             var b = rt.gameObject.AddComponent<Button>();
             b.targetGraphic = hit;
             b.transition = Selectable.Transition.None;
             string sid = s.id, fk = f.key;
-            b.onClick.AddListener(() => { if (has) OpenDetail(sid, fk, 0); else OpenLocked(fk); });
+            b.onClick.AddListener(() => { if (has) OpenDetail(sid, fk, 0); else OpenLocked(sid, fk); });
         }
 
         void ShopCell(RectTransform card, DexSeries s, float x, float y)
@@ -486,8 +558,11 @@ namespace BlockPet.UI.Dex
             var img = rt.gameObject.AddComponent<Image>();
             img.raycastTarget = false;
             img.preserveAspect = true;
-            img.sprite = BlockPet.UI.PetBreedArt.Or(_skin != null ? _skin.petPlaceholder : null); // 品種圖（2026-11-15）
+            // 每格用牧羊犬那一型的圖（一般＝黑、極致＝茶、彩虹＝花，2026-12-06）；缺圖才用舊做法（同一張圖改色）
+            var look = BlockPet.UI.PetBreedArt.ForLook(0, formKey);
+            img.sprite = look != null ? look : BlockPet.UI.PetBreedArt.Or(_skin != null ? _skin.petPlaceholder : null);
             if (img.sprite == null) { img.enabled = false; return; }
+            if (look != null) { img.color = silhouette ? Silhouette : Color.white; return; }
             // 剪影：寵物圖上成黑色、透明度 22%（設計文件 5.23 ⑦；Image 顏色是乘上去的，乘黑色就全黑，只留形狀）
             img.color = silhouette ? Silhouette : (FormTint.TryGetValue(formKey, out var c) ? c : Color.white);
         }
@@ -518,7 +593,8 @@ namespace BlockPet.UI.Dex
             _detailSeries = seriesId;
             _detailForm = formKey;
             _detailIndex = ((index % list.Count) + list.Count) % list.Count;
-            bool wasOpen = _sheetOpen && _sheetLayer.gameObject.activeSelf;
+            bool wasOpen = _sheetOpen && _sheetLayer.gameObject.activeSelf && !_basketOpen;
+            _basketOpen = false;
             BuildDetailContent();
             _sheetLayer.gameObject.SetActive(true);
             _sheetOpen = true;
@@ -551,7 +627,7 @@ namespace BlockPet.UI.Dex
             cb.onClick.AddListener(() => CloseSheet(false));
 
             Label(_sheet, L, 23, W - 50f, 17, s.name, 12, Brown, TextAlignmentOptions.Left);
-            Label(_sheet, L, 42, W - 50f, 34, f.name + " " + s.shortName, 26, Ink, TextAlignmentOptions.Left);
+            Label(_sheet, L, 42, W - 50f, 34, DexRules.FullName(s, f.key), 26, Ink, TextAlignmentOptions.Left);
 
             // 大圖 354 × 200：營地底圖＋寵物上下輕跳
             float y = 88f;
@@ -571,8 +647,7 @@ namespace BlockPet.UI.Dex
                 float vh = Mathf.Min(1f, 200f / scaledH);
                 raw.uvRect = new Rect(0f, Mathf.Clamp01(1f - offset / scaledH - vh), 1f, vh);
             }
-            var shadow = Place(hero, "Shadow", 117, 168, 120, 18);
-            UIShapes.AddRounded(shadow.gameObject, new Color(30f / 255f, 45f / 255f, 20f / 255f, 0.3f), 9).raycastTarget = false;
+            // 寵物腳下的陰影 2026-12-07 使用者決定全部拿掉
             _detailPet = Place(hero, "Pet", 97, 26, 160, 148);
             PetImage(_detailPet, f.key, false);
 
@@ -593,14 +668,17 @@ namespace BlockPet.UI.Dex
             // 兩格資訊
             y += 200f + 12f;
             float bw = (W - 10f) / 2f;
-            string date = e.evolvedAt > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(e.evolvedAt).ToLocalTime().ToString("yyyy-MM-dd") : "—";
+            string date = e.NotEvolved ? "還沒進化" : DateTimeOffset.FromUnixTimeMilliseconds(e.evolvedAt).ToLocalTime().ToString("yyyy-MM-dd");
             InfoBox(_sheet, L, y, bw, "進化日期", date);
             InfoBox(_sheet, L + bw + 10f, y, bw, "養了幾天才進化", e.days > 0 ? e.days + " 天" : "—");
 
-            // 調色盤
+            // 調色盤（還沒進化的沒有）
             y += 56f + 10f;
-            float palH = Palette(_sheet, L, y, W, e.palette);
-            y += palH;
+            if (!e.NotEvolved) y += Palette(_sheet, L, y, W, e.palette);
+            else y -= 10f;
+
+            // 這隻寵物：叫牠出來／出來玩中（設計 5.18 ⓪、5.23，2026-12-07）
+            y += PetActions(_sheet, L, y + 12f, W, e);
 
             // 第幾代位置點
             if (multi)
@@ -616,6 +694,203 @@ namespace BlockPet.UI.Dex
                     x += (on ? 18f : 6f) + 6f;
                 }
                 y += 6f;
+            }
+            y += 26f + _bottomInset;
+            _sheet.sizeDelta = new Vector2(DesignW, y);
+        }
+
+        // ─── 寵物：出來玩中／叫牠出來（設計 5.18 ⓪，2026-12-07）────────────
+
+        /// <summary>這筆圖鑑紀錄是哪一隻寵物；舊紀錄沒寫 pet：進化時間和第一隻（p1）的進化一樣就是牠。以前的代回 null。</summary>
+        static FirebaseManager.PetInfo PetOfEntry(DexEntry e)
+        {
+            var fb = FirebaseManager.Instance;
+            if (fb == null || e == null) return null;
+            if (!string.IsNullOrEmpty(e.pet)) return fb.PetView(e.pet);
+            var p1 = fb.PetView(PetRosterRules.LegacyPetId);
+            return p1 != null && p1.evolution != null && e.evolvedAt > 0 && p1.evolution.at == e.evolvedAt ? p1 : null;
+        }
+
+        static bool IsOut(FirebaseManager.PetInfo p) => p != null && !string.IsNullOrEmpty(p.land);
+
+        bool CellIsOut(string seriesId, string formKey)
+        {
+            foreach (var e in _book.Entries(seriesId, formKey)) if (IsOut(PetOfEntry(e))) return true;
+            return false;
+        }
+
+        /// <summary>詳細下方：在營地上的寫「出來玩中・在營地的第 N 塊地」（不在第 1 塊地多一顆「換到第 1 塊地」）；休息中的「叫牠出來」。回傳高度。</summary>
+        float PetActions(RectTransform parent, float x, float y, float w, DexEntry e)
+        {
+            var fb = FirebaseManager.Instance;
+            var p = PetOfEntry(e);
+            if (fb == null || p == null || p.IsEgg) return 0f;
+            float h = 12f;
+            if (IsOut(p))
+            {
+                var box = Place(parent, "OutHere", x, y, w, 40);
+                UIShapes.AddRounded(box.gameObject, new Color(Yellow.r, Yellow.g, Yellow.b, 0.25f), 14).raycastTarget = false;
+                UIShapes.AddRing(Place(box, "Ring", 0, 0, w, 40).gameObject, Yellow, 14).raycastTarget = false;
+                Label(box, 0, 0, w, 40, $"{p.DisplayName} 出來玩中・在營地的第 {fb.LandNumber(p.land)} 塊地", 13, Ink, TextAlignmentOptions.Center);
+                h += 40f;
+                if (p.land != PetRosterRules.MainLand)
+                {
+                    string pid = p.id;
+                    PrimaryButton(parent, x, y + 50f, w, "換到第 1 塊地（大家餵牠）", () => DoCallOut(pid, PetRosterRules.MainLand));
+                    h += 10f + 48f;
+                }
+            }
+            else
+            {
+                string pid = p.id;
+                PrimaryButton(parent, x, y, w, "叫牠出來", () => CallOutFlow(pid));
+                h += 48f;
+            }
+            return h;
+        }
+
+        void PrimaryButton(RectTransform parent, float x, float y, float w, string text, Action onClick)
+        {
+            var btn = Place(parent, "Btn", x, y, w, 48);
+            UIShapes.AddRounded(Place(btn, "Edge", 0, 3, w, 48).gameObject, YellowEdge, 15).raycastTarget = false;
+            var img = UIShapes.AddRounded(btn.gameObject, Yellow, 15);
+            Label(btn, 0, 0, w, 48, text, 15, Ink, TextAlignmentOptions.Center);
+            var b = btn.gameObject.AddComponent<Button>();
+            b.targetGraphic = img;
+            b.onClick.AddListener(() => onClick());
+        }
+
+        /// <summary>叫牠出來：有空地就去第一塊空地；都滿了問「○○ 也想出來玩！」（蓋一塊地，或和其中一隻換、換下來的去休息）。</summary>
+        void CallOutFlow(string petId)
+        {
+            var fb = FirebaseManager.Instance;
+            var p = fb?.PetView(petId);
+            if (p == null) return;
+            var lands = new List<RosterLand>();
+            foreach (var l in fb.Lands) lands.Add(new RosterLand { id = l.id, order = l.order, pet = l.pet ?? "" });
+            string empty = PetRosterRules.FirstEmptyLand(lands);
+            if (empty != null) { DoCallOut(petId, empty); return; }
+
+            var buttons = new List<string>();
+            var targets = new List<string>();
+            foreach (var l in PetRosterRules.Ordered(lands))
+            {
+                var on = fb.PetOnLand(l.id);
+                if (on == null) continue;
+                buttons.Add($"和 {on.DisplayName} 換（第 {fb.LandNumber(l.id)} 塊地）");
+                targets.Add(l.id);
+            }
+            bool canBuild = PetRosterRules.CanAddLand(fb.Lands.Count);
+            if (canBuild) { buttons.Add("去商店蓋一塊地"); targets.Add(null); }
+            buttons.Add("先不要");
+            string body = canBuild ? "營地的地都有寵物了。可以多蓋一塊地，或讓牠和其中一隻換（換下來的去休息）"
+                                   : "營地的地都有寵物了。讓牠和其中一隻換吧（換下來的去休息）";
+            BlockPet.UI.Common.PetDialog.Ask($"{p.DisplayName} 也想出來玩！", body, buttons, pick =>
+            {
+                if (pick < 0 || pick >= targets.Count) return;
+                if (targets[pick] == null)
+                {
+                    Close();
+                    BlockPet.UI.Market.MarketScreenController.OpenAt(FirebaseManager.MeadowEnvId);
+                    return;
+                }
+                DoCallOut(petId, targets[pick]);
+            });
+        }
+
+        void DoCallOut(string petId, string landId)
+        {
+            var fb = FirebaseManager.Instance;
+            if (fb == null) return;
+            fb.CallPetOut(petId, landId, (ok, why) =>
+            {
+                if (this == null) return;
+                if (!ok) { BlockPet.UI.Common.PetDialog.Toast(string.IsNullOrEmpty(why) ? "沒有成功，請再試一次" : why); return; }
+                var p = fb.PetView(petId);
+                BlockPet.UI.Common.PetDialog.Toast($"{p?.DisplayName ?? "牠"} 出來了！在營地的第 {fb.LandNumber(landId)} 塊地");
+                RebuildHome();
+                if (_sheetOpen && !_basketOpen) BuildDetailContent();
+            });
+        }
+
+        // ─── 蛋籃（設計 5.24，2026-12-07）──────────────────────────────
+
+        void OpenBasket()
+        {
+            bool wasOpen = _sheetOpen && _sheetLayer.gameObject.activeSelf;
+            _basketOpen = true;
+            BuildBasketContent();
+            _sheetLayer.gameObject.SetActive(true);
+            _sheetOpen = true;
+            if (!wasOpen) _sheetT = 0f;
+        }
+
+        void BuildBasketContent()
+        {
+            Clear(_sheet);
+            _detailPet = null;
+            var fb = FirebaseManager.Instance;
+            var panel = Stretch(_sheet, "Panel");
+            Img(panel, _skin?.sheetPanel, true, Paper, 26).raycastTarget = true;
+
+            const float L = 18f, W = DesignW - 36f;
+            Img(Place(_sheet, "Grabber", (DesignW - 40f) / 2f, 12, 40, 5), _skin?.sheetGrabber, false, Line, 2.5f);
+            var close = Place(_sheet, "Close", DesignW - 14f - 44f, 12, 44, 44);
+            var closeImg = Img(close, _skin?.close, false, Beige, 22);
+            if (_skin == null || _skin.close == null) Label(close, 0, 0, 44, 44, "×", 18, Ink, TextAlignmentOptions.Center);
+            var cb = close.gameObject.AddComponent<Button>();
+            cb.targetGraphic = closeImg;
+            closeImg.raycastTarget = true;
+            cb.onClick.AddListener(() => CloseSheet(false));
+
+            Label(_sheet, L, 23, W - 50f, 17, "營地共用", 12, Brown, TextAlignmentOptions.Left);
+            Label(_sheet, L, 42, W - 50f, 34, "蛋籃", 26, Ink, TextAlignmentOptions.Left);
+
+            float y = 88f;
+            var eggs = fb != null ? new List<FirebaseManager.BasketEgg>(fb.Basket) : new List<FirebaseManager.BasketEgg>();
+            if (eggs.Count == 0)
+            {
+                Label(_sheet, L, y + 10f, W, 20, "蛋籃是空的", 14, Brown, TextAlignmentOptions.Center);
+                PrimaryButton(_sheet, L, y + 44f, W, "去商店買蛋", () =>
+                {
+                    Close();
+                    BlockPet.UI.Market.MarketScreenController.OpenAt("egg_forest");
+                });
+                y += 44f + 48f;
+            }
+            else
+            {
+                // 最多列 6 顆（同時孵一顆就夠了），其他寫「還有 N 顆」
+                int shown = Mathf.Min(6, eggs.Count);
+                for (int i = 0; i < shown; i++)
+                {
+                    var egg = eggs[i];
+                    var row = Place(_sheet, "Egg", L, y, W, 56);
+                    Img(row, _skin?.infoBox, true, Cream, 14);
+                    var icon = Place(row, "Icon", 12, 12, 26, 32);
+                    if (_skin != null && _skin.egg != null) Img(icon, _skin.egg, false, Beige, 0);
+                    else UIShapes.AddRounded(icon.gameObject, Beige, 13).raycastTarget = false;
+                    Label(row, 50, 9, W - 160f, 20, FirebaseManager.EggName(egg.egg), 15, Ink, TextAlignmentOptions.Left);
+                    string who = egg.legacy ? "以前買的" : (string.IsNullOrEmpty(egg.byName) ? "" : egg.byName + " 買的")
+                        + (egg.at > 0 ? "・" + DateTimeOffset.FromUnixTimeMilliseconds(egg.at).ToLocalTime().ToString("MM-dd") : "");
+                    Label(row, 50, 31, W - 160f, 16, who, 11, Brown, TextAlignmentOptions.Left);
+                    var btn = Place(row, "Hatch", W - 12f - 92f, 10, 92, 36);
+                    UIShapes.AddRounded(Place(btn, "Edge", 0, 2, 92, 36).gameObject, YellowEdge, 12).raycastTarget = false;
+                    var bimg = UIShapes.AddRounded(btn.gameObject, Yellow, 12);
+                    Label(btn, 0, 0, 92, 36, "孵這顆", 13, Ink, TextAlignmentOptions.Center);
+                    var b = btn.gameObject.AddComponent<Button>();
+                    b.targetGraphic = bimg;
+                    var picked = egg;
+                    b.onClick.AddListener(() => BlockPet.UI.Home.BasketHatch.Hatch(picked, ok => { if (ok && this != null) Close(); }));
+                    y += 56f + 8f;
+                }
+                if (eggs.Count > shown)
+                {
+                    Label(_sheet, L, y, W, 18, $"還有 {eggs.Count - shown} 顆", 12, Brown, TextAlignmentOptions.Center);
+                    y += 18f + 8f;
+                }
+                Label(_sheet, L, y + 2f, W, 32, "孵的蛋會放到第 1 塊地，原本的寵物去休息或搬到空地", 11, Brown, TextAlignmentOptions.Center).enableWordWrapping = true;
+                y += 34f;
             }
             y += 26f + _bottomInset;
             _sheet.sizeDelta = new Vector2(DesignW, y);
@@ -654,7 +929,7 @@ namespace BlockPet.UI.Dex
         {
             var box = Place(parent, "Palette", x, y, w, 80);
             Img(box, _skin?.infoBox, true, Cream, 14);
-            Label(box, 12, 10, w - 24f, 14, "進化時的調色盤（100 張照片）", 10, Brown, TextAlignmentOptions.Left);
+            Label(box, 12, 10, w - 24f, 14, "進化時的調色盤", 10, Brown, TextAlignmentOptions.Left);
 
             int sum = 0;
             if (pal != null) foreach (var p in pal) sum += Mathf.Max(0, p);
@@ -699,6 +974,7 @@ namespace BlockPet.UI.Dex
         void CloseSheet(bool instant)
         {
             _sheetOpen = false;
+            if (instant) _basketOpen = false;
             if (instant && _sheetLayer != null) { _sheetT = 0f; _sheetLayer.gameObject.SetActive(false); }
         }
 
@@ -717,8 +993,9 @@ namespace BlockPet.UI.Dex
             _popLayer.gameObject.SetActive(false);
         }
 
-        void OpenLocked(string formKey)
+        void OpenLocked(string seriesId, string formKey)
         {
+            var s = DexRules.FindSeries(seriesId);
             var f = DexRules.Form(formKey);
             if (f == null) return;
             _popLayer.gameObject.SetActive(true); // 先打開再建：文字要在啟用狀態才量得到幾行高
@@ -734,7 +1011,7 @@ namespace BlockPet.UI.Dex
             y += 104f + 4f;
             Label(_popCard, 18, y, Inner, 17, "還沒收到", 12, Brown, TextAlignmentOptions.Center);
             y += 17f + 2f;
-            Label(_popCard, 18, y, Inner, 32, f.name, 24, Ink, TextAlignmentOptions.Center);
+            Label(_popCard, 18, y, Inner, 32, DexRules.FormName(s, f.key), 24, Ink, TextAlignmentOptions.Center);
             y += 32f + 8f;
             var how = Label(_popCard, 18, y, Inner, 20, f.how, 13, HowText, TextAlignmentOptions.Top);
             how.lineSpacing = 10f;
@@ -829,7 +1106,7 @@ namespace BlockPet.UI.Dex
             pop.Add(pet);
 
             Label(_newDesign, 0, 422, DesignW, 18, $"{s.name}・第 {r.got} 格", 13, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.Center);
-            var name = Label(_newDesign, 0, 440, DesignW, 46, f.name, 34, Color.white, TextAlignmentOptions.Center);
+            var name = Label(_newDesign, 0, 440, DesignW, 46, DexRules.FormName(s, f.key), 34, Color.white, TextAlignmentOptions.Center);
 
             // 「全營地 +100 金幣」
             string reward = $"全營地 +{EconomyRules.DexNewCellCoins} 金幣";

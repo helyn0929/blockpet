@@ -74,16 +74,20 @@ public partial class FirebaseManager
 
     /// <summary>
     /// 讀寫 Rooms/{roomId}/Chat。收到的資料一律回主執行緒、確認還是同一個營地／同一個查詢才放進快取。
-    /// 小監聽等「最新 50 則」讀回來才開（同一路徑同時讀和開監聽，desktop 版 SDK 會斷言）。
+    /// 小監聽等「最新 50 則」讀回來才開（同一路徑同時讀和開監聽，desktop 版 SDK 會斷言）。編輯器另有做法，見下面「編輯器專用」。
     /// </summary>
     sealed class FirebaseChatSource : IChatSource
     {
         readonly FirebaseManager _fb;
+#if !UNITY_EDITOR
         Query _newQuery, _windowQuery;
+#endif
         readonly List<(Query q, EventHandler<ChildChangedEventArgs> add, EventHandler<ChildChangedEventArgs> change, EventHandler<ChildChangedEventArgs> remove)> _hooks
             = new List<(Query, EventHandler<ChildChangedEventArgs>, EventHandler<ChildChangedEventArgs>, EventHandler<ChildChangedEventArgs>)>();
+#if !UNITY_EDITOR
         string _latestLoadingRoom;
         (string room, long from)? _pendingNew;
+#endif
 
         public FirebaseChatSource(FirebaseManager fb) => _fb = fb;
 
@@ -98,11 +102,58 @@ public partial class FirebaseManager
 
         bool StillIn(string roomId) => _fb._roomId == roomId && _fb._chatFeedImpl != null && _fb._chatFeedImpl.Room == roomId;
 
+#if UNITY_EDITOR
+        // ── 編輯器專用（2026-12-06）：desktop 版 SDK 在「同一個聊天位置先一次性讀取、讀完後再開監聽」時會原生當機
+        //   （SyncTree::AddEventRegistration → VariantUpdateChild；進營地開「只收新訊息」、打開聊天室開「聊天室 50」都當過）。
+        //   所以編輯器裡聊天完全不用一次性讀取：進營地就開一個「最新 50 則」的監聽，一直開到離開營地，
+        //   同時當首頁未讀、聊天室、新訊息用；「看更早的訊息」在編輯器不提供。手機（iOS 原生 SDK）照原本的做法。
+        Query _editorQuery;
+        string _editorRoom;
+
+        void EditorListen(string roomId, int limit)
+        {
+            if (_editorQuery != null && _editorRoom == roomId) return;
+            EditorStop();
+            TraceListen("聊天：編輯器用一個監聽（最新 " + limit + "）");
+            _editorRoom = roomId;
+            _editorQuery = Chat(roomId).EndAt(UniqueEnd()).LimitToLast(limit);
+            Hook(_editorQuery, roomId, () => _editorQuery);
+            _fb.ChatMayHaveOlder = false;
+        }
+
+        void EditorStop()
+        {
+            Unhook(_editorQuery);
+            _editorQuery = null;
+            _editorRoom = null;
+        }
+
+        public void FetchLatest(string roomId, int limit) => EditorListen(roomId, limit);
+
+        public void FetchBefore(string roomId, long beforeTimestamp, int limit)
+        {
+            _fb.OnMain(() =>
+            {
+                _fb.ChatMayHaveOlder = false;
+                _fb._chatFeedImpl?.OlderLoaded();
+                OnChatOlderLoaded?.Invoke(0);
+            });
+        }
+
+        public void ListenNewFrom(string roomId, long fromTimestamp) { }
+
+        /// <summary>離開營地時 ChatFeed 會呼叫：停掉編輯器的那個監聽。</summary>
+        public void StopNew() => EditorStop();
+
+        public void ListenWindow(string roomId, int limit) => EditorListen(roomId, limit);
+
+        public void StopWindow() { } // 離開聊天室不停：同一個監聽還要給首頁用
+#else
         public void FetchLatest(string roomId, int limit)
         {
             _latestLoadingRoom = roomId;
             TraceListen("聊天：讀最新 " + limit);
-            Chat(roomId).EndAt(UniqueEnd()).LimitToLast(limit).GetValueAsync().ContinueWith(t =>
+            Chat(roomId).EndAt(UniqueEnd()).LimitToLast(limit).GetOnceAsync().ContinueWith(t =>
             {
                 var entries = new List<ChatEntry>();
                 bool ok = t.IsCompleted && !t.IsFaulted && !t.IsCanceled && t.Result != null;
@@ -127,7 +178,7 @@ public partial class FirebaseManager
         public void FetchBefore(string roomId, long beforeTimestamp, int limit)
         {
             // EndAt 含最舊那則本身，多讀一則；重複的依 key 合併
-            Chat(roomId).EndAt(beforeTimestamp).LimitToLast(limit + 1).GetValueAsync().ContinueWith(t =>
+            Chat(roomId).EndAt(beforeTimestamp).LimitToLast(limit + 1).GetOnceAsync().ContinueWith(t =>
             {
                 var entries = new List<ChatEntry>();
                 bool ok = t.IsCompleted && !t.IsFaulted && !t.IsCanceled && t.Result != null;
@@ -175,6 +226,7 @@ public partial class FirebaseManager
             Unhook(_windowQuery);
             _windowQuery = null;
         }
+#endif
 
         void Hook(Query q, string roomId, Func<Query> current)
         {

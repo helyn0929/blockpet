@@ -7,8 +7,8 @@ namespace BlockPet.EditorTools.Travel
 {
     /// <summary>
     /// 寄明信片測試用（Play 時才能用）：不用真的等 1～3 小時、不用第二個帳號。會真的寫進目前空間的 Firebase。
-    /// 去好友營地＝送明信片（5.21），所以只有：加測試好友、寄一張、快轉到送到／回家（回家會自動帶回風景明信片）、
-    /// 假裝別的營地來加好友或寄明信片過來、重看彈出。
+    /// 去好友營地＝送明信片（5.21），所以只有：加測試好友、寄一張、快轉到送到／回家（回家 +5 金幣；測試好友沒有營地明信片，只會說回來了）、
+    /// 假裝別的營地來加好友或寄明信片過來、假裝帶回紀念合照、重看彈出。
     /// </summary>
     static class TravelDebugMenu
     {
@@ -50,8 +50,33 @@ namespace BlockPet.EditorTools.Travel
             PlayerPrefs.Save();
         }
 
-        /// <summary>測試用的明信片圖：用風景明信片的畫法畫一張。</summary>
-        static byte[] TestImage() => PostcardArt.RenderScenery(new FirebaseManager.SentPostcard { toName = "（測試）海邊小屋", toSlot = 1 });
+        [MenuItem(Root + "假裝寵物帶回紀念合照", false, 43)]
+        static void MemorialIn()
+        {
+            Fb.StartCampFriends();
+            var jpg = PostcardArt.RenderMemorial(TestImage(), BlockPet.UI.PetBreedArt.Current(), PostcardRules.StampFish,
+                                                 PostcardRules.StampColors[1], "（測試）海邊小屋", Fb.ServerNowMs);
+            Fb.DebugPostcardIn(jpg, FirebaseManager.PostcardKindMemorial);
+        }
+
+        /// <summary>測試用的明信片圖：白邊拍立得、照片區一塊草綠色＋「測試明信片」（2026-12-07 風景明信片拿掉後改用這張）。</summary>
+        static byte[] TestImage()
+        {
+            int k = BlockPet.UI.Polaroid.PolaroidScreen.PostcardScale;
+            int w = Mathf.RoundToInt(BlockPet.Polaroid.PolaroidRules.CardW * k), h = Mathf.RoundToInt(BlockPet.Polaroid.PolaroidRules.CardH * k);
+            return BlockPet.UI.Polaroid.PolaroidExport.RenderUI(w, h, holder =>
+            {
+                var card = BlockPet.UI.Polaroid.PUI.Stretch(holder, "Card");
+                card.gameObject.AddComponent<UnityEngine.UI.Image>().color = Color.white;
+                var photo = BlockPet.UI.Polaroid.PUI.Place(card, "Photo", BlockPet.Polaroid.PolaroidRules.PhotoX * k, BlockPet.Polaroid.PolaroidRules.PhotoY * k,
+                                                           BlockPet.Polaroid.PolaroidRules.PhotoSize * k, BlockPet.Polaroid.PolaroidRules.PhotoSize * k);
+                photo.gameObject.AddComponent<UnityEngine.UI.Image>().color = BlockPet.UI.Polaroid.PUI.Hex(0x8FA868);
+                var font = TravelSkin.Load() != null ? TravelSkin.Load().font : null;
+                BlockPet.UI.Polaroid.PUI.Label(font, card, 0, (BlockPet.Polaroid.PolaroidRules.PhotoY + BlockPet.Polaroid.PolaroidRules.PhotoSize + 22f) * k,
+                                               BlockPet.Polaroid.PolaroidRules.CardW * k, 40f * k, "測試明信片", 20f * k,
+                                               BlockPet.UI.Polaroid.PUI.Hex(0x3A2E22), TMPro.TextAlignmentOptions.Center);
+            }, 85);
+        }
 
         /// <summary>把出發時間往前推，讓現在剛好到 target（以目前出發時間算）。</summary>
         static void ShiftTo(System.Func<FirebaseManager.TravelTrip, long> target)

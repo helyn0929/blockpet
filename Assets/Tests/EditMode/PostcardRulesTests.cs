@@ -93,13 +93,63 @@ namespace BlockPet.Tests
         }
 
         [Test]
-        public void 寵物回到家就帶回一張風景明信片_只帶一次()
+        public void 寵物回到家就結算_一趟只結算一次()
         {
             long home = Ms(2026, 11, 8, 3, 0);
-            Assert.IsFalse(PostcardRules.SceneryDue(home, home - 1, false)); // 還在路上
-            Assert.IsTrue(PostcardRules.SceneryDue(home, home, false));
-            Assert.IsFalse(PostcardRules.SceneryDue(home, home + 10 * H, true)); // 已經帶回過
-            Assert.IsFalse(PostcardRules.SceneryDue(0, home, false));
+            Assert.IsFalse(PostcardRules.HomeDue(home, home - 1, false)); // 還在路上
+            Assert.IsTrue(PostcardRules.HomeDue(home, home, false));
+            Assert.IsFalse(PostcardRules.HomeDue(home, home + 10 * H, true)); // 這一趟已經結算過
+            Assert.IsFalse(PostcardRules.HomeDue(0, home, false));
+        }
+
+        [Test]
+        public void 回家每趟5金幣()
+        {
+            Assert.AreEqual(5, new PostcardSettings().tripCoins);
+        }
+
+        [Test]
+        public void 郵戳_6色預設紅_圖案預設跟寵物種類()
+        {
+            Assert.AreEqual(6, PostcardRules.StampColors.Length);
+            Assert.AreEqual("#C93C32", PostcardRules.DefaultStampColor);
+            Assert.AreEqual("#2F4A7A", PostcardRules.StampColorOr("#2F4A7A"));
+            Assert.AreEqual("#C93C32", PostcardRules.StampColorOr("#123456"), "不在 6 色裡用預設");
+            Assert.AreEqual("#C93C32", PostcardRules.StampColorOr(null));
+            Assert.AreEqual("dog", PostcardRules.DefaultStampArt("dog"));
+            Assert.AreEqual("fish", PostcardRules.DefaultStampArt("fish"));
+            Assert.AreEqual("fish", PostcardRules.StampArtOr("fish", "dog"), "營地選過就用選的");
+            Assert.AreEqual("fish", PostcardRules.StampArtOr(null, "fish"), "沒選過跟寵物種類");
+            Assert.AreEqual("dog", PostcardRules.StampArtOr("cat", "dog"));
+        }
+
+        [Test]
+        public void 郵戳營地名_超過8個字用刪節號()
+        {
+            Assert.AreEqual("森林小屋", PostcardRules.StampName("森林小屋"));
+            Assert.AreEqual("一二三四五六七八", PostcardRules.StampName("一二三四五六七八"), "剛好 8 個字不截");
+            Assert.AreEqual("一二三四五六七八…", PostcardRules.StampName("一二三四五六七八九十"));
+            Assert.AreEqual("營地", PostcardRules.StampName(""));
+            Assert.AreEqual("營地", PostcardRules.StampName(null));
+        }
+
+        [Test]
+        public void 舊營地資料沒有真的寵物_沿用舊顯示()
+        {
+            Assert.IsFalse(PostcardRules.HasRealLook(null));
+            Assert.IsFalse(PostcardRules.HasRealLook(new CampProfile { name = "舊營地" }));
+            Assert.IsTrue(PostcardRules.HasRealLook(new CampProfile { v = 2, petIndex = 0 }));
+        }
+
+        [Test]
+        public void 在那邊畫面_只有待在對方營地時能打開()
+        {
+            long arrive = Ms(2026, 12, 7, 1, 0), leave = arrive + 30 * 60 * 1000L;
+            Assert.IsFalse(PostcardRules.CanViewThere(arrive, leave, arrive - 1), "去程");
+            Assert.IsTrue(PostcardRules.CanViewThere(arrive, leave, arrive));
+            Assert.IsTrue(PostcardRules.CanViewThere(arrive, leave, leave - 1));
+            Assert.IsFalse(PostcardRules.CanViewThere(arrive, leave, leave), "離開了");
+            Assert.IsFalse(PostcardRules.CanViewThere(0, leave, arrive), "沒寄");
         }
 
         [Test]

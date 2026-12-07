@@ -38,3 +38,5 @@ MonoBehaviour:
   passportPage: {fileID: 21300000, guid: 7960a8080184448caa373298b72dddae, type: 3}
   miniPolaroid: {fileID: 21300000, guid: 01dd0722b39874b4f902d1d7cef7fa33, type: 3}
   emptySlot: {fileID: 21300000, guid: 9c5f2587927cb493f8c3fa65d9ff0a10, type: 3}
+  stampDog: {fileID: 21300000, guid: 78686debc049d4e93b56589e80e15fa6, type: 3}
+  stampFish: {fileID: 21300000, guid: 5c6e89afc7a844fd98b44ee6a82d5ee1, type: 3}

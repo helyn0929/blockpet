@@ -97,7 +97,7 @@ namespace BlockPet.Tests
         {
             Assert.AreEqual("變成極致型了！", EvolutionRules.ResultTitle(DexRules.Extreme));
             Assert.AreEqual("變成彩虹型了！", EvolutionRules.ResultTitle(DexRules.Rainbow));
-            Assert.AreEqual("變成進化型了！", EvolutionRules.ResultTitle(DexRules.Evolved));
+            Assert.AreEqual("變成一般型了！", EvolutionRules.ResultTitle(DexRules.Evolved));
             Assert.AreEqual("橘色", EvolutionRules.ColorWord(0));
             Assert.AreEqual("粉紫色", EvolutionRules.ColorWord(3));
             Assert.AreEqual("黃色", EvolutionRules.ColorWord(4));

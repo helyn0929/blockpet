@@ -18,13 +18,14 @@ namespace BlockPet.UI.Travel
     /// - 選照片面板（pc_sheet 高 640）：只看自己營地的照片，一排 3 張；有人臉的變灰、中間 pc_icon_noface＋「有人臉」、不能選；
     ///   上方提示條「有人臉的照片不能寄」；裝飾過的拍立得右下 pc_badge_deco。
     /// - 選了裝飾過的 → 直接顯示那張拍立得：「用這張拍立得寄出」／「再編輯」；沒裝飾過的 → 打開拍立得畫面（寄出模式）。
-    /// - 寄出的是當下那一版（JPG），寵物照原本的路程走過去；回家時帶回一張對方營地的風景明信片（2026-11-08 使用者決定拿掉回寄，各寄各的）。
+    /// - 寄出的是當下那一版（JPG），寵物照原本的路程走過去；回家 +5 金幣，對方有營地明信片就帶回紀念合照（2026-12-07；回寄 11-08 已拿掉，各寄各的）。
     /// - 護照：深藍底、內頁；每個好友一排（頭像、營地名、「收到 N 張」），下面是微微歪斜的小拍立得＋小郵戳；
     ///   還沒交換過的好友顯示虛線空格「還沒交換過」。點一張放大看，可以下載、封鎖、檢舉。
     /// </summary>
     public partial class TravelScreen
     {
-        enum PickMode { Send }
+        /// <summary>Send＝寄明信片給好友；CampPostcard＝選營地明信片（旅行設定，5.21 ⑥-1）。</summary>
+        enum PickMode { Send, CampPostcard }
 
         const float SheetH = 640f;
         static readonly Color FaceVeil = new Color(240f / 255f, 234f / 255f, 224f / 255f, 0.72f);
@@ -110,11 +111,13 @@ namespace BlockPet.UI.Travel
             var handle = Place(_pickPanel, "Handle", (DesignW - 40f) / 2f, 10, 40, 5);
             SkinImage(handle, _pc?.handle, Line, 2.5f, false);
 
-            const string title = "選一張照片";
+            bool campCard = _pickMode == PickMode.CampPostcard;
+            string title = campCard ? "選營地明信片" : "選一張照片";
             var t = Label(_pickPanel, 18, 24, 260, 30, title, 21, Ink);
             t.alignment = TextAlignmentOptions.Left;
             string to = _pickFriend?.name;
-            var st = Label(_pickPanel, 18, 54, 300, 16, $"寄給{(string.IsNullOrEmpty(to) ? "好友營地" : to)}・做成拍立得明信片", 12, SubText);
+            var st = Label(_pickPanel, 18, 54, 300, 16, campCard ? "來玩的寵物會帶回去・裝飾過的用裝飾後的樣子"
+                                                               : $"寄給{(string.IsNullOrEmpty(to) ? "好友營地" : to)}・做成拍立得明信片", 12, SubText);
             st.alignment = TextAlignmentOptions.Left;
             var close = Place(_pickPanel, "Close", DesignW - 18f - 44f, 20, 44, 44);
             var cImg = UIShapes.AddRounded(close.gameObject, Beige, 22);
@@ -130,7 +133,7 @@ namespace BlockPet.UI.Travel
                 ic.sprite = _pc.iconNoface;
                 ic.raycastTarget = false;
             }
-            var bl = Label(bar, 38, 0, DesignW - 36f - 48f, 34, "有人臉的照片不能寄", 12, Ink);
+            var bl = Label(bar, 38, 0, DesignW - 36f - 48f, 34, campCard ? "有人臉的照片不能選" : "有人臉的照片不能寄", 12, Ink);
             bl.alignment = TextAlignmentOptions.Left;
 
             // 照片格子（一排 3 張、間距 8、圓角 12），上下捲動
@@ -279,8 +282,9 @@ namespace BlockPet.UI.Travel
         {
             if (_delivering) return;
             if (!c.known) { ShowToast("還在檢查這張照片，等一下"); return; }
-            if (c.face) { ShowToast("有人臉的照片不能寄"); return; }
+            if (c.face) { ShowToast(_pickMode == PickMode.CampPostcard ? "有人臉的照片不能選" : "有人臉的照片不能寄"); return; }
             foreach (var o in _pickCells) if (o.ring != null) o.ring.gameObject.SetActive(o == c);
+            if (_pickMode == PickMode.CampPostcard) { PickCampPostcard(c.meta, c.decorated); return; } // 旅行設定（TravelScreen.Settings）
             if (!c.decorated) { OpenPolaroidForSend(c.meta, "寄出"); return; }
             // 裝飾過的拍立得：直接顯示那張（含大家的貼紙、畫框、濾鏡、標題）
             _polaroids.TryGetValue(PolaroidRules.PhotoKey(c.meta.fileName), out var d);
@@ -375,7 +379,7 @@ namespace BlockPet.UI.Travel
             design.sizeDelta = new Vector2(DesignW, h);
 
             var fb = FirebaseManager.Instance;
-            var cards = fb != null ? fb.VisiblePostcards() : new List<FirebaseManager.Postcard>();
+            var cards = fb != null ? fb.PassportPostcards() : new List<FirebaseManager.Postcard>();
             // 每個好友一排（地圖格子順序），之後是已經不是好友、但還留著明信片的營地
             var rows = new List<(string id, string name, int slot)>();
             if (fb != null) foreach (var f in fb.CampFriends) rows.Add((f.roomId, string.IsNullOrEmpty(f.name) ? "營地好友" : f.name, f.slot));
@@ -418,7 +422,8 @@ namespace BlockPet.UI.Travel
                 // 頭像 30＋營地名 14 Black #2E4686＋「收到 N 張」11
                 var av = Place(content, "Avatar", 16, y, 30, 30);
                 UIShapes.AddRounded(av.gameObject, SceneGreen, 15).raycastTarget = false;
-                if (_skin != null && _skin.pet != null) PetImg(av, 2, 4, 26, 23, PostcardArt.PetTint(Mathf.Max(0, row.slot)), false);
+                var avArt = ArtForFriend(row.id, Mathf.Max(0, row.slot)); // 對方真的寵物（5.21 ⑥-4）；舊營地沿用上色
+                PetImg(av, 2, 4, 26, 23, avArt.petTint, false, avArt.pet);
                 var nl = Label(content, 54, y, 200, 30, row.name, 14, PassportInk);
                 nl.alignment = TextAlignmentOptions.Left;
                 nl.overflowMode = TextOverflowModes.Ellipsis;
@@ -471,10 +476,18 @@ namespace BlockPet.UI.Travel
             string cap = string.IsNullOrEmpty(p.caption) ? p.fromName : p.caption;
             var cl = Label(rt, 4, 90, 84, 16, cap, 10, Ink);
             cl.overflowMode = TextOverflowModes.Ellipsis;
-            var pm = Place(rt, "Postmark", 92f - 26f, -8, 34, 34);
-            if (_pc != null && _pc.postmarkS != null) { var pi = pm.gameObject.AddComponent<Image>(); pi.sprite = _pc.postmarkS; pi.raycastTarget = false; }
-            else UIShapes.AddRing(pm.gameObject, PostcardArt.PostmarkRed, 17).raycastTarget = false;
-            Label(pm, 0, 0, 34, 34, PostcardRules.PostmarkShort(p.visibleAt), 7, PostcardArt.PostmarkRed);
+            if (p.kind == FirebaseManager.PostcardKindMemorial) { } // 紀念合照：對方郵戳已經畫在圖上
+            else if (!string.IsNullOrEmpty(p.stampArt) || !string.IsNullOrEmpty(p.stampColor))
+                PostcardArt.CampStamp(rt, _pc, _skin != null ? _skin.font : null, 92f - 30f, -10, 40, p.stampArt, p.stampColor,
+                                      p.fromName, PostcardRules.PostmarkShort(p.visibleAt)); // 寄件營地自己的郵戳（5.21 ⑥-5）
+            else
+            {
+                // 舊資料：原本的紅色小郵戳
+                var pm = Place(rt, "Postmark", 92f - 26f, -8, 34, 34);
+                if (_pc != null && _pc.postmarkS != null) { var pi = pm.gameObject.AddComponent<Image>(); pi.sprite = _pc.postmarkS; pi.raycastTarget = false; }
+                else UIShapes.AddRing(pm.gameObject, PostcardArt.PostmarkRed, 17).raycastTarget = false;
+                Label(pm, 0, 0, 34, 34, PostcardRules.PostmarkShort(p.visibleAt), 7, PostcardArt.PostmarkRed);
+            }
             Button(rt, bg, () => OpenViewer(p));
         }
 
@@ -484,7 +497,8 @@ namespace BlockPet.UI.Travel
             if (_viewerLayer != null) Destroy(_viewerLayer.gameObject);
             Action close = () => { if (_viewerLayer != null) Destroy(_viewerLayer.gameObject); _viewerLayer = null; };
             _viewerLayer = OverlayLayer("Viewer", 0.75f, out var design, close);
-            string head = p.kind == FirebaseManager.PostcardKindScenery ? $"{p.fromName}的風景明信片" : $"{p.fromName}寄來的明信片";
+            string head = p.kind == FirebaseManager.PostcardKindScenery ? $"{p.fromName}的風景明信片"
+                        : p.kind == FirebaseManager.PostcardKindMemorial ? $"從{p.fromName}帶回的紀念合照" : $"{p.fromName}寄來的明信片";
             Label(design, 20, 60, DesignW - 40f, 22, head, 16, Color.white);
             Label(design, 20, 84, DesignW - 40f, 16, PostcardRules.PostmarkDate(p.visibleAt), 11, new Color(1f, 1f, 1f, 0.75f));
             float w = 300f, h = w * PolaroidRules.CardH / PolaroidRules.CardW;
@@ -502,7 +516,7 @@ namespace BlockPet.UI.Travel
             Button(dl, dlImg, () => FirebaseManager.Instance?.LoadPostcardJpg(p.id, bytes =>
                 PhotoExport.SaveImage(bytes, (ok, msg) => { if (this != null && !string.IsNullOrEmpty(msg)) ShowToast(msg); })));
             y += 53f + 10f;
-            if (p.kind != FirebaseManager.PostcardKindScenery) // 風景明信片是自動產生的，不是對方的內容
+            if (p.kind != FirebaseManager.PostcardKindScenery) // 舊的風景明信片是自動產生的；紀念合照裡是對方選的照片，可以檢舉
                 BlockReportLinks(design, y, DesignW, p.from, p.fromName, p.id, "postcard", Color.white, () => { close(); if (_passportLayer != null && _passportLayer.gameObject.activeSelf) OpenPassportView(); });
         }
     }

@@ -45,25 +45,50 @@ public class PetCollectionManager : MonoBehaviour
 
     static int Sum(int[] p) { int s = 0; if (p != null) foreach (var v in p) s += Mathf.Max(0, v); return s; }
 
+    /// <summary>目前主角的 petId（多寵物，2026-12-07）。</summary>
+    static string MainPetId => FirebaseManager.Instance != null ? FirebaseManager.Instance.MainPetId : BlockPet.Feed.PetRosterRules.LegacyPetId;
+
+    /// <summary>
+    /// 這隻寵物的照片（2026-12-07 多寵物）：有記 pet 的看 pet；沒記的舊照片只算舊營地的第一隻、從 startingPhotoCount 那張開始。
+    /// </summary>
+    public static System.Collections.Generic.List<PhotoMeta> PhotosOf(System.Collections.Generic.IList<PhotoMeta> photos, string petId, int legacyStart)
+    {
+        var list = new System.Collections.Generic.List<PhotoMeta>();
+        if (photos == null) return list;
+        for (int i = 0; i < photos.Count; i++)
+            if (photos[i] != null && BlockPet.Feed.PetRosterRules.PhotoBelongs(photos[i].pet, i, petId, legacyStart)) list.Add(photos[i]);
+        return list;
+    }
+
+    System.Collections.Generic.List<PhotoMeta> MyPhotos() =>
+        PhotosOf(SaveManager.Instance != null ? SaveManager.Instance.data?.photos : null, MainPetId, startingPhotoCount);
+
+    /// <summary>這隻寵物全部照片的類別（2026-12-07：不進化可以一直累積，進化時用全部照片算）。</summary>
     System.Collections.Generic.List<string> PhotoCategories()
     {
         var list = new System.Collections.Generic.List<string>();
-        var photos = SaveManager.Instance != null ? SaveManager.Instance.data?.photos : null;
-        if (photos != null) foreach (var p in photos) list.Add(p?.category);
+        foreach (var p in MyPhotos()) list.Add(p?.category);
         return list;
+    }
+
+    /// <summary>這隻寵物的第一張照片（養了幾天用）；沒有是 null。</summary>
+    public PhotoMeta FirstPhoto()
+    {
+        var mine = MyPhotos();
+        return mine.Count > 0 ? mine[0] : null;
     }
 
     /// <summary>這隻寵物已經餵了幾張（最多 100，進化條的長度）。</summary>
     public int FedCount => DebugPalette != null ? Mathf.Min(EvolveTarget, Sum(DebugPalette)) : Mathf.Min(EvolveTarget, CurrentProgress);
 
-    /// <summary>進化調色盤：前 100 張各類幾張（順序同 PetPreferences.Categories）。</summary>
+    /// <summary>進化調色盤：這隻寵物全部照片各類幾張（順序同 PetPreferences.Categories；2026-12-07 不再只算前 100 張）。</summary>
     public int[] Palette() => DebugPalette != null ? (int[])DebugPalette.Clone()
-        : BlockPet.Feed.EvolutionRules.Palette(PhotoCategories(), startingPhotoCount);
+        : BlockPet.Feed.EvolutionRules.Palette(PhotoCategories(), 0, int.MaxValue);
 
     /// <summary>算進調色盤的最後一張是哪一類（主色一樣多時用）。</summary>
     public int LastFed()
     {
-        if (DebugPalette == null) return BlockPet.Feed.EvolutionRules.LastFedCategory(PhotoCategories(), startingPhotoCount);
+        if (DebugPalette == null) return BlockPet.Feed.EvolutionRules.LastFedCategory(PhotoCategories(), 0, int.MaxValue);
         if (DebugLastFed >= 0) return DebugLastFed;
         int best = 0;
         for (int i = 1; i < DebugPalette.Length; i++) if (DebugPalette[i] > DebugPalette[best]) best = i;
@@ -89,7 +114,21 @@ public class PetCollectionManager : MonoBehaviour
             }
             return r;
         }
-        return EnergyFor(SaveManager.Instance != null ? SaveManager.Instance.data?.photos : null, startingPhotoCount, currentPetIndex, categories);
+        return EnergyFromCounts(Palette(), categories);
+    }
+
+    /// <summary>五類張數（PetPreferences.Categories 順序）→ 進化條色段（categories 順序；滿 100 張後照佔比，EvolutionRules.BarFill）。</summary>
+    static float[] EnergyFromCounts(int[] counts, System.Collections.Generic.IList<string> categories)
+    {
+        var fill = BlockPet.Feed.EvolutionRules.BarFill(counts, EvolveTarget);
+        var r = new float[categories.Count];
+        for (int i = 0; i < categories.Count; i++)
+        {
+            int k = System.Array.IndexOf(BlockPet.Feed.PetPreferences.Categories, categories[i]);
+            if (k >= 0 && k < fill.Length) r[i] += fill[k];
+        }
+        // 辨識前的舊照片沒有類別：BarFill 算在第一類（美食），和以前一樣
+        return r;
     }
 
     /// <summary>任一空間的進化條色段（選擇空間轉盤用）：照片清單、這隻寵物從第幾張開始算、寵物種類。</summary>
@@ -115,7 +154,7 @@ public class PetCollectionManager : MonoBehaviour
         ? SaveManager.Instance.data.photos.Count
         : 0;
 
-    int CurrentProgress => Mathf.Max(0, CurrentPhotoCount - startingPhotoCount);
+    int CurrentProgress => DebugPalette != null ? Sum(DebugPalette) : MyPhotos().Count;
     int TargetAmount => GetTargetAmountForPet(currentPetIndex);
 
     void Awake()

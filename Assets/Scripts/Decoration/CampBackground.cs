@@ -1,3 +1,4 @@
+using BlockPet.Weather;
 using UnityEngine;
 
 namespace BlockPet.Decoration
@@ -5,6 +6,8 @@ namespace BlockPet.Decoration
     /// <summary>
     /// 營地背景圖（2026-11-15）：跟著 DecorationManager.SceneId 換成那張格子表的 background；
     /// 格子表沒有背景圖（森林）就用場景裡原本的圖。換圖後 FitWidth 重新撐滿螢幕。
+    /// 晚上（WeatherService.IsNight）換成格子表的 nightBackground，並在天空放月亮（CampMoon，圓缺照真實月相）；
+    /// 沒有夜晚版的場景晚上維持白天的圖（2026-12-07：拿掉整片調暗的藍色遮罩，使用者覺得霧霧的）。
     /// 掛在 MainRoomBackground_world（SpriteRenderer）上。
     /// </summary>
     [RequireComponent(typeof(SpriteRenderer))]
@@ -48,21 +51,41 @@ namespace BlockPet.Decoration
             return _plain;
         }
 
+        CampMoon _moon;
+
         void Update()
         {
             var dm = DecorationManager.Instance;
             var fb = FirebaseManager.Instance;
             bool egg = fb != null && fb.IsEgg;
             string scene = egg ? "(egg)" : dm != null ? dm.SceneId : CampSceneRules.Default;
-            if (scene == _applied) return;
-            _applied = scene;
+            bool night = !egg && WeatherService.IsNight;
+            string key = night ? scene + "|night" : scene;
+            if (key == _applied) return;
+            _applied = key;
             var grid = dm != null ? dm.Grid : null;
-            var sprite = egg ? Plain() : grid != null && grid.background != null ? grid.background : _original;
+            var day = grid != null && grid.background != null ? grid.background : _original;
+            var nightSprite = night && grid != null ? grid.nightBackground : null;
+            var sprite = egg ? Plain() : nightSprite != null ? nightSprite : day;
             _sr.color = egg ? EggBackground : Color.white;
+            UpdateMoon(nightSprite != null && grid.moonSize > 0f ? grid : null, sprite);
             if (_sr.sprite == sprite) return;
             _sr.sprite = sprite;
             var fit = GetComponent<FitWidth>();
             if (fit != null) fit.Fit();
+        }
+
+        /// <summary>有夜晚版、而且格子表有設月亮大小時才顯示月亮。</summary>
+        void UpdateMoon(CampGrid grid, Sprite sprite)
+        {
+            if (grid == null)
+            {
+                if (_moon != null) _moon.gameObject.SetActive(false);
+                return;
+            }
+            if (_moon == null) _moon = CampMoon.Create(_sr);
+            _moon.gameObject.SetActive(true);
+            _moon.Place(sprite, grid.moonPosition, grid.moonSize);
         }
     }
 

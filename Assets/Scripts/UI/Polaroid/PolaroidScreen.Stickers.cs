@@ -38,7 +38,7 @@ namespace BlockPet.UI.Polaroid
             foreach (var s in _stickers)
             {
                 var rt = _card.AddSticker(s, out var body);
-                var v = new StickerView { data = s, rt = rt, body = body, size = PolaroidRules.StickerSize(s.kind), phase = (Mathf.Abs((s.id ?? "").GetHashCode()) % 100) / 100f };
+                var v = new StickerView { data = s, rt = rt, body = body, size = PolaroidRules.StickerSize(s), phase = (Mathf.Abs((s.id ?? "").GetHashCode()) % 100) / 100f };
                 _views[s.id ?? ""] = v;
                 var hit = rt.gameObject.AddComponent<Image>();
                 hit.color = new Color(0, 0, 0, 0);
@@ -108,7 +108,7 @@ namespace BlockPet.UI.Polaroid
             var pb = PUI.Fill(peel, _skin?.btnPeel, false, Coral, 13);
             PUI.Icon(peel, _skin?.iconX, 8, 8, 10, Color.white);
             PUI.MakeButton(peel.gameObject, pb, () => Peel(id));
-            ShowOwnerTag(v, "我貼的・可以拖、可以撕", 0f);
+            ShowOwnerTag(v, "我貼的・可以拖、兩指縮放、可以撕", 0f);
         }
 
         void Deselect()
@@ -159,6 +159,7 @@ namespace BlockPet.UI.Polaroid
 
         Vector2 _dragStartLocal, _dragStartPos;
         string _dragId;
+        bool _dragRebase; // 兩指縮放完、手指還在拖：下一次拖動重新從目前位置算，貼紙才不會跳
 
         Vector2 CardLocal(PointerEventData e, Vector2 screen)
         {
@@ -179,7 +180,13 @@ namespace BlockPet.UI.Polaroid
 
         internal void DragSticker(PointerEventData e)
         {
-            if (!_draggingSticker || !_views.TryGetValue(_dragId ?? "", out var v)) return;
+            if (!_draggingSticker || _pinching || !_views.TryGetValue(_dragId ?? "", out var v)) return;
+            if (_dragRebase)
+            {
+                _dragRebase = false;
+                _dragStartLocal = CardLocal(e, e.position);
+                _dragStartPos = new Vector2(v.data.x, v.data.y);
+            }
             var d = CardLocal(e, e.position) - _dragStartLocal;
             // 可以超出卡片一點（下載時切掉），但中心要留在卡片上
             float x = Mathf.Clamp(_dragStartPos.x + d.x, -v.size / 2f, PolaroidRules.CardW - v.size / 2f);
@@ -193,12 +200,90 @@ namespace BlockPet.UI.Polaroid
 
         internal void EndStickerDrag()
         {
-            if (!_draggingSticker) return;
-            _draggingSticker = false;
+            if (!_draggingSticker || _dragId == null) return;
+            _draggingSticker = _pinching;
             var m = Current;
             if (m != null && _views.TryGetValue(_dragId ?? "", out var v))
                 FirebaseManager.Instance?.MovePolaroidSticker(m.fileName, _dragId, v.data.x, v.data.y);
             _dragId = null;
+        }
+
+        // ─── 兩指縮放（2026-12-07）：選取中的自己的貼紙，0.5～2 倍，中心不動 ─────────────
+        // Editor 裡用滑鼠滾輪測試。
+
+        bool _pinching;
+        string _pinchId;
+        float _pinchStartDist, _pinchStartScale;
+
+        void UpdatePinch()
+        {
+            StickerView v = null;
+            bool canResize = _selectedId != null && _views.TryGetValue(_selectedId, out v) && PolaroidRules.CanEditSticker(v.data, Me);
+            if (_pinching && (!canResize || _pinchId != _selectedId)) { EndPinch(); return; }
+            if (!canResize) return;
+
+            if (Input.touchCount >= 2)
+            {
+                float dist = Vector2.Distance(Input.GetTouch(0).position, Input.GetTouch(1).position);
+                if (!_pinching)
+                {
+                    _pinching = true;
+                    _draggingSticker = true; // Firebase 的變動先不要重建貼紙
+                    _pinchId = _selectedId;
+                    _pinchStartDist = Mathf.Max(1f, dist);
+                    _pinchStartScale = PolaroidRules.StickerScale(v.data.scale);
+                    if (_selection != null) _selection.gameObject.SetActive(false);
+                }
+                Resize(v, _pinchStartScale * dist / _pinchStartDist);
+                return;
+            }
+            if (_pinching) { EndPinch(); return; }
+
+            if (Application.isEditor && !_draggingSticker)
+            {
+                float wheel = Input.mouseScrollDelta.y;
+                if (Mathf.Abs(wheel) > 0.01f)
+                {
+                    Resize(v, PolaroidRules.StickerScale(v.data.scale) * (1f + 0.1f * wheel));
+                    SaveSize(v);
+                    ShowSelection(_selectedId);
+                }
+            }
+        }
+
+        void EndPinch()
+        {
+            if (!_pinching) return;
+            _pinching = false;
+            if (_views.TryGetValue(_pinchId ?? "", out var v)) SaveSize(v);
+            _draggingSticker = _dragId != null; // 第一隻手指還在拖就繼續拖
+            _dragRebase = true;
+            if (_selectedId != null && _selectedId == _pinchId) ShowSelection(_selectedId);
+            _pinchId = null;
+        }
+
+        /// <summary>換成新的倍率；中心不動，中心要留在卡片上（同拖動）。</summary>
+        void Resize(StickerView v, float scale)
+        {
+            scale = PolaroidRules.StickerScale(scale);
+            float cx = v.data.x + v.size / 2f, cy = v.data.y + v.size / 2f;
+            float size = PolaroidRules.StickerSize(v.data.kind) * scale;
+            cx = Mathf.Clamp(cx, 0f, PolaroidRules.CardW);
+            cy = Mathf.Clamp(cy, 0f, PolaroidRules.CardH);
+            v.data.scale = scale;
+            v.data.x = cx - size / 2f;
+            v.data.y = cy - size / 2f;
+            v.size = size;
+            v.rt.sizeDelta = new Vector2(size, size);
+            PolaroidCard.PlaceSticker(v.rt, v.data.x, v.data.y, v.data.rot, size);
+            if (_ownerTag != null && _ownerTag.gameObject.activeSelf)
+                _ownerTag.anchoredPosition = new Vector2(cx - _ownerTag.sizeDelta.x / 2f, -(v.data.y + size + 10f));
+        }
+
+        void SaveSize(StickerView v)
+        {
+            var m = Current;
+            if (m != null) FirebaseManager.Instance?.ResizePolaroidSticker(m.fileName, v.data.id, v.data.x, v.data.y, v.data.scale);
         }
 
         /// <summary>別人的貼紙拖了就當成在拍立得上左右滑（換張）。</summary>
@@ -208,6 +293,7 @@ namespace BlockPet.UI.Polaroid
 
         void UpdateStickers(float dt)
         {
+            UpdatePinch();
             float now = Time.unscaledTime;
             foreach (var v in _views.Values)
             {

@@ -34,7 +34,7 @@ namespace BlockPet.UI.Polaroid
 
         /// <summary>
         /// 在畫面外把一組 UI 畫成 w × h 的 JPG（build 在 holder 裡建 UI；holder 是整張圖、中心對齊、1 單位＝1 像素）。
-        /// 寄明信片的風景明信片也用這個（TravelScreen.Postcard）。
+        /// 寄明信片的紀念合照也用這個（PostcardArt.RenderMemorial）。
         /// </summary>
         public static byte[] RenderUI(int w, int h, System.Action<RectTransform> build, int quality = JpgQuality)
         {

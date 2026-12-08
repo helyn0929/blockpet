@@ -768,8 +768,11 @@ namespace BlockPet.UI.Market
             _top.localScale = Vector3.one * _k;
             _top.sizeDelta = new Vector2(DesignW, screenH);
 
-            // 頂部按鈕避開瀏海；預覽圖本身貼齊螢幕上緣
-            ((RectTransform)_top.Find("Header")).anchoredPosition = new Vector2(0f, -topInset);
+            // 頂部返回、標題、金幣放在動態島（瀏海）左右，中心對齊它的高度（2026-12-08 使用者：原本放在安全區域下面，整排往下掉、壓到泡泡）；
+            // 沒有瀏海的螢幕中心至少在 30；預覽圖本身貼齊螢幕上緣
+            const float HeaderCenter = 36f; // 返回鍵（14 + 44/2）、標題、金幣的中心在 Header 裡的高度
+            float islandCenter = Mathf.Max(topInset * 0.5f, 30f);
+            ((RectTransform)_top.Find("Header")).anchoredPosition = new Vector2(0f, -(islandCenter - HeaderCenter));
 
             float panelH = screenH - PanelTop;
             _panel.sizeDelta = new Vector2(DesignW, panelH);

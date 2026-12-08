@@ -58,6 +58,7 @@ namespace BlockPet.UI.Travel
             _banner = Design(_root, "TakenBanner");
             _banner.localScale = Vector3.one * k;
             _banner.sizeDelta = new Vector2(DesignW, 64f);
+            _banner.gameObject.AddComponent<CanvasGroup>().alpha = 0f;
 
             var bar = Place(_banner, "Bar", 16, 8, DesignW - 32f, 48);
             UIShapes.AddShadow(bar, new Color(0f, 0f, 0f, 0.18f), 4, 16, 6);
@@ -86,7 +87,19 @@ namespace BlockPet.UI.Travel
             float down = Mathf.Clamp01(_bannerT / BannerSlide), up = Mathf.Clamp01((total - _bannerT) / BannerSlide);
             float e = Mathf.SmoothStep(0f, 1f, Mathf.Min(down, up));
             float k = _banner.localScale.x;
-            _banner.anchoredPosition = new Vector2(0f, Mathf.Lerp(64f * k, -TopInset(), e));
+            // 在狀態欄下方淡入、往下滑一點，不經過狀態欄（2026-12-08 使用者：不要遮住狀態欄）
+            float below = BarBottom();
+            _banner.anchoredPosition = new Vector2(0f, Mathf.Lerp(-below + 12f * k, -below, e));
+            var g = _banner.GetComponent<CanvasGroup>();
+            if (g != null) g.alpha = e;
+        }
+
+        /// <summary>狀態欄下緣離畫面頂端多遠（畫布單位）；狀態欄沒顯示時用安全區域下面一點。</summary>
+        float BarBottom()
+        {
+            float sc = _canvas.scaleFactor > 0f ? _canvas.scaleFactor : 1f;
+            if (PetWalkArea.TopScreenY.HasValue) return Mathf.Max(0f, (Screen.height - PetWalkArea.TopScreenY.Value) / sc);
+            return TopInset() + 64f * (_root.rect.width / DesignW);
         }
 
         void CloseBanner()

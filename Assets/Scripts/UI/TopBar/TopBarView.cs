@@ -105,15 +105,9 @@ namespace BlockPet.UI.TopBar
             BlockPet.UI.Home.Home9TopIcons.Apply(homeButtonGroup != null ? homeButtonGroup.transform as RectTransform : null,
                                                  menuGroup != null ? menuGroup.transform as RectTransform : null);
 
-            // 2026-11-26 使用者決定：拿掉「想吃 ○○」膠囊；名字撐開，愛心靠右，最後一顆對齊下面進化條的右端
-            //（進化條旁的文字在 EvoBarView 拿掉、空位留著，進化條維持原本長度；對齊在版面計算時算第一列右邊留白）
-            if (wantChip != null) wantChip.gameObject.SetActive(false);
-            if (nameText != null)
-            {
-                var le = nameText.GetComponent<LayoutElement>();
-                if (le == null) le = nameText.gameObject.AddComponent<LayoutElement>(); // 不用 ??（Unity 的假 null）
-                le.flexibleWidth = 1f;
-            }
+            // 2026-12-08 使用者決定：「想吃 ○○」膠囊和進化條旁的「進化 N%」加回來（取代 11-26 拿掉的決定），
+            // 排版照設計稿：名字＋愛心＋右邊想吃膠囊；可以進化時進化條旁換成「✦ 進化」按鈕（EvoBarView）
+            if (wantChip != null) wantChip.gameObject.SetActive(true);
         }
 
         /// <summary>
@@ -396,15 +390,6 @@ namespace BlockPet.UI.TopBar
             if (row1 != null) row1.sizeDelta = new Vector2(mid, config.row1Height);
             if (row2 != null) row2.sizeDelta = new Vector2(mid, config.row2Height);
             if (row2 != null) LayoutRebuilder.ForceRebuildLayoutImmediate(row2);
-            // 愛心最後一顆對齊進化條右端（2026-11-26）：第一列右邊留進化條旁空位那麼寬
-            var row1Layout = row1 != null ? row1.GetComponent<HorizontalLayoutGroup>() : null;
-            var evoRt = evoBar != null ? evoBar.transform as RectTransform : null;
-            if (row1Layout != null && evoRt != null && row2 != null)
-            {
-                float evoRight = evoRt.anchoredPosition.x + (1f - evoRt.pivot.x) * evoRt.rect.width;
-                int pad = Mathf.Max(0, Mathf.RoundToInt(row2.rect.width - evoRight));
-                if (row1Layout.padding.right != pad) row1Layout.padding.right = pad;
-            }
             if (row1 != null) LayoutRebuilder.ForceRebuildLayoutImmediate(row1);
             _lastBarWidth = barW;
         }

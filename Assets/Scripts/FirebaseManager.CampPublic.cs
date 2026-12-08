@@ -330,9 +330,19 @@ public partial class FirebaseManager
     public CampProfile FriendProfile(string roomId)
     {
         if (string.IsNullOrEmpty(roomId) || dbRef == null) return null;
+        if (roomId.StartsWith("DEBUG_")) return DebugProfile(roomId);
         if (_friendProfiles.TryGetValue(roomId, out var p)) return p;
         LoadFriendProfile(roomId);
         return null;
+    }
+
+    /// <summary>（測試用）測試好友營地沒有真的營地卡：給一個假的寵物名字和國家（地圖名牌、被帶走卡片看得到）。</summary>
+    static CampProfile DebugProfile(string roomId)
+    {
+        string[] pets = { "小黑", "團子", "麻糬", "布丁", "可可" };
+        string[] countries = { "JP", "KR", "US", "FR", "TH" };
+        int i = (int)((uint)roomId.GetHashCode() % (uint)pets.Length);
+        return new CampProfile { roomId = roomId, pet = pets[i], country = countries[i] };
     }
 
     void LoadFriendProfile(string roomId)

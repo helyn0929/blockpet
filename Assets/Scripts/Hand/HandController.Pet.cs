@@ -64,6 +64,8 @@ namespace BlockPet.Hand
         Quaternion _wobbleBase;
         float _wobbleTime;
         bool _wobbleIsTilt;
+        float _fullShakeAt = -1f; // 吃飽了還點：旋轉抖動開始的時間（2026-12-08）
+        const float FullShakeSec = 0.5f, FullShakeDeg = 12f;
         PetHealthManager _health;
 
         void BuildPetHit()
@@ -134,7 +136,10 @@ namespace BlockPet.Hand
             // 2026-12-07：進化不強制，點寵物照樣發牌（進化改按狀態欄進化條右端的「✦ 進化」，5.17 ④-2）
             if (PhotoCooldown.IsActive)
             {
+                // 吃飽了還點：泡泡「飽飽的～」＋手機震一下＋寵物旋轉抖動（2026-12-08 使用者決定）
                 SayFor(Say.Full, FullHold);
+                Haptics.Medium();
+                _fullShakeAt = Time.unscaledTime;
                 return;
             }
             if (_say == Say.Full) _say = Say.None;
@@ -281,9 +286,29 @@ namespace BlockPet.Hand
             UpdateBubble(title, sub, color, subColor, subSize, dot, size, r);
 
             // 餓了左右輕晃；沒命中的反應歪頭；其他時候停
-            if (say == Say.Reaction && _reactTilt && petVisible) Wobble(tilt: true);
-            else if (hungry && (say == Say.Hungry || say == Say.Preview)) Wobble(tilt: false);
-            else StopWobble();
+            if (_fullShakeAt >= 0f && petVisible && Time.unscaledTime - _fullShakeAt < FullShakeSec) FullShake(Time.unscaledTime - _fullShakeAt);
+            else if (say == Say.Reaction && _reactTilt && petVisible) { _fullShakeAt = -1f; Wobble(tilt: true); }
+            else if (hungry && (say == Say.Hungry || say == Say.Preview)) { _fullShakeAt = -1f; Wobble(tilt: false); }
+            else { _fullShakeAt = -1f; StopWobble(); }
+        }
+
+        /// <summary>吃飽了還點：快速左右轉 4 下、越來越小（0.5 秒，±12° 開始）。</summary>
+        void FullShake(float t)
+        {
+            var pet = AIController.Instance;
+            if (pet == null) return;
+            var r = pet.GetComponentInChildren<Renderer>();
+            var target = r != null ? r.transform : pet.transform;
+            if (_wobbleTarget != target)
+            {
+                StopWobble();
+                _wobbleTarget = target;
+                _wobbleBase = target.localRotation;
+                _wobbleTime = 0f;
+            }
+            float u = Mathf.Clamp01(t / FullShakeSec);
+            float a = FullShakeDeg * (1f - u) * Mathf.Sin(u * Mathf.PI * 2f * 4f);
+            target.localRotation = _wobbleBase * Quaternion.Euler(0f, 0f, a);
         }
 
         /// <summary>泡泡：標題一行＋說明一行；dot＝說明那行前面的類別色點（餵完的辨識結果）。</summary>

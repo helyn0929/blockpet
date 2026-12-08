@@ -10,6 +10,23 @@ namespace BlockPet.EditorTools.Pets
     /// </summary>
     public static class EggDebugMenu
     {
+        [MenuItem("BlockPet/Debug/蛋/整理：每種樣子只留一隻（先看，不刪）", false, 100)]
+        static void CleanupPreview()
+        {
+            if (!Check()) return;
+            FirebaseManager.Instance.DebugCleanupPets(false, msg => Debug.Log("[EggDebug] 整理預覽\n" + msg));
+        }
+
+        [MenuItem("BlockPet/Debug/蛋/整理：每種樣子只留一隻（刪除）", false, 101)]
+        static void CleanupApply()
+        {
+            if (!Check()) return;
+            if (!EditorUtility.DisplayDialog("整理寵物和圖鑑",
+                    "黑白、茶色牧羊犬和小丑魚每種只留一隻，隕石牧羊犬全部刪掉；其他寵物和牠們的圖鑑紀錄會從營地刪掉，不能復原。\n建議先按「先看，不刪」確認 Console 的清單。",
+                    "刪除", "取消")) return;
+            FirebaseManager.Instance.DebugCleanupPets(true, msg => Debug.Log("[EggDebug] 整理\n" + msg));
+        }
+
         [MenuItem("BlockPet/Debug/蛋/蛋籃 +1 小狗蛋（不扣金幣）")]
         static void AddDogEgg() => AddEgg("egg_forest");
 

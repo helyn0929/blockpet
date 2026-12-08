@@ -338,6 +338,7 @@ namespace BlockPet.UI.Dex
 
             // 蛋籃（設計 5.24，2026-12-07）：總進度左邊，紅色數字是有幾顆
             var basket = Place(_design, "Basket", DesignW - Side - 96f - 44f, 14, 44, 44);
+            _basket = basket; // 位置跟著總進度數字的寬度（PlaceBasket）
             var bImg = Img(basket, null, false, Beige, 22);
             bImg.raycastTarget = true;
             var egg = Place(basket, "Egg", 12, 9, 20, 24);
@@ -353,8 +354,16 @@ namespace BlockPet.UI.Dex
             RefreshBasketBadge();
         }
 
-        RectTransform _basketBadge;
+        RectTransform _basketBadge, _basket;
         TMP_Text _basketBadgeText;
+
+        /// <summary>蛋籃緊靠總進度數字左邊（2026-12-08 使用者：原本中間空一大格）；數字多寬就往左讓多少。</summary>
+        void PlaceBasket()
+        {
+            if (_basket == null || _total == null) return;
+            float w = Mathf.Max(Mathf.Ceil(TextWidth(_total, _total.text)), 34f); // 至少「已收集」那麼寬
+            _basket.anchoredPosition = new Vector2(DesignW - Side - w - 10f - 44f, _basket.anchoredPosition.y);
+        }
         bool _basketOpen;
 
         void RefreshBasketBadge()
@@ -389,6 +398,7 @@ namespace BlockPet.UI.Dex
         {
             RefreshBasketBadge();
             _total.text = $"{_book.TotalGot()}<size=14><color=#8A6A4E> / {DexBook.TotalMax}</color></size>";
+            PlaceBasket();
 
             Clear(_listContent);
             float y = 14f;
@@ -951,20 +961,19 @@ namespace BlockPet.UI.Dex
             }
             if (shown.Count == 0) barImg.color = HeaderLine;
 
-            // 圖例：一行放不下就換行（間距 4／12）
-            float lx = 0f, ly = 50f;
-            foreach (int i in shown)
+            // 圖例：固定三欄（2026-12-08 使用者：原本照量到的字寬排，字形還沒產生時量到 0，全部擠在一起）
+            const int Cols = 3;
+            float colW = innerW / Cols, ly = 52f;
+            for (int n = 0; n < shown.Count; n++)
             {
-                string t = $"{PaletteNames[i]} {pal[i]}%";
-                var text = Label(box, 0, 0, 10, 16, t, 11, Ink, TextAlignmentOptions.Left);
-                float tw = Mathf.Ceil(TextWidth(text, t));
-                float itemW = 8f + 4f + tw;
-                if (lx > 0f && lx + itemW > innerW) { lx = 0f; ly += 20f; }
+                int i = shown[n];
+                if (n > 0 && n % Cols == 0) ly += 22f;
+                float lx = (n % Cols) * colW;
                 var dot = Place(box, "Dot", 12f + lx, ly + 4f, 8, 8);
                 Img(dot, _skin?.dot, false, PaletteColors[i], 4).color = PaletteColors[i];
-                text.rectTransform.anchoredPosition = new Vector2(12f + lx + 12f, -ly);
-                text.rectTransform.sizeDelta = new Vector2(tw + 2f, 16f);
-                lx += itemW + 12f;
+                var text = Label(box, 12f + lx + 12f, ly, colW - 14f, 16, $"{PaletteNames[i]} {pal[i]}%", 11, Ink, TextAlignmentOptions.Left);
+                text.enableWordWrapping = false;
+                text.overflowMode = TextOverflowModes.Ellipsis;
             }
             float h = ly + 16f + 10f;
             box.sizeDelta = new Vector2(w, h);

@@ -232,6 +232,7 @@ namespace BlockPet.UI.Travel
         {
             slots = new List<int>(); names = new List<string>(); trips = new List<int>(); invites = 0;
             _friendRecords.Clear();
+            _pinCountries.Clear();
             var fb = FirebaseManager.Instance;
             if (_capture || fb == null || string.IsNullOrEmpty(fb.RoomId))
             {
@@ -244,7 +245,10 @@ namespace BlockPet.UI.Travel
             {
                 if (f.slot < 0 || f.slot >= TravelMapGen.MaxFriends) continue; // 還沒分格子：等一下
                 slots.Add(f.slot);
-                names.Add(string.IsNullOrEmpty(f.name) ? "營地好友" : f.name);
+                // 名牌只放國旗＋寵物名字（2026-12-08 使用者決定，不放營地名字）；營地卡還沒讀到時先空著，讀到會重畫
+                var prof = fb.FriendProfile(f.roomId);
+                names.Add(prof != null && !string.IsNullOrEmpty(prof.pet) ? prof.pet : "");
+                _pinCountries.Add(prof != null ? prof.country : null);
                 trips.Add(f.trips);
                 _friendRecords.Add(f);
             }
@@ -256,6 +260,18 @@ namespace BlockPet.UI.Travel
         }
 
         readonly List<FirebaseManager.CampFriend> _friendRecords = new List<FirebaseManager.CampFriend>();
+        /// <summary>地圖大頭針的國家代碼（和 names 同順序；示範資料是空的）。</summary>
+        readonly List<string> _pinCountries = new List<string>();
+        static readonly Dictionary<string, Texture2D> _flags = new Dictionary<string, Texture2D>();
+
+        /// <summary>國旗小圖（Resources/Flags/{代碼}）；沒有這個國家回 null。</summary>
+        static Texture2D Flag(string code)
+        {
+            if (string.IsNullOrEmpty(code)) return null;
+            code = code.ToUpperInvariant();
+            if (!_flags.TryGetValue(code, out var t)) { t = Resources.Load<Texture2D>("Flags/" + code); _flags[code] = t; }
+            return t;
+        }
         TravelMap _mapData;
 
         void BuildContent()
@@ -605,7 +621,7 @@ namespace BlockPet.UI.Travel
                     dest && phase == TripPhase.There ? $"{PetName()} 在這裡" : dest ? "目的地" : null,
                     dest && phase == TripPhase.There ? Coral : InviteBlue,
                     dest && phase == TripPhase.There,
-                    () => OnPinTapped(idx));
+                    () => OnPinTapped(idx), i < _pinCountries.Count ? _pinCountries[i] : null);
             }
 
             // 走在路上的寵物（背小背包，左右搖擺 0.8 秒）
@@ -631,7 +647,7 @@ namespace BlockPet.UI.Travel
             }
 
             // 家（最上層）
-            Home(Stretch(_map, "Home"), map.home, CampName() + "（家）", phase != TripPhase.None && phase != TripPhase.Done);
+            Home(Stretch(_map, "Home"), map.home, "家", phase != TripPhase.None && phase != TripPhase.Done); // 自己的只寫「家」（2026-12-08 使用者決定）
         }
 
         void Disc(RectTransform parent, MapPoint c, double r, Color col)
@@ -697,7 +713,7 @@ namespace BlockPet.UI.Travel
 
         /// <summary>好友營地：56 圓（邊 3 #FFFCF4，裡面是對方場景＋寵物），下方奶油色名牌 10 Black。</summary>
         void Pin(RectTransform parent, MapPoint p, string name, int index, int trips,
-                 string tag = null, Color tagColor = default, bool redRing = false, UnityEngine.Events.UnityAction onTap = null)
+                 string tag = null, Color tagColor = default, bool redRing = false, UnityEngine.Events.UnityAction onTap = null, string country = null)
         {
             float x = (float)p.x, y = (float)p.y;
             // 點的範圍：大頭針＋名牌（100 × 66）
@@ -715,7 +731,7 @@ namespace BlockPet.UI.Travel
                      art.sceneTint, art.petTint, out _, art.scene, art.pet);
             Frame(pin, _skin?.pinFrame, 0f, 56f, Cream, 3f);
             if (redRing) UIShapes.AddRing(Place(pin, "Red", 0, 0, 56, 56).gameObject, Coral, 28).raycastTarget = false; // 目的地紅框
-            NameLabel(parent, x, y + 29f, name, 10, _skin?.labelBg, LabelBg, 16f, 8f, 0f);
+            NameLabel(parent, x, y + 29f, name, 10, _skin?.labelBg, LabelBg, 16f, 8f, 0f, Flag(country));
             // 標籤：「目的地」藍／「BowBow 在這裡」紅（大頭針上方 -20）
             if (!string.IsNullOrEmpty(tag))
             {
@@ -832,10 +848,14 @@ namespace BlockPet.UI.Travel
         }
 
         /// <summary>名牌：以 (cx, top) 置中；左右內距 padX；含下緣 bottom（黃色名牌有 2px 下緣）。</summary>
-        void NameLabel(RectTransform parent, float cx, float top, string text, float size, Sprite sprite, Color fallback, float h, float padX, float bottom)
+        void NameLabel(RectTransform parent, float cx, float top, string text, float size, Sprite sprite, Color fallback, float h, float padX, float bottom, Texture2D flag = null)
         {
+            if (string.IsNullOrEmpty(text) && flag == null) return; // 還沒讀到寵物名字：先不放空的名牌
             var probe = Label(parent, 0, 0, 10, h - bottom, text, size, Ink);
-            float w = Mathf.Ceil(TextWidth(probe, text)) + padX * 2f;
+            float textW = Mathf.Ceil(TextWidth(probe, text));
+            float fh = h - bottom - 6f, fw = flag != null ? Mathf.Round(fh * flag.width / Mathf.Max(1f, flag.height)) : 0f;
+            float gap = flag != null ? 3f : 0f;
+            float w = textW + fw + gap + padX * 2f;
             var rt = Place(parent, "Label", cx - w / 2f, top, w, h);
             if (sprite != null)
             {
@@ -850,9 +870,16 @@ namespace BlockPet.UI.Travel
                 UIShapes.AddRounded(Place(rt, "Bg", 0, 0, w, h - bottom).gameObject, fallback, (h - bottom) / 2f).raycastTarget = false;
             }
             probe.rectTransform.SetParent(rt, false);
-            probe.rectTransform.anchoredPosition = Vector2.zero;
-            probe.rectTransform.sizeDelta = new Vector2(w, h - bottom);
+            probe.rectTransform.anchoredPosition = new Vector2(fw + gap, 0f);
+            probe.rectTransform.sizeDelta = new Vector2(w - fw - gap, h - bottom);
             probe.transform.SetAsLastSibling();
+            if (flag != null)
+            {
+                // 國旗放在名字左邊（2026-12-08）
+                var fi = Place(rt, "Flag", padX, (h - bottom - fh) / 2f, fw, fh).gameObject.AddComponent<RawImage>();
+                fi.texture = flag;
+                fi.raycastTarget = false;
+            }
         }
 
         // ─── 面板（下方滑出）────────────────────────────────────────────

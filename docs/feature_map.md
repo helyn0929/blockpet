@@ -28,9 +28,11 @@
 ### 房間（空間）資料與選擇
 - Scene：Feed.unity（RoomPage）
 - 主要 Prefab：無（執行時建立）
-- 主要腳本：`Scripts/UI/Room/RoomRingController.cs`（轉盤選空間：點格子直接進去、搖桿推過去也能進去；彈幕；窗內固定 3 格＝選中的＋左右各一，每格 30°，2026-11-26 使用者決定，和設計 E-7 的 4 格 22.5° 不同）、`Scripts/UI/Room/RoomJoystick.cs`、`Scripts/UI/Room/RoomRingInput.cs`、`Scripts/UI/Room/RingSectorGraphic.cs`、`Scripts/FirebaseManager.cs`（建立／加入／離開／刪除空間；刪除時只刪自己的 `Users/{uid}/rooms`，其他成員載入營地列表時發現營地不存在自己移除，`RoomIndexRules`，2026-11-30）
+- 主要腳本：`Scripts/UI/Room/RoomRingController.cs`（資料、進去／加入、新增空間面板、左上資訊）＋ `Scripts/UI/Room/RoomRingController.Reel.cs`（2026-12-08 半圓幻燈片轉盤，設計 5.8 定案段落：米色底、白圓盤 8 扇窗放各房間最新照片、選中的轉到 12 點鐘金框＋金三角、快餓死疊紅、窗右上 NEW／快餓死了／可進化、窗下寵物名、「＋ 新增」在背面第 floor(格數/2) 格、圓心孔洞上下印年和月日；右邊把選中房間最新照片投影成拍立得（照那張的畫框，濾鏡 2026-12-08 使用者決定拿掉，`FirebaseManager.GetPolaroidStyleIn`）＋光束；窗裡照片原色不加濾鏡、沒照片的房間放寵物頭像、空窗放淡蛋剪影（選到時寵物位置也是大蛋剪影）；寵物 160×150、拍立得 190×220（使用者放大）；頭上對話框只放最新一則留言（不放「＋N」，使用者決定）；一打開轉一圈多停在最新有照片的房間、圓盤上繞圈一次一格有震動、點窗轉過去、點圓心或已選中的窗進去）；排法規則 `Scripts/Data/RoomReelRules.cs`（測試 `Tests/EditMode/RoomReelRulesTests.cs`）；`Scripts/UI/Room/RoomRingInput.cs`、`Scripts/UI/Room/UIPolygon.cs`（光束漸層）、`Scripts/FirebaseManager.cs`（建立／加入／離開／刪除空間；刪除時只刪自己的 `Users/{uid}/rooms`，其他成員載入營地列表時發現營地不存在自己移除，`RoomIndexRules`，2026-11-30）
+- 轉盤包裝紙（2026-12-08 使用者依參考圖決定）：轉盤下緣以淡米色印花包裝紙襯底，紙面標題使用目前 Firebase 帳號顯示名稱；上緣在圓心高度切過左右照片中線，中央向下凹成圓弧，年份置中在上、月日格式「MMdd」以相同字級置中排在年份下方；不放左上家人營地標誌或右上郵票圖案。
 - 移除成員（2026-12-08，只有建立者）：空間資訊頁成員列「移除」（`RoomInfoScreenController.AskRemoveMember`，規則 `RoomMemberRules`）→ `FirebaseManager.RemoveMember` 只刪 `Rooms/{room}/members/{uid}`；被移除的人：在營地裡聽 `members/{自己}` 消失就拿掉自己的 `Users/{uid}/rooms/{room}`、回轉盤顯示「你已經被移出「○○」」（`FirebaseManager.Members`、`PageManager.OnRemovedFromRoom`），不在營地的下次載入列表時讀 `members/{自己}` 發現不是成員就拿掉（`FetchRoomSummary`）。資料庫規則還沒擋（任何成員都能寫整個營地），只有 App 擋
-- 轉盤顯示主角（2026-12-08）：牧羊犬顏色跟著進化型、沒照片的格子用第 1 塊地的底圖（還是蛋＝素色 #FFF8EC）、進化條只算主角的照片、「幾天大」從主角孵化算；別的營地的進化型和底圖讀 `CampProfiles/{營地}`（`FirebaseManager.LoadCampProfile`，有人進過那個營地才是新的）
+- 離開或刪除目前空間前先切出並停止該空間監聽，再移除成員權限／刪除資料，避免舊監聽繼續讀取已無權限的路徑。
+- 轉盤顯示主角（2026-12-08）：牧羊犬顏色跟著進化型、沒照片的格子用第 1 塊地的底圖（還是蛋＝素色 #FFF8EC）、未孵化空間不顯示照片縮圖或投影、進化條只算主角的照片、「幾天大」從主角孵化算；別的營地的進化型和底圖讀 `CampProfiles/{營地}`（`FirebaseManager.LoadCampProfile`，有人進過那個營地才是新的）
 - 舊版：`Scripts/UI/Room/RoomUIController.cs`、`Scripts/UI/Room/RoomSelectPageController.cs`、`Scripts/UI/Room/WebView/RoomWebViewBridge.cs`、`Art/UI/Room_UI/RoomScreen.uxml`；是否還在使用待確認
 
 ### 空間資訊（點寵物頭像：成員、邀請碼、營地代碼、改名、離開）
@@ -71,9 +73,15 @@
 - Scene：Feed.unity
 - 主要 Prefab：無；寵物是場景物件 `Zapup`（掛 `AIController`；大小＝場景裡的 scale 0.3288，2026-11-26 使用者要求放大 1.5 倍，原本 0.2192；狗和魚都是這隻，蛋跟著寵物圖一起變大）。整隻寵物一定留在畫面裡（`AIController.KeepOnScreen`，用寵物圖範圍和主相機畫面算，位置和目的地都往內推；2026-11-26），也不走到狀態欄、底部按鈕底下（`PetWalkArea`：`TopBarView`、`HandController` 每幀回報邊緣，收起來就不限制；夾的算法 `WalkLimits.ClampY`；2026-11-30）。`Assets/Prefabs/PetBase.prefab`（狗，舊餵食動畫用）2026-11-05 已從 Feed.unity 移除，檔案保留；`shiba.prefab` 沒有被任何場景引用
 - 主要腳本：`Scripts/AIController.cs`（待機移動；速度＝基本 1.5 × `EconomyRules` 愛心乘數，昏倒時停住；蛋還沒開時停住 `SetEgg`；魚用游的 `SetSwimming`：範圍換成場景的 `SwimBounds`，身體上下浮動、左右輕擺）、`Scripts/PetAnimationEvents.cs`、`Scripts/PetCollectionManager.cs`（寵物資料、進化能量；名字用品種名）、`Scripts/PetEatTest.cs`（測試用，待確認）
-- 品種（新空間開蛋，2026-11-15 使用者決定，和設計 5.24 ⑦ 不同，以 `docs/superpowers/specs/2026-11-15-new-room-egg-hatch-design.md` 為準）：`Rooms/{room}/petState/petIndex`＝品種（0 牧羊犬、1 舊資料也當牧羊犬、2 小丑魚），品種表 `Scripts/Economy/PetBreeds.cs`（名字、狗或魚、預設背景、新空間開蛋牧羊犬和小丑魚各 1/2、`ArtIndex` 照品種和進化型選圖）；寵物圖 `Scripts/UI/PetBreedArt.cs`（`For`、`ForLook`）＋ `Resources/Pets/PetBreedArt.asset`（sprites：0 黑白 `character_dog_00`＝沒進化／一般型、1 茶色 `character_dog_01`＝極致型、2 小丑魚 `character_fish_00`、3 隕石 `character_dog_02`＝彩虹型；2026-12-06）（頭像、轉盤、設定、空間資訊、聊天、商店、拍立得、圖鑑、旅行路上的寵物都從這裡拿圖；各畫面原本的 petSprites 只當備用）
+- 品種（新空間開蛋，2026-11-15 使用者決定，和設計 5.24 ⑦ 不同，以 `docs/superpowers/specs/2026-11-15-new-room-egg-hatch-design.md` 為準）：`Rooms/{room}/petState/petIndex`＝品種（0 牧羊犬、1 舊資料也當牧羊犬、2 小丑魚），品種表 `Scripts/Economy/PetBreeds.cs`（名字、狗或魚、預設背景、新空間開蛋牧羊犬和小丑魚各 1/2、`ArtIndex` 照品種和進化型選圖）；寵物圖 `Scripts/UI/PetBreedArt.cs`（`For`、`ForLook`）＋ `Resources/Pets/PetBreedArt.asset`（sprites：0 黑白 `character_dog_00`＝沒進化／一般型、1 茶色 `character_dog_01`＝極致型、2 一般小丑魚 `character_fish_00`＝沒進化／一般型、3 隕石 `character_dog_02`＝彩虹型、4 進化小丑魚 `character_fish_01`＝極致型、5 彩虹小丑魚 `character_fish_02`；2026-12-08）（頭像、轉盤、設定、空間資訊、聊天、商店、拍立得、圖鑑、旅行路上的寵物都從這裡拿圖；各畫面原本的 petSprites 只當備用）
 - 新空間開蛋：建立空間時 `petState.egg = "egg"`（沒有這個欄位＝已孵化，舊房間都是）；規則 `Scripts/Economy/EggRules.cs`（測試 `Tests/EditMode/PetBreedsTests.cs`）。蛋還沒開：營地素色底 #FFF8EC、寵物位置放一顆搖晃的蛋（`Scripts/UI/Home/CampEggView.cs`，掛在 Zapup；也負責照品種換營地寵物的圖、魚切成游的）、不能佈置、只有開房間的人能餵（`FeedGate`；其他人點蛋說「等○○來打開我」）。開房間的人餵完第一張照片 → `Scripts/UI/Home/EggHatchFlow.cs` 抽品種 → `FirebaseManager.HatchEgg`（petState transaction，已孵化就沿用）→ 開蛋畫面 `Scripts/UI/Home/HatchScreen.cs`（2026-12-06 改成連點 20 下敲開，共用 `Scripts/UI/Home/TapReveal.cs`；敲到一半離開，回首頁再出現：PlayerPrefs `BlockPet.Hatch.Pending.{room}`，`EggHatchFlow` 的首頁檢查）；其他家人不播。轉盤上還是蛋的空間顯示蛋、「還沒孵化」；目前空間還是蛋時，頭像等畫面也顯示蛋（`PetBreedArt.ForCurrentRoom`），沒取名時名字是「新蛋」；寵物狀態還沒載入時先不給餵、寵物先不顯示（不會閃一下狗）；還不知道開房間的人（營地 meta 晚到）也先擋、不說「等○○來打開我」（`EggRules.FeedBlocked`／`SayWait`）；開蛋結果回來時已經換營地就不播開蛋畫面（2026-11-30）。
-- 新空間的第一隻從哪來（2026-12-07，設計 5.24 ⑦）：`Scripts/UI/Room/NewRoomFlow.cs`（轉盤「建立新空間」和舊的 `RoomUIController` 都走這裡）＋ `Scripts/FirebaseManager.NewRoom.cs`。第一個空間送免費蛋（照上面開的時候抽，用過記 `Users/{uid}/freeEggUsed`；以前就有空間的老玩家當作用過）；之後要從自己營地的蛋籃選一顆（`LoadMyBasketEggs`，所有營地的蛋籃都列；`CreateRoomFromEgg` 先從那個營地拿走再建，建失敗放回去），孵出固定品種、任何成員都能餵；蛋籃都空了問「先去商店買一顆蛋」。不能帶寵物過去、不能空著。規則 `PetRosterRules.NewRoomFirstPet`。每人免費 3 個空間、之後付費解鎖還沒做場景元件由選單「BlockPet/Build Egg Hatch」（`Editor/Pets/EggSceneBuilder.cs`）接好
+- 新空間孵化修復（2026-12-08）：建立流程等 `petState` 的蛋狀態寫入成功後才加入房間；孵蛋成功以交易回傳的伺服器 `petState` 確認已孵化為準；切換空間時首頁照片貼紙立即依該空間存檔刷新，空房清除舊照片貼紙。
+- 房間切換孵化狀態修復（2026-12-08）：`petState` 監聽回呼帶房間與世代識別，舊監聽器延遲回呼不能覆蓋目前房間；狀態更新在主執行緒套用。
+- 開蛋後回營地又變蛋的真正原因（2026-12-08）：`HatchEgg` 交易裡用 `Remove` 拿掉的 `egg` 在 desktop SDK 不會從伺服器刪掉（伺服器變成 petIndex 已換、egg 還在）。改成交易裡寫 `null`，成功後再用 `ClearHatchedEggFields`（UpdateChildren 寫 null）刪一次。
+- 換營地後寵物很久才出現（2026-12-08）：轉盤摘要每次對每個營地讀 `members/{我}`，剛離開的營地還在聽同一條路徑（`TickMembership`），desktop SDK「Listen() called twice」卡住回呼（Console 一連串 String conversion error）。摘要改成不讀 members，用讀 `petState` 被安全規則拒絕判斷已被移出（`IsPermissionDenied`）；`ReadRoomMemberOnce` 刪除。轉盤摘要記住每個營地上次的 meta（`_knownRoomMeta`），meta 還沒載入時不顯示「Room 代碼」。
+- 同上第二步（2026-12-08）：剩下的「Listen() called twice」都在 `GetRoomMembers` 讀上層 `Rooms/{營地}/members` 之後（讀完 desktop SDK 重新登記子路徑 `members/{我}` 的監聽），還有 `indexed_filter.cc` 斷言＝SDK 監聽表亂掉，頭像會拿到別的查詢的資料（全變小丑魚，伺服器資料是對的）。成員監聽改聽整個 `members`（`FirebaseManager.Members`），目前營地的 `GetRoomMembers` 直接用監聽的名單（`WithCurrentMemberUids`），不再讀。
+- 同上第三步、真正卡死的原因（2026-12-08）：轉盤彈幕 `GetRecentChat` 對「不是目前的營地」做一次性讀聊天，之後再進那個營地，編輯器的聊天監聽開在同一個位置 → desktop SDK 記憶體壞掉（聊天 key 亂碼、一連串 String conversion error，之後 Firebase 回呼全停：寵物不出現、頭像和轉盤停在舊資料）。編輯器裡別的營地不讀聊天，改用離開營地時記下的最新 5 則（`_recentChatByRoom`、`RememberRecentChat`）；手機照舊讀。
+- 新空間名額與建立（2026-12-08）：`Scripts/UI/Room/NewRoomFlow.cs`＋`Scripts/FirebaseManager.NewRoom.cs`。本人建立的前三個空間免費，第四間起每間 1,000 金幣（從目前空間的共用錢包扣款）；每個新空間都附一顆免費隨機蛋。只計 `meta.ownerUserId` 明確等於本人的空間，加入的空間不計；缺少建立者欄位的舊空間也不計。查詢名額失敗時不建立，付費空間建立失敗會退費。
 
 ### 拍照
 - Scene：Feed.unity
@@ -124,6 +132,7 @@
 - Scene：Feed.unity
 - 主要 Prefab：無
 - 主要腳本：`Scripts/AvatarManager.cs`（自己的頭貼、存檔、上傳）、`Scripts/UI/AvatarPhoto.cs`（成員頭貼快取、圓形頭像）、`Scripts/UI/Settings/SettingsAvatarButton.cs`（沒有被場景引用，待確認）
+- 其他成員只讀可公開的 `Users/{uid}/avatarThumb`；`avatarBase64` 是本人備份，不做他人舊資料 fallback（依目前資料庫讀取規則）。
 
 ### 經濟（房間金幣）
 - Scene：Feed.unity
@@ -188,6 +197,7 @@
 - 人臉偵測：`Scripts/Postcard/FaceDetector.cs`＋`Assets/Plugins/iOS/BlockPetFaceDetect.mm`（Vision）＋`Assets/Plugins/Android/BlockPetFaceDetect.java`（ML Kit，依賴 `Assets/Editor/Postcard/PostcardDependencies.xml`）；國家 `Scripts/Postcard/DeviceRegion.cs`
 - 地圖名牌（2026-12-08 使用者決定）：自己的只寫「家」；好友營地＝國旗小圖＋寵物名字（`TravelScreen.NameLabel` 的 flag、`Resources/Flags/{國家代碼}.png`，來源見同資料夾 README；不放營地名字，營地卡還沒讀到先空著；測試好友（DEBUG_）用假的寵物名字和國家）
 - 首頁：`Scripts/UI/Travel/TravelHomeOverlay.cs`（出門木牌、客人、收到明信片的彈出、寵物回家結算的彈出；按「收進護照」／「好」把已到的明信片全部記成看過、直接關掉，不再跳去護照（2026-12-08））
+- 首頁護照圖示（2026-12-08 使用者決定，設計文件還沒有）：`Scripts/UI/Travel/TravelHomeOverlay.Passport.cs`（第一次收進明信片後出現在右下、聊天鈕上方；可以拖曳、位置記在手機 `BlockPet.Home.PassportPos`；點了打開護照（按返回直接回首頁、不回地圖：`TravelScreen._passportFromHome`）；按「收進護照」時明信片縮小飛進圖示、右上數字 +1；數字＝收進護照但還沒打開護照看過的張數，打開護照（首頁圖示或地圖左下）就歸零，記在 `BlockPet.Passport.Viewed.{營地}.{uid}`；佈置時藏起來）；規則 `Scripts/Data/PassportBadgeRules.cs`（測試 `Tests/EditMode/PassportBadgeRulesTests.cs`）
 - 營地明信片被帶走的小橫幅（2026-12-08）：`Scripts/UI/Travel/TravelHomeOverlay.Taken.cs`（狀態欄下方淡入「○○ 營地的寵物帶走了你的明信片」（不遮狀態欄），約 4 秒收起，多個合成「○○ 等 N 個營地…」；每個成員各看一次、3 天內的才通知；點了小卡片列出國家、營地名、寵物名字、多久以前）；資料 `FirebaseManager.CampTakenList`（`campPostcardTaken` 的 from、at）
 - 回家結算（2026-12-07，取代風景明信片）：`FirebaseManager.SettleTripHome`（`sent.replied` 交易佔住＝home，一趟一次）→ 每趟 +5 金幣（`PostcardSettings.tripCoins`）；對方有營地明信片 → 紀念合照 `PostcardArt.RenderMemorial`（對方明信片＋我們寵物貼圖右下約 1/3＋對方郵戳＋日期，postcards kind `memorial`，進護照）並記 `Rooms/{對方}/campPostcardTaken/{趟}`；沒有 → kind `home`（只彈「○○ 從○○回來了！」＋金幣＋「好」，不進護照，`PassportPostcards()` 濾掉）。舊的風景明信片（kind `scenery`）護照照樣顯示
 - 營地公開資料（⑥-4）：`Scripts/FirebaseManager.CampPublic.cs`（`TickCampPublic` 每 3 秒比簽名、有變才寫）：`CampProfiles/{營地}` v2 多存 `petIndex`、`look`、`scene`、`stampArt`、`stampColor`；`CampFriendView/{營地}/layout`（底圖、寵物、家具 gi／gj）、`postcardImg`、`postcard`（只有好友讀得到，安全規則看 `Users/{uid}/activeRoom`）；`FriendProfile`／`RefreshFriendProfiles`／`LoadFriendLayout`／`LoadCampPostcardJpg`
@@ -211,7 +221,7 @@
 - 只有主角要餵：照片寫 `pet`（`SaveManager.CurrentPetId`、`PhotoMeta.pet`、`CloudPhotoRecord.pet`），進化條只算這隻的照片（`PetCollectionManager.MyPhotos`；超過 100 張照比例 `EvolutionRules.BarFill`）
 - 進化不強制：點寵物照常發牌；進化條滿了右端金色「✦ 進化」（`EvoBarView`），確認視窗 `Scripts/UI/Common/PetDialog.cs`（通用的問題視窗＋提示）
 - 圖鑑：孵出來記一般型（`RecordDexHatch`，不給金幣），進化時移到新格子（`RecordDex` 帶 petId）；在營地上的寵物格子黃框＋「出來玩中」，詳細有「叫牠出來」／「出來玩中・在營地的第 N 塊地」／「換到第 1 塊地」，沒空地問「○○ 也想出來玩！」（`DexScreen.CallOutFlow`）；沒進化的日期寫「還沒進化」
-- 測試用選單 BlockPet/Debug/蛋（`Assets/Editor/Pets/EggDebugMenu.cs`）：蛋籃 +1 小狗蛋／星空蛋（不扣金幣）、孵蛋籃第一顆蛋、現在的蛋直接敲開、多蓋一塊地、拿掉最後一塊地（上面的寵物去休息、家具收起來）、印出寵物和地、重置第一個空間的免費蛋、整理：每種樣子只留一隻（先看／刪除；`FirebaseManager.DebugCleanup`：隕石牧羊犬不留（主角例外）；主角一定留、其他先留站在地上的再留最早的，蛋不動；連帶刪掉那些寵物的圖鑑紀錄，金幣不收回）
+- 測試用選單 BlockPet/Debug/蛋（`Assets/Editor/Pets/EggDebugMenu.cs`）：蛋籃 +1 小狗蛋／星空蛋（不扣金幣）、孵蛋籃第一顆蛋、現在的蛋直接敲開、多蓋一塊地、拿掉最後一塊地（上面的寵物去休息、家具收起來）、印出寵物和地、整理：每種樣子只留一隻（先看／刪除；`FirebaseManager.DebugCleanup`：隕石牧羊犬不留（主角例外）；主角一定留、其他先留站在地上的再留最早的，蛋不動；連帶刪掉那些寵物的圖鑑紀錄，金幣不收回）
 - 商店「多一塊地」`land_plus`（2026-12-07 使用者決定和大草地背景分開賣：500 金幣、可以重複買、最多 5 塊；`FirebaseManager.AddLand` 交易，沒蓋成退金幣），新的地背景是大草地（沒買過背景也能用，換掉就換不回來）；大草地 `env_meadow` 恢復成只是背景
 - 收掉地（2026-12-07 使用者決定）：佈置時在第 1 塊地以外的地上方有「收掉這塊地」，確認後收掉（不退金幣、上面的寵物去休息、家具收回倉庫；`FirebaseManager.RemoveLand`、`PetRosterRules.CanRemoveLand`）
 
@@ -236,7 +246,7 @@
 ### 天氣
 - Scene：無（執行時自動建立）
 - 主要 Prefab：無
-- 主要腳本：`Scripts/Weather/WeatherService.cs`、`Scripts/Weather/WeatherEffects.cs`；Editor 選單 `Editor/Weather/WeatherDebugMenu.cs`
+- 主要腳本：`Scripts/Weather/WeatherService.cs`、`Scripts/Weather/WeatherEffects.cs`；保留雨、雪、水窪、雲影等局部效果，不再使用全畫面天氣色調、霧白或閃光遮罩；Editor 選單 `Editor/Weather/WeatherDebugMenu.cs`
 
 ### iOS 桌面小工具
 - Scene：無（執行時自動建立，只在 iOS 實機）
@@ -264,7 +274,7 @@
 | 功能 | 狀態 |
 |---|---|
 | 抽蛋（5.24 機率池、保底） | 沒做；商店的蛋是指定品種，買了放蛋籃、可以孵（2026-12-07） |
-| 每人免費 3 個空間、付費解鎖空間格（5.24 ⑧） | 沒做（價格待定） |
+| 每人免費 3 個空間，之後每間 1,000 金幣（5.24 ⑧） | 已做；每間都附隨機蛋，僅計本人建立的空間（2026-12-08） |
 | 營地數量上限與付費解鎖（5.18 ①、5.24 ⑧） | 沒做 |
 | 特殊反應（5.2：派對、殭屍、過胖、拉肚子、每日活動） | 沒做 |
 | 推播 | 沒做（有 `Editor/com.unity.mobile.notifications` 設定資料夾；設定頁通知開關只存在手機）；目前只有 App 內通知 |

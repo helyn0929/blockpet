@@ -17,7 +17,11 @@ namespace BlockPet.Hand
         const int ShadowRadius = 16;
         const int ShadowBlur = 16;
 
-        static Sprite _rounded, _ring, _thinRing, _shadow;
+        const int LargeRadius = 384;  // 大圓角用的高解析 sprite（轉盤白圓盤這種半徑上百的，用 32 的放大邊緣會糊）
+        const float LargeFrom = 48f;   // 圓角半徑（座標 px）超過這個就用大的
+
+        static Sprite _rounded, _roundedLarge, _ring, _thinRing, _shadow;
+        static Sprite RoundedLarge => _roundedLarge != null ? _roundedLarge : (_roundedLarge = Make(LargeRadius, 0, 0));
 
         static Sprite Rounded => _rounded != null ? _rounded : (_rounded = Make(Radius, 0, 0));
         static Sprite Ring => _ring != null ? _ring : (_ring = Make(RingRadius, RingThickness, 0));
@@ -28,9 +32,10 @@ namespace BlockPet.Hand
         public static Image AddRounded(GameObject go, Color color, float radius)
         {
             var img = go.AddComponent<Image>();
-            img.sprite = Rounded;
+            bool large = radius > LargeFrom;
+            img.sprite = large ? RoundedLarge : Rounded;
             img.type = Image.Type.Sliced;
-            img.pixelsPerUnitMultiplier = (Radius + 1f) / Mathf.Max(0.5f, radius);
+            img.pixelsPerUnitMultiplier = ((large ? LargeRadius : Radius) + 1f) / Mathf.Max(0.5f, radius);
             img.color = color;
             return img;
         }

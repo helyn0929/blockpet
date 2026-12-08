@@ -45,10 +45,21 @@ namespace BlockPet.Feed
     {
         public const int MaxLands = 5;
         public const int FishCap = 10;
+        public const int FreeRoomCount = 3;
+        public const int ExtraRoomPrice = 1000;
         /// <summary>第 1 塊地（主角站的地）。</summary>
         public const string MainLand = "l1";
         /// <summary>舊營地搬過來的第一隻寵物；沒有 pet 欄位的舊照片都算牠的。</summary>
         public const string LegacyPetId = "p1";
+
+        public static bool HasFreeRoomSlot(int ownedRoomCount) =>
+            ownedRoomCount >= 0 && ownedRoomCount < FreeRoomCount;
+
+        public static int FreeRoomSlotsRemaining(int ownedRoomCount) =>
+            Math.Max(0, FreeRoomCount - ownedRoomCount);
+
+        public static int RoomCreationCost(int ownedRoomCount) =>
+            HasFreeRoomSlot(ownedRoomCount) ? 0 : ExtraRoomPrice;
 
         public static string LandId(int order) => "l" + order;
 
@@ -168,12 +179,6 @@ namespace BlockPet.Feed
         }
 
         /// <summary>系統訊息「小美把小橘叫出來了」。</summary>
-        public enum NewRoomSource { FreeEgg, BasketEgg, NeedBuyEgg }
-
-        /// <summary>開新空間的第一隻（設計 5.24，2026-12-07）：免費蛋只有第一個空間；之後用蛋籃的蛋；蛋籃空的要先去買。不能帶寵物、不能空著。</summary>
-        public static NewRoomSource NewRoomFirstPet(bool freeEggAvailable, int basketEggs) =>
-            freeEggAvailable ? NewRoomSource.FreeEgg : basketEggs > 0 ? NewRoomSource.BasketEgg : NewRoomSource.NeedBuyEgg;
-
         public static string CallOutMessage(string who, string pet) =>
             $"{(string.IsNullOrWhiteSpace(who) ? "有人" : who.Trim())}把{(string.IsNullOrWhiteSpace(pet) ? "寵物" : pet.Trim())}叫出來了";
     }

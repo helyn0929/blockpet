@@ -77,14 +77,6 @@ namespace BlockPet.EditorTools.Pets
             Debug.Log("[EggDebug] " + FirebaseManager.Instance.DebugRosterSummary());
         }
 
-        [MenuItem("BlockPet/Debug/蛋/重置第一個空間的免費蛋")]
-        static void ResetFree()
-        {
-            if (!Check()) return;
-            FirebaseManager.Instance.DebugClearFreeEggUsed();
-            Debug.Log("[EggDebug] 已拿掉記號（帳號還有空間的話，照樣當作用過）");
-        }
-
         static void AddEgg(string eggType)
         {
             if (!Check()) return;

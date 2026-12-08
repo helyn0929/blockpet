@@ -4,8 +4,9 @@ using UnityEngine;
 namespace BlockPet.UI
 {
     /// <summary>
-    /// 寵物圖（新空間開蛋，2026-11-15）：sprites 的順序看 PetBreeds.ArtIndex（0 黑色牧羊犬、1 茶色牧羊犬、2 小丑魚、3 花色牧羊犬）。
-    /// 2026-12-06：牧羊犬照進化的型換圖（黑色＝一般型、茶色＝極致型、花色＝彩虹型；還沒進化是黑色）。
+    /// 寵物圖（新空間開蛋，2026-11-15）：sprites 的順序看 PetBreeds.ArtIndex。
+    /// 牧羊犬：黑色＝一般型、茶色＝極致型、花色＝彩虹型。
+    /// 小丑魚：fish00＝一般型、fish01＝極致型、fish02＝彩虹型。
     /// 資產在 Resources/Pets/PetBreedArt（BlockPet/Build Egg Hatch 建立）。所有畫面的寵物圖都從這裡拿。
     /// </summary>
     [CreateAssetMenu(menuName = "BlockPet/Pet Breed Art")]

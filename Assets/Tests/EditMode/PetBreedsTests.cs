@@ -67,11 +67,12 @@ namespace BlockPet.Tests
         }
 
         [Test]
-        public void 小丑魚進化的圖還沒畫_先用原圖()
+        public void 小丑魚照進化型換圖()
         {
             Assert.AreEqual(PetBreeds.ArtFish, PetBreeds.ArtIndex(2, null));
-            Assert.AreEqual(PetBreeds.ArtFish, PetBreeds.ArtIndex(2, DexRules.Rainbow));
-            Assert.AreEqual(PetBreeds.ArtFish, PetBreeds.ArtIndex(2, DexRules.Extreme));
+            Assert.AreEqual(PetBreeds.ArtFish, PetBreeds.ArtIndex(2, DexRules.Evolved));
+            Assert.AreEqual(PetBreeds.ArtFishExtreme, PetBreeds.ArtIndex(2, DexRules.Extreme));
+            Assert.AreEqual(PetBreeds.ArtFishRainbow, PetBreeds.ArtIndex(2, DexRules.Rainbow));
         }
 
         [Test]

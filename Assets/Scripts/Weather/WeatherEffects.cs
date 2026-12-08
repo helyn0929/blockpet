@@ -5,11 +5,11 @@ namespace BlockPet.Weather
 {
     /// <summary>
     /// 營地天氣畫面效果（設計文件 5.20 ②，第 1 步：只有畫面，寵物動作之後做）：
-    /// - 下雨：斜斜的雨滴、落地小水花、地上水窪，畫面偏藍變暗。
-    /// - 雷雨：雨更大，每 8～20 秒隨機閃電（全畫面白光閃一下）。
+    /// - 下雨：斜斜的雨滴、落地小水花、地上水窪。
+    /// - 雷雨：雨更大。
     /// - 下雪：雪花慢慢飄、左右晃；地面幾分鐘內慢慢變白（只是畫面，不存檔）。
-    /// - 多雲：畫面稍暗、雲影慢慢飄過地面。起霧：畫面霧白。
-    /// - 晚上：不再蓋整片藍色遮罩（2026-12-07 拿掉，霧霧的）；改由 CampBackground 換夜晚版底圖＋月亮。
+    /// - 多雲：雲影慢慢飄過地面。所有天氣都不加全畫面色調、霧白或閃光遮罩。
+    /// - 晚上：不蓋整片藍色遮罩（2026-12-07）；改由 CampBackground 換夜晚版底圖＋月亮。
     /// 地面上的東西（水窪、積雪、雲影）在 Background 圖層，壓在寵物、家具下面；
     /// 落下的雨雪、色調、閃電在 PetVFX 圖層，在寵物上面、UI 下面。
     /// 雨滴雪花用自己管理的 SpriteRenderer（圖是程式產生的，美術出圖後換掉 sprite 即可），不用 ParticleSystem，
@@ -33,7 +33,7 @@ namespace BlockPet.Weather
 
         Camera _cam;
         Transform _root;
-        Sprite _dropSprite, _flakeSprite, _dotSprite, _puddleSprite, _cloudSprite, _groundSprite, _pixelSprite;
+        Sprite _dropSprite, _flakeSprite, _dotSprite, _puddleSprite, _cloudSprite, _groundSprite;
 
         // 0～1 的強度，往目標慢慢靠近
         float _rain, _rainTarget, _rainHeavy;
@@ -41,9 +41,7 @@ namespace BlockPet.Weather
         float _cloud, _cloudTarget;
         float _snowCover;
 
-        SpriteRenderer _tint, _flash, _fog, _snowGround;
-        Color _tintColor = Clear0;
-        float _nextLightning = -1f, _flashA;
+        SpriteRenderer _snowGround;
 
         class Drop { public SpriteRenderer sr; public Vector2 pos; public float speed, endY, phase, size; }
         readonly List<Drop> _drops = new List<Drop>();
@@ -52,8 +50,6 @@ namespace BlockPet.Weather
         int _nextSplash;
         readonly List<SpriteRenderer> _puddles = new List<SpriteRenderer>();
         readonly List<(SpriteRenderer sr, float speed)> _clouds = new List<(SpriteRenderer, float)>();
-
-        static readonly Color Clear0 = new Color(0f, 0f, 0f, 0f);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Bootstrap()
@@ -88,7 +84,6 @@ namespace BlockPet.Weather
             _rainHeavy = k == WeatherKind.Thunder ? 1f : 0f;
             _snowTarget = k == WeatherKind.Snow ? 1f : 0f;
             _cloudTarget = k == WeatherKind.Cloudy ? 1f : (k == WeatherKind.Rain || k == WeatherKind.Thunder ? 0.6f : 0f);
-            _nextLightning = k == WeatherKind.Thunder ? Time.time + Random.Range(3f, 8f) : -1f;
         }
 
         // ─── 每幀 ──────────────────────────────────────────────────────
@@ -112,38 +107,11 @@ namespace BlockPet.Weather
             // 積雪：下雪時幾分鐘慢慢變白，停了就慢慢化掉
             _snowCover = Mathf.MoveTowards(_snowCover, _snowTarget, dt / (_snowTarget > 0f ? SnowCoverSeconds : 30f));
 
-            FitFullScreen(_tint, view);
-            FitFullScreen(_flash, view);
-            FitFullScreen(_fog, view);
-
-            UpdateTint(dt);
             UpdateRain(dt, view, groundTop);
             UpdateSnow(dt, view);
             UpdateSplashes(dt);
             UpdateGround(view, groundTop);
             UpdateClouds(dt, view, groundTop);
-            UpdateLightning(dt);
-        }
-
-        void UpdateTint(float dt)
-        {
-            var k = WeatherService.Current;
-            Color target = k switch
-            {
-                WeatherKind.Cloudy => new Color(0.25f, 0.27f, 0.30f, 0.16f),
-                WeatherKind.Rain => new Color(0.14f, 0.19f, 0.32f, 0.26f),
-                WeatherKind.Thunder => new Color(0.10f, 0.12f, 0.22f, 0.36f),
-                WeatherKind.Snow => new Color(0.62f, 0.72f, 0.88f, 0.14f),
-                _ => new Color(0.14f, 0.19f, 0.32f, 0f),
-            };
-            _tintColor = Color.Lerp(_tintColor, target, 1f - Mathf.Exp(-dt * 2f)); // 約 2 秒換過去
-            _tint.color = _tintColor;
-
-
-            float fogTarget = k == WeatherKind.Fog ? 0.42f : 0f;
-            var f = _fog.color;
-            f.a = Mathf.MoveTowards(f.a, fogTarget, dt / FadeSeconds * 0.42f);
-            _fog.color = f;
         }
 
         void UpdateRain(float dt, Rect view, float groundTop)
@@ -280,18 +248,6 @@ namespace BlockPet.Weather
             }
         }
 
-        void UpdateLightning(float dt)
-        {
-            if (_nextLightning > 0f && Time.time >= _nextLightning)
-            {
-                _flashA = 0.75f;
-                _nextLightning = Time.time + Random.Range(8f, 20f);
-            }
-            _flashA = Mathf.MoveTowards(_flashA, 0f, dt / 0.35f);
-            _flash.color = new Color(1f, 1f, 0.97f, _flashA);
-            _flash.enabled = _flashA > 0f;
-        }
-
         bool _visible = true;
 
         /// <summary>沒有營地攝影機（例如還在登入畫面）時整組藏起來。</summary>
@@ -302,22 +258,10 @@ namespace BlockPet.Weather
             foreach (Transform t in _root) t.gameObject.SetActive(on);
         }
 
-        static void FitFullScreen(SpriteRenderer sr, Rect view)
-        {
-            sr.transform.position = new Vector3(view.center.x, view.center.y, 0f);
-            sr.transform.localScale = new Vector3(view.width + 0.2f, view.height + 0.2f, 1f);
-        }
-
         // ─── 建立 ──────────────────────────────────────────────────────
 
         void Build()
         {
-            _tint = Renderer("Tint", _pixelSprite, FxLayer, 2);
-            _fog = Renderer("Fog", _pixelSprite, FxLayer, 3);
-            _fog.color = new Color(0.93f, 0.95f, 0.97f, 0f);
-            _flash = Renderer("Lightning", _pixelSprite, FxLayer, 30);
-            _flash.enabled = false;
-
             for (int i = 0; i < RainMax; i++)
             {
                 var sr = Renderer("Rain", _dropSprite, FxLayer, 10);
@@ -372,7 +316,6 @@ namespace BlockPet.Weather
         void MakeSprites()
         {
             // 世界大小（單位）＝貼圖像素 ÷ ppu
-            _pixelSprite = Make(4, 4, 4f, (x, y) => 1f);                                                   // 1 × 1 白方塊（色調、閃電、霧）
             _dropSprite = Make(4, 50, 100f, (x, y) => (1f - Mathf.Abs(x - 1.5f) / 2f) * Mathf.Clamp01(y / 50f * 1.4f)); // 0.04 × 0.5 雨滴
             _flakeSprite = Make(10, 10, 100f, (x, y) => Soft(Dist(x, y, 4.5f, 4.5f) / 5f));                 // 0.1 雪花
             _dotSprite = Make(24, 10, 100f, (x, y) => Ring(Dist(x, y * 2.4f, 11.5f, 11.5f) / 12f));          // 0.24 × 0.1 水花圈

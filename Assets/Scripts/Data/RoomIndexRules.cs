@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace BlockPet.Data
 {
     /// <summary>
@@ -22,6 +24,41 @@ namespace BlockPet.Data
 
         /// <summary>讀自己的成員資格成功、而且確定已經不是成員：從自己的營地列表拿掉（讀失敗不能動）。</summary>
         public static bool ShouldDropRemovedRoom(bool memberReadOk, bool isMember) => memberReadOk && !isMember;
+    }
+
+    /// <summary>
+    /// 選擇寵物空間轉盤（設計文件 5.8，2026-12-08 改版）：格子角度、「＋ 新增」放哪、「新 N」張數。
+    /// </summary>
+    public static class RoomRingRules
+    {
+        /// <summary>房間 5 間以上，「＋ 新增」放到轉盤背面。</summary>
+        public const int AddOppositeFrom = 5;
+        public const float MinStep = 20f;
+
+        /// <summary>每格角度＝90° ÷ 格數（房間數＋新增），最少 20°。</summary>
+        public static float StepFor(int cells) => System.Math.Max(90f / System.Math.Max(1, cells), MinStep);
+
+        /// <summary>
+        /// 「＋ 新增」要插在房間列表的第幾個位置：房間少於 5 間放最後；5 間以上放在離選中房間最遠的地方（環的對面）。
+        /// rooms＝房間格數，selected＝選中房間在列表裡的位置（不知道就 0）。
+        /// </summary>
+        public static int AddIndex(int rooms, int selected)
+        {
+            if (rooms < AddOppositeFrom) return rooms;
+            if (selected < 0 || selected >= rooms) selected = 0;
+            int far = (rooms + 1) / 2; // 插完共 rooms+1 格，往後數第 far 格是對面
+            int q = selected + far;
+            return q <= rooms ? q : q - rooms;
+        }
+
+        /// <summary>「新 N」：別人餵的、比我上次看相簿還新的照片張數；從沒看過相簿就不顯示（0）。</summary>
+        public static int NewCount(IEnumerable<(System.DateTime time, bool mine)> photos, System.DateTime? seen)
+        {
+            if (seen == null || photos == null) return 0;
+            int n = 0;
+            foreach (var p in photos) if (!p.mine && p.time > seen.Value) n++;
+            return n;
+        }
     }
 
     /// <summary>

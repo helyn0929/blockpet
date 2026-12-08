@@ -102,7 +102,7 @@ namespace BlockPet.UI.TopBar
             labelRt.offsetMin = labelRt.offsetMax = Vector2.zero;
             var label = labelGo.AddComponent<TextMeshProUGUI>();
             label.font = evoText.font;
-            label.text = "✦ 進化";
+            label.text = "進化"; // 2026-12-08 使用者決定：只寫「進化」
             label.fontSize = 10.5f;
             label.fontStyle = FontStyles.Bold;
             label.color = Ink;
@@ -185,7 +185,7 @@ namespace BlockPet.UI.TopBar
             if (!ShowText) { evoText.text = ""; return; } // 2026-11-26 文字拿掉，空位不放東西（使用者決定）
             if (Evolved)
             {
-                evoText.text = "成長紀錄";
+                evoText.text = ""; // 2026-12-08 使用者決定：這個位置只放「進化」按鈕，進化後不寫「成長紀錄」
                 evoText.color = config.textColor;
             }
             else if (IsReady)

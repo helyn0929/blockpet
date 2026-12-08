@@ -84,6 +84,7 @@ namespace BlockPet.UI.TopBar
         string _liveWant;
         int _livePetIndex = int.MinValue;
         bool _liveEgg;
+        string _liveLook; // 進化型（牧羊犬顏色）：進化紀錄晚讀到也要換頭像（2026-12-08 修）
         string _livePetName;
         // 進到寵物昏倒的空間：自動跳一次復活視窗（每次進空間最多一次，關掉就不再煩）
         string _revivePromptedRoom;
@@ -150,10 +151,14 @@ namespace BlockPet.UI.TopBar
                     SetPetName(petName);
                 }
                 bool egg = FirebaseManager.Instance != null && FirebaseManager.Instance.IsEgg;
-                if (pets.CurrentPetIndex != _livePetIndex || egg != _liveEgg) // 開蛋後同一個編號也要換圖（2026-11-15）
+                var evo = FirebaseManager.Instance != null ? FirebaseManager.Instance.CurrentEvolution : null;
+                string look = evo != null ? evo.type ?? "" : "";
+                // 開蛋後同一個編號也要換圖（2026-11-15）；進化型變了（或進化紀錄晚讀到）也要換（2026-12-08）
+                if (pets.CurrentPetIndex != _livePetIndex || egg != _liveEgg || look != _liveLook)
                 {
                     _livePetIndex = pets.CurrentPetIndex;
                     _liveEgg = egg;
+                    _liveLook = look;
                     var sprite = _legacyTopBar != null ? _legacyTopBar.GetPetSprite(_livePetIndex) : null;
                     if (sprite != null) SetPetSprite(sprite);
                 }

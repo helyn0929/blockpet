@@ -14,7 +14,7 @@ namespace BlockPet.UI.Home
     ///   Firebase 交易寫 Rooms/{營地}/evolution（別人先點了就用那個結果）→ 播進化動畫；點的人那台記圖鑑。
     /// - 其他成員：第一次看到進化後的寵物時補播一次（每人一次，記在手機上）。
     /// - 80～99 張：寵物旁邊發光的剪影（預告的一句話在寵物泡泡，HandController）。
-    /// - 進化後牧羊犬照型換圖（一般＝黑、極致＝茶、彩虹＝花，2026-12-06）；小丑魚進化圖還沒畫、先用原圖。
+    /// - 牧羊犬照型換圖（一般＝黑、極致＝茶、彩虹＝花）；小丑魚一般＝fish00、極致＝fish01、彩虹＝fish02。
     /// 執行時自動建立，只在首頁顯示。
     /// </summary>
     public class EvolutionFlow : MonoBehaviour
@@ -220,7 +220,7 @@ namespace BlockPet.UI.Home
             var sr = AIController.Instance != null ? AIController.Instance.GetComponentInChildren<SpriteRenderer>() : null;
             _pet.sprite = sr != null ? sr.sprite : null;
             _shellSprite = _pet.sprite;
-            // 敲開後現身的是進化後的樣子：牧羊犬照型換圖（2026-12-06），小丑魚進化圖還沒畫、先用原圖
+            // 敲開後現身的是進化後的品種與型：PetBreeds.ArtIndex 決定圖。
             int breed = fb != null ? fb.CurrentBreed : 0;
             var evolved = BlockPet.UI.PetBreedArt.ForLook(breed, rec.type);
             if (evolved != null) _pet.sprite = evolved;

@@ -44,12 +44,16 @@ namespace BlockPet.UI.Travel
 
         // ─── 入口 ──────────────────────────────────────────────────────
 
-        /// <summary>打開地圖並直接顯示護照（首頁「收進護照」之後）。</summary>
+        /// <summary>從首頁護照圖示打開護照；按返回直接回首頁，不經過地圖（2026-12-08 使用者決定）。</summary>
         public static void OpenPassport()
         {
             Open();
+            _instance._passportFromHome = true;
             _instance.OpenPassportView();
         }
+
+        // 護照是從首頁圖示打開的：返回時整個旅行畫面一起關掉
+        bool _passportFromHome;
 
         // ─── 選照片 ────────────────────────────────────────────────────
 
@@ -426,6 +430,7 @@ namespace BlockPet.UI.Travel
 
         void OpenPassportView()
         {
+            TravelHomeOverlay.MarkPassportViewed(); // 打開護照：首頁護照圖示的數字歸零（2026-12-08）
             if (_passportLayer != null) Destroy(_passportLayer.gameObject);
             _passportLayer = Stretch(_root, "Passport");
             _passportLayer.SetAsLastSibling();
@@ -453,7 +458,11 @@ namespace BlockPet.UI.Travel
             var back = Place(design, "Back", 12, 14, 44, 44);
             var bImg = SkinImage(back, _skin?.passportBack, new Color(1f, 1f, 1f, 0.15f), 22, false);
             if (_skin == null || _skin.passportBack == null) Label(back, 0, 0, 44, 44, "‹", 22, PassportGold);
-            Button(back, bImg, () => _passportLayer.gameObject.SetActive(false));
+            Button(back, bImg, () =>
+            {
+                _passportLayer.gameObject.SetActive(false);
+                if (_passportFromHome) { _passportFromHome = false; Close(); }
+            });
             var title = Label(design, 66, 14, 300, 26, $"{CampName()}的護照", 22, PassportGold);
             title.alignment = TextAlignmentOptions.Left;
             int friends = fb != null ? fb.CampFriends.Count : 0;

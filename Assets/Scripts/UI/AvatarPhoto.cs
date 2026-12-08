@@ -6,8 +6,8 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 成員頭貼快取：自己的用 AvatarManager（手機裡的那張，換頭貼馬上更新）；
-/// 其他成員的一直聽 Firebase 的小縮圖（Users/{uid}/avatarThumb），對方換頭貼這邊會跟著換；
-/// 對方還沒有縮圖（舊資料）時退回讀一次備份 avatarBase64。登出時全部停掉、清掉。
+/// 其他成員的一直聽 Firebase 的小縮圖（Users/{uid}/avatarThumb），對方換頭貼這邊會跟著換。
+/// 沒有小縮圖時不讀只有本人可讀的 avatarBase64 備份。登出時全部停掉、清掉。
 /// </summary>
 public static class AvatarCache
 {
@@ -15,7 +15,6 @@ public static class AvatarCache
 
     static readonly Dictionary<string, Texture2D> _textures = new Dictionary<string, Texture2D>();
     static readonly Dictionary<string, Action> _listeners = new Dictionary<string, Action>();
-    static readonly HashSet<string> _backupTried = new HashSet<string>();
     static bool _hooked;
 
     /// <summary>某個成員的頭貼讀好了／換了（uid）。</summary>
@@ -47,15 +46,7 @@ public static class AvatarCache
         if (!_listeners.ContainsKey(uid)) return; // 已經停掉（登出）
         if (string.IsNullOrEmpty(b64))
         {
-            // 還沒有縮圖：舊資料讀一次大圖備份
-            if (_backupTried.Add(uid) && FirebaseManager.Instance != null)
-                FirebaseManager.Instance.DownloadUserAvatarBackup(uid, full =>
-                {
-                    if (!_listeners.ContainsKey(uid) || _textures.ContainsKey(uid)) return;
-                    var bt = Decode(full);
-                    if (bt != null) Set(uid, bt);
-                });
-            else if (_textures.ContainsKey(uid)) Set(uid, null); // 對方拿掉頭貼
+            if (_textures.ContainsKey(uid)) Set(uid, null);
             return;
         }
         var t = Decode(b64);
@@ -81,7 +72,6 @@ public static class AvatarCache
     {
         foreach (var stop in _listeners.Values) stop?.Invoke();
         _listeners.Clear();
-        _backupTried.Clear();
         foreach (var t in _textures.Values) if (t != null) UnityEngine.Object.Destroy(t);
         _textures.Clear();
     }

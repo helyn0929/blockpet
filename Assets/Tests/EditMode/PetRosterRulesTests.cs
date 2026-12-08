@@ -161,12 +161,17 @@ namespace BlockPet.Tests
         }
     
         [Test]
-        public void 開新空間_第一個送免費蛋_之後用蛋籃_空的要先買()
+        public void 新空間_前三間免費_第四間起收費()
         {
-            Assert.AreEqual(PetRosterRules.NewRoomSource.FreeEgg, PetRosterRules.NewRoomFirstPet(true, 0));
-            Assert.AreEqual(PetRosterRules.NewRoomSource.FreeEgg, PetRosterRules.NewRoomFirstPet(true, 3));
-            Assert.AreEqual(PetRosterRules.NewRoomSource.BasketEgg, PetRosterRules.NewRoomFirstPet(false, 1));
-            Assert.AreEqual(PetRosterRules.NewRoomSource.NeedBuyEgg, PetRosterRules.NewRoomFirstPet(false, 0));
+            Assert.IsTrue(PetRosterRules.HasFreeRoomSlot(0));
+            Assert.IsTrue(PetRosterRules.HasFreeRoomSlot(2));
+            Assert.IsFalse(PetRosterRules.HasFreeRoomSlot(3));
+            Assert.IsFalse(PetRosterRules.HasFreeRoomSlot(4));
+            Assert.AreEqual(3, PetRosterRules.FreeRoomSlotsRemaining(0));
+            Assert.AreEqual(1, PetRosterRules.FreeRoomSlotsRemaining(2));
+            Assert.AreEqual(0, PetRosterRules.FreeRoomSlotsRemaining(3));
+            Assert.AreEqual(0, PetRosterRules.RoomCreationCost(2));
+            Assert.AreEqual(1000, PetRosterRules.RoomCreationCost(3));
         }
     
         [Test]

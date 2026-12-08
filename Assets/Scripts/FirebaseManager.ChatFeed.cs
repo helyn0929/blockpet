@@ -61,6 +61,7 @@ public partial class FirebaseManager
     /// <summary>換營地、登出：全部停掉、快取清空。</summary>
     void ResetChatListenState()
     {
+        RememberRecentChat(_chatFeedImpl?.Room); // 轉盤彈幕用（編輯器不另外讀別的營地的聊天，2026-12-08）
         _chatFeedImpl?.LeaveRoom();
         ChatMayHaveOlder = false;
         if (_chatEntries.Count > 0)
@@ -68,6 +69,18 @@ public partial class FirebaseManager
             _chatEntries.Clear();
             OnChatEntriesReset?.Invoke();
         }
+    }
+
+    /// <summary>離開營地前記下最新幾則文字訊息（GetRecentChat 在編輯器用）。</summary>
+    void RememberRecentChat(string room)
+    {
+        if (string.IsNullOrEmpty(room) || _chatEntries.Count == 0) return;
+        var mine = new List<ChatMessage>();
+        foreach (var e in _chatEntries)
+            if (e?.msg != null && !e.msg.IsSystem && !string.IsNullOrWhiteSpace(e.msg.message)) mine.Add(e.msg);
+        mine.Sort((a, b) => a.timestamp.CompareTo(b.timestamp));
+        if (mine.Count > 5) mine.RemoveRange(0, mine.Count - 5);
+        lock (_recentChatByRoom) _recentChatByRoom[room] = mine;
     }
 
     // ─── Firebase 實作 ─────────────────────────────────────────────
@@ -235,7 +248,7 @@ public partial class FirebaseManager
             EventHandler<ChildChangedEventArgs> remove = (s, a) =>
             {
                 if (a.DatabaseError != null || a.Snapshot == null) return;
-                string key = a.Snapshot.Key;
+                if (!TryGetChatSnapshotKey(a.Snapshot, out string key)) return;
                 _fb.OnMain(() =>
                 {
                     if (!ReferenceEquals(current(), q) || !StillIn(roomId)) return;

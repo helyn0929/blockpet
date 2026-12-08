@@ -80,6 +80,9 @@ namespace BlockPet.UI.Polaroid
         RectTransform _inputBar;
         TMP_InputField _input;
         TMP_Text _placeholder;
+        bool _captionDraftDirty;
+        string _captionSavePendingFile;
+        int _captionSaveVersion;
         float _lastW = -1f, _lastH = -1f, _lastKb = -1f, _k = 1f;
         Rect _lastSafe;
 
@@ -299,6 +302,7 @@ namespace BlockPet.UI.Polaroid
 
             _placeholder.text = PlaceholderFor(m);
             _input.text = "";
+            _captionDraftDirty = false;
             _mode = InputMode.Comment;
             _input.characterLimit = 200;
             SyncCaptionMode();
@@ -328,9 +332,15 @@ namespace BlockPet.UI.Polaroid
             var fb = FirebaseManager.Instance;
             if (m == null || fb == null || file != m.fileName) return;
             string oldFilter = _style.filter;
+            bool keepCaptionDraft = _mode == InputMode.Caption &&
+                                    (_captionDraftDirty || _captionSavePendingFile == m.fileName);
             _style = Copy(fb.PolaroidStyleNow);
             ApplyStyle();
-            if (_mode == InputMode.Caption && !_input.isFocused) _input.text = _style.caption ?? "";
+            if (_mode == InputMode.Caption && !_input.isFocused && !keepCaptionDraft)
+            {
+                _input.text = _style.caption ?? "";
+                _captionDraftDirty = false;
+            }
             if ((oldFilter ?? "none") != (_style.filter ?? "none")) RefreshFiltered();
             _stickers.Clear();
             _stickers.AddRange(fb.PolaroidStickersNow);
@@ -499,10 +509,6 @@ namespace BlockPet.UI.Polaroid
             if (m == null) return;
             if (_mode == InputMode.Caption)
             {
-                if (!IsOwner) { EndTyping(); return; }
-                _style.caption = PolaroidRules.CleanCaption(_input.text);
-                ApplyStyle();
-                FirebaseManager.Instance?.SetPolaroidStyle(m.fileName, Copy(_style));
                 EndTyping();
                 return;
             }
@@ -514,6 +520,7 @@ namespace BlockPet.UI.Polaroid
         {
             if (!IsOwner) return; // 沒登入點標題沒反應（2026-12-07 起別人的照片也能寫）
             Deselect();
+            _captionDraftDirty = false;
             EnterCaptionMode(true);
         }
 
@@ -524,7 +531,11 @@ namespace BlockPet.UI.Polaroid
             _mode = InputMode.Caption;
             _placeholder.text = "寫一句標題…";
             _input.characterLimit = PolaroidRules.CaptionMax;
-            if (!_input.isFocused) _input.text = _style.caption ?? "";
+            if (!_input.isFocused)
+            {
+                _input.text = _style.caption ?? "";
+                _captionDraftDirty = false;
+            }
             if (focus) _input.ActivateInputField();
         }
 
@@ -541,15 +552,73 @@ namespace BlockPet.UI.Polaroid
 
         bool _endingTyping;
 
+        bool SaveCaption()
+        {
+            var m = Current;
+            if (m == null || !IsOwner || _input == null) return true;
+            string caption = PolaroidRules.CleanCaption(_input.text);
+            string previous = _style.caption ?? "";
+            if (caption == previous)
+            {
+                _captionDraftDirty = false;
+                return true;
+            }
+
+            var fb = FirebaseManager.Instance;
+            if (fb == null || string.IsNullOrEmpty(fb.RoomId))
+            {
+                ShowHint("標題儲存失敗，請再試一次", 2f);
+                return false;
+            }
+
+            _style.caption = caption;
+            _captionDraftDirty = false;
+            ApplyStyle();
+            int saveVersion = ++_captionSaveVersion;
+            _captionSavePendingFile = m.fileName;
+            bool callbackResolved = false;
+            bool callbackOk = false;
+            fb.SetPolaroidStyle(m.fileName, Copy(_style), ok =>
+            {
+                callbackResolved = true;
+                callbackOk = ok;
+                if (this == null || saveVersion != _captionSaveVersion) return;
+                _captionSavePendingFile = null;
+                if (!_open || Current != m || ok) return;
+
+                bool hasNewerDraft = _mode == InputMode.Caption &&
+                                     PolaroidRules.CleanCaption(_input.text) != caption;
+                if (_style.caption == caption)
+                {
+                    _style.caption = previous;
+                    ApplyStyle();
+                }
+                _mode = InputMode.Caption;
+                _input.characterLimit = PolaroidRules.CaptionMax;
+                _placeholder.text = "寫一句標題…";
+                if (!hasNewerDraft) _input.text = caption;
+                _captionDraftDirty = true;
+                ShowHint("標題儲存失敗，請再按送出重試", 2f);
+            });
+            return !callbackResolved || callbackOk;
+        }
+
         void EndTyping()
         {
             if (_input == null || _endingTyping) return;
             _endingTyping = true;
+            if (_mode == InputMode.Caption && !SaveCaption())
+            {
+                if (_input.isFocused) _input.DeactivateInputField();
+                _endingTyping = false;
+                return;
+            }
             if (_input.isFocused) _input.DeactivateInputField();
             if (_mode == InputMode.Caption)
             {
                 _mode = InputMode.Comment;
                 _input.characterLimit = 200;
+                _captionDraftDirty = false;
                 _input.text = "";
                 _placeholder.text = PlaceholderFor(Current);
             }
@@ -560,6 +629,7 @@ namespace BlockPet.UI.Polaroid
         /// <summary>點拍立得空白處：收起鍵盤、取消選取貼紙。</summary>
         void OnCardTapped()
         {
+            if (_mode == InputMode.Caption) { EndTyping(); return; }
             if (_input.isFocused) { EndTyping(); return; }
             Deselect();
         }
@@ -809,7 +879,11 @@ namespace BlockPet.UI.Polaroid
             _input.characterLimit = 200;
             _input.shouldHideMobileInput = true; // 留言框自己會移到鍵盤上方
             _input.onSubmit.AddListener(_ => Submit());
-            _input.onDeselect.AddListener(_ => { if (_mode == InputMode.Caption && !_input.isFocused) EndTyping(); });
+            _input.onValueChanged.AddListener(_ => { if (_mode == InputMode.Caption) _captionDraftDirty = true; });
+            _input.onDeselect.AddListener(_ =>
+            {
+                if (!_endingTyping && _mode == InputMode.Caption && !_input.isFocused) SaveCaption();
+            });
             if (_font != null) _input.fontAsset = _font;
             field.gameObject.SetActive(true);
 

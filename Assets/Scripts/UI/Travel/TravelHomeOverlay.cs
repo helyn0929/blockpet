@@ -72,6 +72,7 @@ namespace BlockPet.UI.Travel
             _guest = BuildGuest();
             _backLayer = Stretch(_root, "Back");
             _backLayer.gameObject.SetActive(false);
+            BuildPassport(); // 首頁護照圖示（在彈窗上面，明信片才看得到飛進去）
             HideAll();
         }
 
@@ -145,6 +146,7 @@ namespace BlockPet.UI.Travel
                     theirs?.stampColor, !string.IsNullOrEmpty(theirs?.name) ? theirs.name : sent.toName, fb.ServerNowMs));
             }
             UpdatePopup(fb);
+            UpdatePassport(fb);    // 首頁護照圖示（TravelHomeOverlay.Passport）
             UpdateTakenBanner(fb); // 營地明信片被帶走的小橫幅（TravelHomeOverlay.Taken）
         }
 
@@ -410,7 +412,11 @@ namespace BlockPet.UI.Travel
             Btn(design, 62, y, W, true, "收進護照", () =>
             {
                 MarkSeen(fb, id);
-                _backLayer.gameObject.SetActive(false); // 收進護照就結束，不跳去護照（2026-12-08 使用者決定）
+                // 收進護照就結束，不跳去護照（2026-12-08 使用者決定）；明信片縮小飛進首頁的護照圖示
+                var card = _popCard;
+                _popCard = null;
+                _postmark = null;
+                FlyIntoPassport(card);
             });
             if (incoming)
             {

@@ -174,6 +174,7 @@ namespace BlockPet.Hand
             if (_overlay != null) _overlay.gameObject.SetActive(true);
             if (cameraUI != null) cameraUI.hideHomeButtons = true;
             BlockPet.Feed.FeedSettlement.OnSettled += OnFeedSettled;
+            SaveManager.OnRoomSwitched += RefreshStickersAfterRoomSwitch;
             Refresh();
         }
 
@@ -186,6 +187,7 @@ namespace BlockPet.Hand
             if (_overlay != null) _overlay.gameObject.SetActive(false);
             if (cameraUI != null) cameraUI.hideHomeButtons = false;
             BlockPet.Feed.FeedSettlement.OnSettled -= OnFeedSettled;
+            SaveManager.OnRoomSwitched -= RefreshStickersAfterRoomSwitch;
         }
 
         void OnDestroy()

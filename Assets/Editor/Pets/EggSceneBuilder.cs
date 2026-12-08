@@ -14,12 +14,15 @@ namespace BlockPet.EditorTools.Pets
     {
         const string EggSpritePath = "Assets/Art/UI/Market/Sprites/egg_forest.png";
         const string ArtPath = "Assets/Resources/Pets/PetBreedArt.asset";
-        /// <summary>照 PetBreeds 的順序：0 一般牧羊犬、1 茶色牧羊犬、2 小丑魚。</summary>
+        /// <summary>照 PetBreeds.ArtIndex：牧羊犬三型、小丑魚一般／極致／彩虹。</summary>
         static readonly string[] BreedSprites =
         {
             "Assets/Art/Characters/Pets/character_dog_00.png",
             "Assets/Art/Characters/Pets/character_dog_01.png",
             "Assets/Art/Characters/Pets/character_fish_00.png",
+            "Assets/Art/Characters/Pets/character_dog_02.png",
+            "Assets/Art/Characters/Pets/character_fish_01.png",
+            "Assets/Art/Characters/Pets/character_fish_02.png",
         };
 
         /// <summary>品種圖的匯入設定照 dog00：Sprite、PPU 220、透明、不要 mipmap。</summary>

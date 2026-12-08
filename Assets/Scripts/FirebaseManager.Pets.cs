@@ -442,12 +442,13 @@ public partial class FirebaseManager
         {
             string oldTo = plan.petLand.TryGetValue(main, out var t0) ? t0 : "";
             updates[$"{root}/pets/{main}"] = MainSnapshot(oldTo);
-            WriteNewMain(updates, root, PetView(newMain), now, writeLand: true);
+            WriteNewMain(updates, root, room, "CallPetOut", PetView(newMain), now, writeLand: true);
         }
         string who = GetDisplayName();
         dbRef.UpdateChildrenAsync(updates).ContinueWith(t =>
         {
             bool ok = t.IsCompleted && !t.IsFaulted && !t.IsCanceled;
+            if (mainChanges) OnMain(() => LogPetState($"write result source=CallPetOut room={room} ok={ok}"));
             if (!ok) Debug.LogWarning("[FirebaseManager] 叫寵物出來失敗：" + t.Exception?.GetBaseException().Message);
             OnMain(() =>
             {
@@ -489,8 +490,9 @@ public partial class FirebaseManager
     }
 
     /// <summary>新主角搬進 petState、evolution、outfit、meta/petName；愛心從牠自己凍結的值、從現在開始算。</summary>
-    void WriteNewMain(Dictionary<string, object> updates, string root, PetInfo p, long now, bool writeLand)
+    void WriteNewMain(Dictionary<string, object> updates, string root, string room, string source, PetInfo p, long now, bool writeLand)
     {
+        LogPetState($"write prepared source={source} room={room} petId={p.id} egg={(string.IsNullOrEmpty(p.egg) ? "none" : p.egg)}");
         var st = new Dictionary<string, object>
         {
             ["petIndex"] = (long)p.breed,
@@ -548,7 +550,7 @@ public partial class FirebaseManager
             [$"{root}/lands/{PetRosterRules.MainLand}/pet"] = newId,
         };
         if (mainTo != "") updates[$"{root}/lands/{mainTo}/pet"] = main;
-        WriteNewMain(updates, root, new PetInfo
+        WriteNewMain(updates, root, room, "HatchBasketEgg", new PetInfo
         {
             id = newId, breed = 0, egg = EggRules.EggValue, eggFrom = EggFromDeparture, eggBreed = breed,
             hearts = PetHearts.Max, genStartAt = now,
@@ -558,6 +560,7 @@ public partial class FirebaseManager
         dbRef.UpdateChildrenAsync(updates).ContinueWith(t =>
         {
             bool ok = t.IsCompleted && !t.IsFaulted && !t.IsCanceled;
+            OnMain(() => LogPetState($"write result source=HatchBasketEgg room={room} mainPetId={newId} ok={ok} egg=egg"));
             if (!ok) Debug.LogWarning("[FirebaseManager] 孵蛋籃的蛋失敗：" + t.Exception?.GetBaseException().Message);
             OnMain(() =>
             {
@@ -568,19 +571,18 @@ public partial class FirebaseManager
     }
 
     /// <summary>開蛋寫好之後（HatchEgg）：pets 裡的主角補上品種、出生時間，記進圖鑑一般型（2026-12-07，不給金幣）。</summary>
-    void NoteMainHatched(string room, int breed, long bornAt)
+    void NoteMainHatched(string room, string petId, int breed, long bornAt)
     {
-        if (dbRef == null || string.IsNullOrEmpty(room)) return;
-        string pid = MainPetId;
+        if (dbRef == null || string.IsNullOrEmpty(room) || string.IsNullOrEmpty(petId)) return;
         var root = $"Rooms/{room}";
         dbRef.UpdateChildrenAsync(new Dictionary<string, object>
         {
-            [$"{root}/pets/{pid}/breed"] = (long)breed,
-            [$"{root}/pets/{pid}/bornAt"] = bornAt,
-            [$"{root}/pets/{pid}/egg"] = null,
-            [$"{root}/pets/{pid}/eggFrom"] = null,
-            [$"{root}/pets/{pid}/eggBreed"] = null,
+            [$"{root}/pets/{petId}/breed"] = (long)breed,
+            [$"{root}/pets/{petId}/bornAt"] = bornAt,
+            [$"{root}/pets/{petId}/egg"] = null,
+            [$"{root}/pets/{petId}/eggFrom"] = null,
+            [$"{root}/pets/{petId}/eggBreed"] = null,
         });
-        if (room == _roomId) RecordDexHatch(pid, breed, bornAt);
+        if (room == _roomId) RecordDexHatch(petId, breed, bornAt);
     }
 }

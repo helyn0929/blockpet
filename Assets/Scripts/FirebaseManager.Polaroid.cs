@@ -222,6 +222,29 @@ public partial class FirebaseManager
         });
     }
 
+    /// <summary>
+    /// 讀某個營地某張照片的拍立得樣式（畫框、濾鏡）：選擇寵物空間的投影用（5.8，2026-12-08）。
+    /// 只讀 style、一次性；成員本來就能讀。done 主執行緒；沒資料是預設樣式（白框、沒濾鏡）。
+    /// </summary>
+    public void GetPolaroidStyleIn(string roomId, string fileName, Action<PolaroidStyle> done)
+    {
+        if (dbRef == null || auth?.CurrentUser == null || string.IsNullOrEmpty(roomId) || string.IsNullOrEmpty(fileName))
+        { done?.Invoke(new PolaroidStyle()); return; }
+        // 目前營地首頁最新那張已經在監聽：直接用（桌面版 SDK 對監聽中的路徑再讀會出錯）
+        if (roomId == _roomId && fileName == _latestStyleFile && (_latestStyleRef != null || LatestPolaroidStyle != null))
+        { done?.Invoke(LatestPolaroidStyle ?? new PolaroidStyle()); return; }
+        if (roomId == _roomId && fileName == _polaroidFile && _polaroidRef != null)
+        { done?.Invoke(PolaroidStyleNow ?? new PolaroidStyle()); return; }
+        dbRef.Child("Rooms").Child(roomId).Child("polaroid").Child(PolaroidRules.PhotoKey(fileName)).Child("style")
+            .GetOnceAsync().ContinueWith(t =>
+            {
+                var style = new PolaroidStyle();
+                if (t.IsCompleted && !t.IsFaulted && t.Result != null && t.Result.Exists)
+                    try { style = JsonUtility.FromJson<PolaroidStyle>(t.Result.GetRawJsonValue()) ?? style; } catch { }
+                lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => done?.Invoke(style));
+            });
+    }
+
     static void ReadPolaroidSnap(DataSnapshot photo, out PolaroidStyle style, out List<PolaroidSticker> stickers)
     {
         style = new PolaroidStyle();

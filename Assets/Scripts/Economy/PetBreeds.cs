@@ -21,8 +21,8 @@ namespace BlockPet.Feed
         /// <summary>新空間開蛋抽得到的品種：牧羊犬、小丑魚（2026-12-06）。</summary>
         static readonly int[] NewRoomPool = { 0, 2 };
 
-        /// <summary>PetBreedArt.sprites 的位置：黑色牧羊犬、茶色牧羊犬、小丑魚、花色牧羊犬。</summary>
-        public const int ArtBlack = 0, ArtTan = 1, ArtFish = 2, ArtCalico = 3;
+        /// <summary>PetBreedArt.sprites 的位置：黑色牧羊犬、茶色牧羊犬、一般小丑魚、花色牧羊犬、進化小丑魚、彩虹小丑魚。</summary>
+        public const int ArtBlack = 0, ArtTan = 1, ArtFish = 2, ArtCalico = 3, ArtFishExtreme = 4, ArtFishRainbow = 5;
 
         public static int Count => Names.Length;
 
@@ -46,11 +46,17 @@ namespace BlockPet.Feed
 
         /// <summary>
         /// 寵物要用哪張圖（PetBreedArt.sprites 的位置）。evolvedType＝進化的型（DexRules；還沒進化傳 null）。
-        /// 牧羊犬：還沒進化、一般型＝黑色，極致型＝茶色，彩虹型＝花色。小丑魚進化的圖還沒畫，先用原圖（2026-12-06 使用者：先空著）。
+        /// 牧羊犬：還沒進化、一般型＝黑色，極致型＝茶色，彩虹型＝花色。
+        /// 小丑魚：一般型＝fish00，極致型＝fish01，彩虹型＝fish02。
         /// </summary>
         public static int ArtIndex(int breed, string evolvedType)
         {
-            if (Kind(breed) == Fish) return ArtFish;
+            if (Kind(breed) == Fish)
+            {
+                if (evolvedType == DexRules.Extreme) return ArtFishExtreme;
+                if (evolvedType == DexRules.Rainbow) return ArtFishRainbow;
+                return ArtFish;
+            }
             if (evolvedType == DexRules.Extreme) return ArtTan;
             if (evolvedType == DexRules.Rainbow) return ArtCalico;
             return ArtBlack;

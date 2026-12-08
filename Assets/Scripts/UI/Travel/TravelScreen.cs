@@ -100,6 +100,9 @@ namespace BlockPet.UI.Travel
                 _instance._code = code;
                 _instance.Build(canvas);
             }
+            // 從地圖入口打開：上次從首頁開的護照不要留著
+            _instance._passportFromHome = false;
+            if (_instance._passportLayer != null) _instance._passportLayer.gameObject.SetActive(false);
             _instance.gameObject.SetActive(true);
         }
 
@@ -471,7 +474,7 @@ namespace BlockPet.UI.Travel
             var pImg = SkinImage(passport, _skin?.passportButton, PassportBlue, 14, false);
             Label(passport, 6, 34, 58, 16, "護照", 11, PassportGold);
             Label(passport, 6, 50, 58, 14, $"{stamps} 張", 10, Color.white);
-            Button(passport, pImg, OpenPassportView);
+            Button(passport, pImg, () => { _passportFromHome = false; OpenPassportView(); });
 
             var trip = Trip();
             var phase = Phase(trip);

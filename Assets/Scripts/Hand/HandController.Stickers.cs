@@ -176,6 +176,12 @@ namespace BlockPet.Hand
 
         // ─── 資料 ──────────────────────────────────────────────────────
 
+        void RefreshStickersAfterRoomSwitch()
+        {
+            _nextStickerPoll = 0f;
+            UpdateStickers();
+        }
+
         void UpdateStickers()
         {
             AnimateStickers();
@@ -187,8 +193,9 @@ namespace BlockPet.Hand
             var fb = FirebaseManager.Instance;
             string room = fb != null ? fb.RoomId : null;
             string me = fb != null ? fb.GetUserId() : null;
-            var photos = SaveManager.Instance?.data?.photos;
-            if (string.IsNullOrEmpty(room) || photos == null)
+            var save = SaveManager.Instance;
+            var photos = save?.data?.photos;
+            if (string.IsNullOrEmpty(room) || save == null || save.CurrentRoomId != room || photos == null)
             {
                 ClearStickers();
                 SetLatest(null);
@@ -427,7 +434,8 @@ namespace BlockPet.Hand
         {
             string id = meta?.fileName;
             FirebaseManager.Instance?.WatchLatestPolaroidStyle(id); // 同一張不會重複聽
-            if (id == _latestId && (id == null || _latestTexture != null)) return;
+            bool latestIsCleared = _latestTexture == null && !_latest.gameObject.activeSelf;
+            if (id == _latestId && (id != null ? _latestTexture != null : latestIsCleared)) return;
 
             var tex = meta != null ? LoadStickerPhoto(meta) : null;
             if (meta != null && tex == null) return; // 還沒下載好，下次再試

@@ -51,6 +51,44 @@ public partial class FirebaseManager
     /// <summary>營地明信片被別人寵物帶走幾次（只有自己營地看得到）。</summary>
     public int CampPostcardTaken => _campTaken;
 
+    /// <summary>被帶走的一筆：哪一趟、哪個營地、什麼時候（伺服器毫秒）。</summary>
+    public class CampTakenRecord { public string trip, from; public long at; }
+
+    readonly List<CampTakenRecord> _campTakenList = new List<CampTakenRecord>();
+
+    /// <summary>營地明信片被帶走的紀錄（新的在前；首頁小橫幅用，2026-12-08）。</summary>
+    public IReadOnlyList<CampTakenRecord> CampTakenList => _campTakenList;
+
+    /// <summary>
+    /// （測試用）假裝第一個好友營地的寵物帶走了我們的營地明信片：只加在這台手機的記憶體裡，不寫資料庫
+    /// （安全規則只讓真的帶走的那個營地的成員寫），下次資料庫有變動就不見。用來看首頁小橫幅。
+    /// </summary>
+    public void DebugFakeCampTaken()
+    {
+        string from = _campFriends.Count > 0 ? _campFriends[0].roomId : "DEBUG_FRIEND_0";
+        _campTakenList.Insert(0, new CampTakenRecord { trip = "DEBUG_TAKEN_" + UnityEngine.Random.Range(1000, 9999), from = from, at = ServerNowMs });
+        OnTravelSettingsChanged?.Invoke();
+    }
+
+    /// <summary>（測試用）清掉營地明信片（寄出後會再問要用哪張）。</summary>
+    public void DebugClearCampPostcard()
+    {
+        string room = _roomId;
+        if (dbRef == null || string.IsNullOrEmpty(room)) return;
+        dbRef.Child("Rooms").Child(room).Child("campPostcard").RemoveValueAsync();
+        dbRef.Child(CampFriendViewNode).Child(room).Child("postcardImg").RemoveValueAsync();
+        dbRef.Child(CampFriendViewNode).Child(room).Child("postcard").RemoveValueAsync();
+    }
+
+    /// <summary>營地名字：好友卡（讀過的）→ 好友名單 → 空字串。</summary>
+    public string CampDisplayName(string roomId)
+    {
+        if (string.IsNullOrEmpty(roomId)) return "";
+        if (_friendProfiles.TryGetValue(roomId, out var p) && p != null && !string.IsNullOrEmpty(p.name)) return p.name;
+        foreach (var f in _campFriends) if (f != null && f.roomId == roomId && !string.IsNullOrEmpty(f.name)) return f.name;
+        return "";
+    }
+
     // ─── 每幀：換空間、營地有變動就更新 ─────────────────────────────
 
     void TickCampPublic()
@@ -90,6 +128,7 @@ public partial class FirebaseManager
         _travelSettings = new TravelSettingsData();
         _campPostcard = null;
         _campTaken = 0;
+        _campTakenList.Clear();
         _campSignature = null;
         _friendProfiles.Clear();
         _campPublicRoom = room;
@@ -133,7 +172,22 @@ public partial class FirebaseManager
     {
         string room = _campPublicRoom;
         int n = e.DatabaseError == null && e.Snapshot != null && e.Snapshot.Exists ? (int)e.Snapshot.ChildrenCount : 0;
-        CampPublicEvent(room, () => _campTaken = n);
+        var list = new List<CampTakenRecord>();
+        if (n > 0)
+            foreach (var c in e.Snapshot.Children)
+            {
+                if (c == null) continue;
+                long at = 0;
+                try { at = Convert.ToInt64(c.Child("at").Value ?? 0L); } catch { }
+                list.Add(new CampTakenRecord { trip = c.Key, from = c.Child("from").Value as string ?? "", at = at });
+            }
+        list.Sort((a, b) => b.at.CompareTo(a.at));
+        CampPublicEvent(room, () =>
+        {
+            _campTaken = n;
+            _campTakenList.Clear();
+            _campTakenList.AddRange(list);
+        });
     }
 
     /// <summary>目前營地的擺設（家具要等 DecorationManager 開始聽這個營地才算數）。</summary>
@@ -298,6 +352,21 @@ public partial class FirebaseManager
                 FriendProfilesVersion++;
                 OnPostcardChanged?.Invoke();
             });
+        });
+    }
+
+    /// <summary>
+    /// 讀任一營地的營地卡一次（封面轉盤用：主角的進化型、第 1 塊地的底圖）。沒有或讀不到回 null；回呼在主執行緒。
+    /// </summary>
+    public void LoadCampProfile(string roomId, Action<CampProfile> done)
+    {
+        if (dbRef == null || string.IsNullOrEmpty(roomId) || roomId.StartsWith("DEBUG_")) { done?.Invoke(null); return; }
+        dbRef.Child(CampProfilesNode).Child(roomId).GetOnceAsync().ContinueWith(t =>
+        {
+            CampProfile got = null;
+            if (t.IsCompleted && !t.IsFaulted && t.Result != null && t.Result.Exists)
+                try { got = JsonUtility.FromJson<CampProfile>(t.Result.GetRawJsonValue()); if (got != null) got.roomId = roomId; } catch { }
+            lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => done?.Invoke(got));
         });
     }
 

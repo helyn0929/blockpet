@@ -71,7 +71,9 @@ namespace BlockPet.UI.Market
             new MarketEntry { id = "exp_flower", tab = MarketTab.Environment, name = "花田", desc = "營地往左多一塊，空位 +3", price = 1200, sprite = "exp_flower", tone = Hex(0xE3EED9) },
             // 2026-11-15 使用者新增：大草地背景（Assets/Art/Background/bg_forest.jpg）。買了之後在佈置的「環境」分類換
             // （格子表 Resources/Camp/CampGrid_meadow，草地上全部格子都能擺家具）。
-            new MarketEntry { id = "env_meadow", tab = MarketTab.Environment, name = "大草地", desc = "買一次多一塊大草地，左右滑就能過去，最多 5 塊", price = 100, sprite = "env_meadow", tone = Hex(0xE3EED9) },
+            // 2026-12-07 使用者決定：買地和買背景分開賣；多一塊地 500 金幣、最多 5 塊（含第 1 塊），新的地背景是大草地
+            new MarketEntry { id = FirebaseManager.LandItemId, tab = MarketTab.Environment, name = "多一塊地", desc = "營地多一塊地，可以多叫一隻寵物出來玩，最多 5 塊", price = 500, sprite = "env_meadow", tone = Hex(0xF6EBD2), petKind = BlockPet.Feed.PetBreeds.Any },
+            new MarketEntry { id = "env_meadow", tab = MarketTab.Environment, name = "大草地", desc = "一整片空曠的草地。買了在佈置的「環境」換", price = 100, sprite = "env_meadow", tone = Hex(0xE3EED9) },
 
             // 寵物蛋（2026-12-04 定案，設計文件 5.24 ①-2）：一種蛋固定孵出一個品種，但不說是什麼，孵化時才揭曉（不是機率商品）；買了放進蛋籃，送寵物出發時挑；
             // id 沿用舊的（已經買過的蛋不會不見），品種對照在 EggRules

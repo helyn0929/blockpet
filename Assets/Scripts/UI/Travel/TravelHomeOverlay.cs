@@ -19,7 +19,7 @@ namespace BlockPet.UI.Travel
     /// - 回家結算：時間到了誰先打開 App 誰結算一次（好友路 +1 趟＝地圖上郵票的 ×N）。
     /// 執行時自動建立；只在首頁顯示（相機、相簿、聊天、其他頁面時藏起來）。
     /// </summary>
-    public class TravelHomeOverlay : MonoBehaviour
+    public partial class TravelHomeOverlay : MonoBehaviour
     {
         const float DesignW = 390f;
         const string PrefsSeenPostcards = "BlockPet.Postcard.Seen.";
@@ -145,6 +145,7 @@ namespace BlockPet.UI.Travel
                     theirs?.stampColor, !string.IsNullOrEmpty(theirs?.name) ? theirs.name : sent.toName, fb.ServerNowMs));
             }
             UpdatePopup(fb);
+            UpdateTakenBanner(fb); // 營地明信片被帶走的小橫幅（TravelHomeOverlay.Taken）
         }
 
         bool IsHome()
@@ -281,11 +282,17 @@ namespace BlockPet.UI.Travel
 
         bool Seen(FirebaseManager fb, string id) => ("," + PlayerPrefs.GetString(SeenKey(fb), "") + ",").Contains("," + id + ",");
 
+        /// <summary>
+        /// 按了「收進護照」／「好」：這張和其他已經到的明信片都算看過，視窗就此結束（2026-12-08 使用者：
+        /// 原本一次只記一張、又打開護照，關掉護照下一張又跳出來，沒完沒了）。其他的都在護照裡看得到。
+        /// </summary>
         void MarkSeen(FirebaseManager fb, string id)
         {
             string key = SeenKey(fb), cur = PlayerPrefs.GetString(key, "");
             var parts = new System.Collections.Generic.List<string>(cur.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
-            parts.Add(id);
+            var all = new System.Collections.Generic.List<string> { id };
+            foreach (var p in fb.VisiblePostcards()) if (p != null && !string.IsNullOrEmpty(p.id)) all.Add(p.id);
+            foreach (var x in all) if (!parts.Contains(x)) parts.Add(x);
             if (parts.Count > 200) parts.RemoveRange(0, parts.Count - 200);
             PlayerPrefs.SetString(key, string.Join(",", parts));
             PlayerPrefs.Save();
@@ -403,8 +410,7 @@ namespace BlockPet.UI.Travel
             Btn(design, 62, y, W, true, "收進護照", () =>
             {
                 MarkSeen(fb, id);
-                _backLayer.gameObject.SetActive(false);
-                TravelScreen.OpenPassport();
+                _backLayer.gameObject.SetActive(false); // 收進護照就結束，不跳去護照（2026-12-08 使用者決定）
             });
             if (incoming)
             {

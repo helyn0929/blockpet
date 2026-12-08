@@ -57,7 +57,8 @@ namespace BlockPet.Decoration
         {
             var dm = DecorationManager.Instance;
             var fb = FirebaseManager.Instance;
-            bool egg = fb != null && fb.IsEgg;
+            // 素色底只給新空間的第一顆蛋，而且只在第 1 塊地（2026-12-07）
+            bool egg = fb != null && fb.IsFirstEgg && (dm == null || dm.ViewingMainLand);
             string scene = egg ? "(egg)" : dm != null ? dm.SceneId : CampSceneRules.Default;
             bool night = !egg && WeatherService.IsNight;
             string key = night ? scene + "|night" : scene;

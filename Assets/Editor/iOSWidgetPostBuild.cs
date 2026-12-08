@@ -92,6 +92,9 @@ public class iOSWidgetPostBuild
         proj.SetBuildProperty(ext, "ENABLE_USER_SCRIPT_SANDBOXING", "NO");
         proj.SetBuildProperty(ext, "ALWAYS_SEARCH_USER_PATHS", "NO");
         proj.SetBuildProperty(ext, "CODE_SIGN_ENTITLEMENTS", TargetName + "/BlockPetWidget.entitlements");
+        // 選營地用 AppIntents（iOS 16 以上才有），最低版本 15，要弱連結，iOS 15 才不會一開就閃退
+        proj.UpdateBuildProperty(ext, "OTHER_LDFLAGS",
+            new[] { "-Wl,-weak_framework,AppIntents" }, new[] { "-Wl,-weak_framework,AppIntents" });
 
         // Unity 的 Swift 外掛（Assets/Plugins/iOS/BlockPetWidgetReload.swift）編在 UnityFramework
         string framework = proj.GetUnityFrameworkTargetGuid();

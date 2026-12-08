@@ -11,6 +11,20 @@ namespace BlockPet.Data
     }
 
     /// <summary>
+    /// 移除成員（2026-12-08 使用者決定：只有建立者可以）。建立者看 Rooms/{營地}/meta/ownerUserId；舊營地沒記建立者就誰都不能移除。
+    /// 建立者只刪 Rooms/{營地}/members/{uid}；安全規則不讓改別人的 Users/{uid}/rooms，被移除的人自己發現後拿掉。
+    /// </summary>
+    public static class RoomMemberRules
+    {
+        /// <summary>我能不能把 target 移出空間：我是建立者、對方不是我自己。</summary>
+        public static bool CanRemove(string me, string owner, string target) =>
+            !string.IsNullOrEmpty(owner) && !string.IsNullOrEmpty(me) && !string.IsNullOrEmpty(target) && me == owner && target != me;
+
+        /// <summary>讀自己的成員資格成功、而且確定已經不是成員：從自己的營地列表拿掉（讀失敗不能動）。</summary>
+        public static bool ShouldDropRemovedRoom(bool memberReadOk, bool isMember) => memberReadOk && !isMember;
+    }
+
+    /// <summary>
     /// 寵物走路範圍（2026-11-30）：整隻寵物要在狀態欄下緣和底部按鈕上緣之間（世界座標，y 向上）。
     /// </summary>
     public static class WalkLimits

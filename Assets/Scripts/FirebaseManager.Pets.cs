@@ -62,6 +62,21 @@ public partial class FirebaseManager
     /// <summary>現在的主角從什麼時候開始當主角（伺服器毫秒；舊資料 0）。之前就進化過的不要再補播進化。</summary>
     public long MainSince => _petState != null ? _petState.mainAt : 0;
 
+    /// <summary>
+    /// 主角是營地的第一顆蛋（新空間，還沒有別的寵物）：營地用素色底、不能佈置（2026-11-15）。
+    /// 已經有寵物的營地孵蛋籃的蛋時不是：背景和家具照常（2026-12-07 修：原本孵蛋時整個營地變素色底、家具還在）。
+    /// </summary>
+    public bool IsFirstEgg
+    {
+        get
+        {
+            if (!IsEgg) return false;
+            string main = MainPetId;
+            foreach (var kv in _pets) if (kv.Key != main && !kv.Value.IsEgg) return false;
+            return true;
+        }
+    }
+
     public string MainPetId => _petState != null && !string.IsNullOrEmpty(_petState.petId) ? _petState.petId : PetRosterRules.LegacyPetId;
 
     /// <summary>照順序排好的地；還沒讀到時只有第 1 塊。</summary>
@@ -242,7 +257,7 @@ public partial class FirebaseManager
 
     /// <summary>
     /// 舊營地（還沒有 lands）：第一個打開的成員把現在的寵物變成 pets/p1、站在 lands/l1。
-    /// 先用交易搶 schema（只有一台會搬），再一次寫好。已經買過大草地的營地多給一塊地（2026-12-07 使用者決定）。
+    /// 先用交易搶 schema（只有一台會搬），再一次寫好。以前買過大草地（背景）不多給地（2026-12-07 使用者改：買背景跟買地不一樣）。
     /// 舊的 petState、evolution、outfit、campScene 不動（主角照舊用它們）。
     /// </summary>
     void EnsureRosterSchema()
@@ -296,9 +311,7 @@ public partial class FirebaseManager
                 ["order"] = 1L, ["pet"] = pid, ["createdAt"] = now,
             },
         };
-        bool meadow = shop != null && shop.TryGetValue(MeadowEnvId, out int n) && n > 0;
-        if (meadow)
-            updates[$"{root}/lands/{PetRosterRules.LandId(2)}"] = NewLandDict(2, now);
+        // 2026-12-07 使用者改：以前買大草地是買背景，不是買地，搬的時候不多送地
         dbRef.UpdateChildrenAsync(updates).ContinueWith(t =>
         {
             bool ok = t.IsCompleted && !t.IsFaulted && !t.IsCanceled;
@@ -312,8 +325,10 @@ public partial class FirebaseManager
         });
     }
 
-    /// <summary>商店「環境」的大草地：2026-12-07 起買一次＝多一塊地（新的地先是大草地，之後在佈置的「環境」可以換）。</summary>
+    /// <summary>商店「環境」的大草地背景（2026-12-07 使用者改回只是背景，買地是另一個商品 <see cref="LandItemId"/>）。</summary>
     public const string MeadowEnvId = "env_meadow";
+    /// <summary>商店「環境」的「多一塊地」（2026-12-07，500 金幣，最多 5 塊；新的地背景是大草地，之後在佈置的「環境」可以換）。</summary>
+    public const string LandItemId = "land_plus";
     public const string MeadowScene = "meadow";
 
     static Dictionary<string, object> NewLandDict(int order, long now) => new Dictionary<string, object>
@@ -351,6 +366,36 @@ public partial class FirebaseManager
         {
             bool ok = order > 0 && t.IsCompleted && !t.IsFaulted && !t.IsCanceled;
             OnMain(() => done?.Invoke(ok && room == _roomId, order));
+        });
+    }
+
+    /// <summary>
+    /// 收掉一塊地（2026-12-07 使用者決定：不退金幣；第 1 塊地不能收；任何成員都能收）：
+    /// 上面的寵物去休息、家具收回倉庫（沒有格子座標＝還沒擺出來）。done(ok, 失敗原因) 在主執行緒。
+    /// </summary>
+    public void RemoveLand(string landId, Action<bool, string> done)
+    {
+        if (dbRef == null || string.IsNullOrEmpty(_roomId) || !RosterReady) { done?.Invoke(false, "還沒準備好，請再試一次"); return; }
+        if (!PetRosterRules.CanRemoveLand(landId)) { done?.Invoke(false, "第 1 塊地不能收掉"); return; }
+        LandInfo land = null;
+        foreach (var l in Lands) if (l.id == landId) land = l;
+        if (land == null) { done?.Invoke(false, "這塊地已經不在了"); return; }
+        var root = $"Rooms/{_roomId}";
+        var updates = new Dictionary<string, object> { [$"{root}/lands/{landId}"] = null };
+        if (!string.IsNullOrEmpty(land.pet)) updates[$"{root}/pets/{land.pet}/land"] = "";
+        var dm = BlockPet.Decoration.DecorationManager.Instance;
+        if (dm != null)
+            foreach (var id in dm.DecorIdsOn(landId))
+            {
+                updates[$"{root}/decorations/{id}/gi"] = null;
+                updates[$"{root}/decorations/{id}/gj"] = null;
+                updates[$"{root}/decorations/{id}/land"] = null;
+            }
+        dbRef.UpdateChildrenAsync(updates).ContinueWith(t =>
+        {
+            bool ok = t.IsCompleted && !t.IsFaulted && !t.IsCanceled;
+            if (!ok) Debug.LogWarning("[FirebaseManager] 收掉地失敗：" + t.Exception?.GetBaseException().Message);
+            OnMain(() => done?.Invoke(ok, ok ? null : "沒有成功，請再試一次"));
         });
     }
 

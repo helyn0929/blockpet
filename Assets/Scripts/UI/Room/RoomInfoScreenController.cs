@@ -439,6 +439,18 @@ namespace BlockPet.UI.Room
                     t.rectTransform.anchoredPosition = Vector2.zero;
                     t.rectTransform.sizeDelta = new Vector2(tw, 18f);
                 }
+                // 建立者可以把別人移出空間（2026-12-08 使用者決定：只有建立者）
+                if (!mine && FirebaseManager.Instance != null && FirebaseManager.Instance.CanRemoveMember(m.uid))
+                {
+                    const float rw = 56f;
+                    var rm = Place(row, "Remove", ContentW - 14f - rw, 14, rw, 28);
+                    var rmBg = UIShapes.AddRounded(rm.gameObject, Beige, 14);
+                    Label(rm, 0, 0, rw, 28, "移除", 12, Hex(0xC0503F), TextAlignmentOptions.Center);
+                    var rb = rm.gameObject.AddComponent<Button>();
+                    rb.targetGraphic = rmBg;
+                    string uid = m.uid, who = name;
+                    rb.onClick.AddListener(() => AskRemoveMember(uid, who));
+                }
                 var d = Place(row, "Line", 0, 55, ContentW, 1).gameObject.AddComponent<Image>();
                 d.color = Divider;
                 d.raycastTarget = false;
@@ -467,6 +479,26 @@ namespace BlockPet.UI.Room
             ((RectTransform)_membersCard.parent).sizeDelta = new Vector2(ContentW, 24f + y);
             _membersTitle.text = $"成員 {list.Count}";
             _dirty = true;
+        }
+
+        /// <summary>建立者移除成員：確認後只刪對方的成員資格；對方的寵物照片、聊天都留著。</summary>
+        void AskRemoveMember(string uid, string who)
+        {
+            var fb = FirebaseManager.Instance;
+            if (fb == null || !fb.CanRemoveMember(uid)) return;
+            string body = $"{who} 會離開這個空間，轉盤上也看不到了。對方餵過的照片和聊天會留著；想回來要再給一次邀請碼。";
+            BlockPet.UI.Common.PetDialog.Ask($"把 {who} 移出空間？", body, new[] { "移除", "先不要" }, pick =>
+            {
+                if (pick != 0) return;
+                fb.RemoveMember(uid, (ok, why) =>
+                {
+                    if (this == null) return;
+                    if (!ok) { Toast(why ?? "移除失敗，請再試一次"); return; }
+                    _members.RemoveAll(x => x.uid == uid);
+                    BuildMembers();
+                    Toast($"已把 {who} 移出空間");
+                });
+            });
         }
 
         // ─── 版面 ──────────────────────────────────────────────────────

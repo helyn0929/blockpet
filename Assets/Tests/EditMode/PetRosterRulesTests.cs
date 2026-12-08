@@ -168,5 +168,21 @@ namespace BlockPet.Tests
             Assert.AreEqual(PetRosterRules.NewRoomSource.BasketEgg, PetRosterRules.NewRoomFirstPet(false, 1));
             Assert.AreEqual(PetRosterRules.NewRoomSource.NeedBuyEgg, PetRosterRules.NewRoomFirstPet(false, 0));
         }
+    
+        [Test]
+        public void 收掉地_第1塊不能收()
+        {
+            Assert.IsFalse(PetRosterRules.CanRemoveLand("l1"));
+            Assert.IsFalse(PetRosterRules.CanRemoveLand(""));
+            Assert.IsTrue(PetRosterRules.CanRemoveLand("l2"));
+        }
+
+        [Test]
+        public void 多一塊地_狗和魚的商店都看得到()
+        {
+            Assert.IsTrue(PetBreeds.KindMatches(PetBreeds.Any, PetBreeds.Dog));
+            Assert.IsTrue(PetBreeds.KindMatches(PetBreeds.Any, PetBreeds.Fish));
+            Assert.IsFalse(PetBreeds.KindMatches(PetBreeds.Fish, PetBreeds.Dog));
+        }
     }
 }

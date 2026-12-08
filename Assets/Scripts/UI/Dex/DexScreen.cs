@@ -791,7 +791,7 @@ namespace BlockPet.UI.Dex
                 if (targets[pick] == null)
                 {
                     Close();
-                    BlockPet.UI.Market.MarketScreenController.OpenAt(FirebaseManager.MeadowEnvId);
+                    BlockPet.UI.Market.MarketScreenController.OpenAt(FirebaseManager.LandItemId);
                     return;
                 }
                 DoCallOut(petId, targets[pick]);

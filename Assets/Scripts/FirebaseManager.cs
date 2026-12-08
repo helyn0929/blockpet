@@ -292,6 +292,7 @@ public partial class FirebaseManager : MonoBehaviour
 #if UNITY_IOS
         _appleAuthManager?.Update();
 #endif
+        TickMembership(); // 自己被移出目前的空間就回轉盤（FirebaseManager.Members，2026-12-08）
         TickCampPublic(); // 營地公開資料、好友看的擺設：有變動就更新（2026-12-07，5.21 ⑥-4）
     }
 
@@ -747,6 +748,8 @@ public partial class FirebaseManager : MonoBehaviour
         public long heartsAt;     // 那時的伺服器時間（Unix 毫秒）；0＝舊資料還沒搬移
         public int startingPhotoCount; // 這隻寵物從相簿第幾張開始算進化
         public string egg;        // "egg"＝新空間的蛋還沒開（EggRules）；沒有＝已孵化
+        public string petId;      // 主角是哪一隻（進化條只算牠的照片；舊資料空的＝p1）
+        public long bornAt;       // 主角孵化時間（伺服器毫秒）；0＝舊寵物或還是蛋
     }
 
     DatabaseReference UserRoomsRoot()
@@ -1190,13 +1193,27 @@ public partial class FirebaseManager : MonoBehaviour
                     hearts = pet != null ? pet.hearts : 0f,
                     heartsAt = pet != null ? pet.heartsAt : 0,
                     startingPhotoCount = pet != null ? pet.startingPhotoCount : 0,
-                    egg = pet != null ? pet.egg : null
+                    egg = pet != null ? pet.egg : null,
+                    petId = pet != null ? pet.petId : null,
+                    bornAt = pet != null ? pet.bornAt : 0
                 });
             };
 
             if (id == currentRoom)
             {
                 finish(cachedPet);
+                return;
+            }
+            // 被建立者移出了（2026-12-08）：建立者不能改我的 Users/{uid}/rooms，我自己發現後拿掉
+            string me = auth?.CurrentUser?.UserId;
+            lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => (string.IsNullOrEmpty(me) ? Task.FromResult<DataSnapshot>(null) : room.Child("members").Child(me).GetOnceAsync()).ContinueWith(tMe =>
+            {
+            bool memberReadOk = !string.IsNullOrEmpty(me) && tMe.IsCompleted && !tMe.IsFaulted && !tMe.IsCanceled && tMe.Result != null;
+            if (BlockPet.Data.RoomMemberRules.ShouldDropRemovedRoom(memberReadOk, memberReadOk && tMe.Result.Exists))
+            {
+                Debug.Log("[FirebaseManager] 已經被移出營地 " + id + "，從我的營地列表移除");
+                UserRoomsRoot()?.Child(id).RemoveValueAsync();
+                done(null);
                 return;
             }
             lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => room.Child("petState").GetOnceAsync().ContinueWith(tPet =>
@@ -1212,6 +1229,7 @@ public partial class FirebaseManager : MonoBehaviour
                 }
                 catch { }
                 finish(pet);
+            }));
             }));
         });
     }
@@ -2813,12 +2831,20 @@ public partial class FirebaseManager : MonoBehaviour
             CreateDefaultPetState(_petRef); // 第一次進房：建立預設寵物狀態
             return;
         }
-        string json = args.Snapshot?.GetRawJsonValue();
+        ApplyPetStateJson(args.Snapshot?.GetRawJsonValue(), "監聽");
+    }
+
+    /// <summary>寵物狀態套到本機（監聽、開蛋交易的結果都走這裡）。</summary>
+    void ApplyPetStateJson(string json, string from)
+    {
         if (string.IsNullOrEmpty(json)) return;
 
         RoomPetState st = null;
         try { st = JsonUtility.FromJson<RoomPetState>(json); } catch { st = null; }
         if (st == null) return;
+        // 2026-12-07 追「孵完還是蛋」：蛋／主角有變才記
+        if (_petState == null || _petState.egg != st.egg || _petState.petId != st.petId || _petState.petIndex != st.petIndex)
+            Debug.Log($"[PetState] {from}：egg={(string.IsNullOrEmpty(st.egg) ? "無" : st.egg)} petIndex={st.petIndex} petId={st.petId}");
         _petState = st;
         if (st.heartsAt <= 0) MigratePetHearts(); // 舊房間：第一次載入補成 5 顆
 
@@ -3004,6 +3030,7 @@ public partial class FirebaseManager : MonoBehaviour
         int result = rolled;
         bool wrote = false;
         long hatchAt = ServerNowMs;
+        string txRoom = _roomId;
         // fireLocalEvents: false——伺服器確定之前不要讓營地先換成寵物（不然開蛋畫面還沒出來就先劇透，或先顯示本機抽的再跳成別台的）
         _petRef.RunTransaction(mutable =>
         {
@@ -3028,6 +3055,8 @@ public partial class FirebaseManager : MonoBehaviour
         }, false).ContinueWith(t =>
         {
             bool ok = !t.IsFaulted && !t.IsCanceled;
+            // 開蛋寫好了就直接套用伺服器回來的結果：交易不觸發本機事件（fireLocalEvents false），不等監聽，免得營地還是蛋（2026-12-07 修）
+            if (ok && wrote && t.Result != null && t.Result.Exists && _petListening && txRoom == _roomId) ApplyPetStateJson(t.Result.GetRawJsonValue(), "開蛋交易");
             // Abort（已經孵化）SDK 也當成失敗，但其實是成功：用現有品種，不記警告（2026-11-30 修）；真的要寫卻失敗才警告
             if (!ok && wrote) Debug.LogWarning("[FirebaseManager] 開蛋失敗：" + t.Exception?.GetBaseException().Message);
             int breed = BlockPet.Feed.PetBreeds.Normalize(result);

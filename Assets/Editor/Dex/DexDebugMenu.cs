@@ -6,7 +6,7 @@ using UnityEngine;
 namespace BlockPet.EditorTools.Dex
 {
     /// <summary>
-    /// 圖鑑測試用（Play 時才能用）：進化系統還沒做，先用這裡在目前的空間記一筆，看主頁、詳細、「圖鑑新增！」。
+    /// 圖鑑測試用（Play 時才能用）：不用真的進化，直接在目前的空間記一筆，看主頁、詳細、「圖鑑新增！」。牧羊犬系列 id 還是 bowbow。
     /// 會真的寫進 Firebase 的 Rooms/{空間}/dex，新的一格也會真的加營地金幣（暫用值 +100）。
     /// </summary>
     static class DexDebugMenu
@@ -16,22 +16,22 @@ namespace BlockPet.EditorTools.Dex
         [MenuItem(Root + "打開圖鑑")]
         static void OpenDex() => DexScreen.Open();
 
-        [MenuItem(Root + "記一筆：BowBow 極致型")]
+        [MenuItem(Root + "記一筆：茶色牧羊犬（極致型）")]
         static void BowBowExtreme() => Record("bowbow", DexRules.Extreme);
 
-        [MenuItem(Root + "記一筆：BowBow 彩虹型")]
+        [MenuItem(Root + "記一筆：隕石牧羊犬（彩虹型）")]
         static void BowBowRainbow() => Record("bowbow", DexRules.Rainbow);
 
-        [MenuItem(Root + "記一筆：BowBow 進化型")]
+        [MenuItem(Root + "記一筆：黑白牧羊犬（一般型）")]
         static void BowBowEvolved() => Record("bowbow", DexRules.Evolved);
 
         [MenuItem(Root + "記一筆：隨機系列、隨機型")]
         static void AnyRandom() => Record(DexRules.Series[Random.Range(0, DexRules.Series.Length)].id, DexRules.Forms[Random.Range(0, DexRules.Forms.Length)].key);
 
         [MenuItem(Root + "打開圖鑑", true)]
-        [MenuItem(Root + "記一筆：BowBow 極致型", true)]
-        [MenuItem(Root + "記一筆：BowBow 彩虹型", true)]
-        [MenuItem(Root + "記一筆：BowBow 進化型", true)]
+        [MenuItem(Root + "記一筆：茶色牧羊犬（極致型）", true)]
+        [MenuItem(Root + "記一筆：隕石牧羊犬（彩虹型）", true)]
+        [MenuItem(Root + "記一筆：黑白牧羊犬（一般型）", true)]
         [MenuItem(Root + "記一筆：隨機系列、隨機型", true)]
         static bool CanRun() => Application.isPlaying && FirebaseManager.Instance != null && !string.IsNullOrEmpty(FirebaseManager.Instance.RoomId);
 

@@ -132,6 +132,18 @@ public class PetCollectionManager : MonoBehaviour
     }
 
     /// <summary>任一空間的進化條色段（選擇空間轉盤用）：照片清單、這隻寵物從第幾張開始算、寵物種類。</summary>
+    /// <summary>
+    /// 別的營地的進化條（封面轉盤用）：和目前營地同一套算法——只算主角（petId）的照片、滿 100 張後照佔比。
+    /// </summary>
+    public static float[] EnergyForPet(System.Collections.Generic.IList<PhotoMeta> photos, string petId, int legacyStart,
+                                       System.Collections.Generic.IList<string> categories)
+    {
+        var cats = new System.Collections.Generic.List<string>();
+        foreach (var p in PhotosOf(photos, string.IsNullOrEmpty(petId) ? BlockPet.Feed.PetRosterRules.LegacyPetId : petId, legacyStart))
+            cats.Add(p?.category);
+        return EnergyFromCounts(BlockPet.Feed.EvolutionRules.Palette(cats, 0, int.MaxValue), categories);
+    }
+
     public static float[] EnergyFor(System.Collections.Generic.IList<PhotoMeta> photos, int startingPhotoCount, int petIndex,
                                     System.Collections.Generic.IList<string> categories)
     {

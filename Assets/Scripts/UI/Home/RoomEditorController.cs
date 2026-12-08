@@ -156,7 +156,7 @@ namespace BlockPet.UI.Home
         public void EnterEditMode()
         {
             // 新空間的蛋還沒開：沒有背景就沒有格子（2026-11-15）
-            if (FirebaseManager.Instance != null && FirebaseManager.Instance.IsEgg) { Toast("蛋打開之後才能佈置"); return; }
+            if (FirebaseManager.Instance != null && FirebaseManager.Instance.IsFirstEgg) { Toast("蛋打開之後才能佈置"); return; }
             if (IsEditing) return;
             var dm = DecorationManager.Instance;
             if (dm == null) return;
@@ -177,6 +177,7 @@ namespace BlockPet.UI.Home
                 _envTab = false; // 每次進來先看家具
                 SetTabLook();
                 // 每塊地都能換背景（2026-12-07 使用者改：新的地也可以換，換的是現在看的那塊地）
+                if (_removeLand != null) _removeLand.gameObject.SetActive(!dm.ViewingMainLand);
                 SetFrozen(true);
                 SetPetFaded(true);
                 dm.SetAllDecorationsEditMode(true);
@@ -189,6 +190,30 @@ namespace BlockPet.UI.Home
                 });
                 ShowEditUI(true);
                 RefreshAll();
+            });
+        }
+
+        RectTransform _removeLand;
+
+        /// <summary>收掉現在看的這塊地：先確認（不退金幣、寵物去休息、家具收回倉庫），收完離開佈置、回第 1 塊地。</summary>
+        void AskRemoveLand()
+        {
+            var dm = DecorationManager.Instance;
+            var fb = FirebaseManager.Instance;
+            if (dm == null || fb == null || dm.ViewingMainLand) return;
+            string land = dm.ViewLand;
+            var pet = fb.PetOnLand(land);
+            string body = "不退金幣。" + (pet != null ? $"上面的 {pet.DisplayName} 會去休息（在圖鑑可以再叫出來），" : "") + "擺的家具收回倉庫。";
+            BlockPet.UI.Common.PetDialog.Ask($"收掉第 {fb.LandNumber(land)} 塊地？", body, new[] { "收掉", "先不要" }, pick =>
+            {
+                if (pick != 0) return;
+                ExitEditMode(true);
+                fb.RemoveLand(land, (ok, why) =>
+                {
+                    if (!ok) { BlockPet.UI.Common.PetDialog.Toast(why); return; }
+                    BlockPet.UI.Common.PetDialog.Toast("收掉了");
+                    LandSwitcher.Show(BlockPet.Feed.PetRosterRules.MainLand);
+                });
             });
         }
 
@@ -720,6 +745,14 @@ namespace BlockPet.UI.Home
             Label(done, 0, 0, 76, 38, "完成", 15, Color.white, TextAlignmentOptions.Center);
             Btn(done, db, () => ExitEditMode(true));
 
+            // 「收掉這塊地」（2026-12-07 使用者決定）：只在第 1 塊地以外出現，完成的左邊
+            _removeLand = Place(_top, "RemoveLand", DesignW - 16f - 76f - 8f - 104f, 13, 104, 38);
+            var rb = UIShapes.AddRounded(_removeLand.gameObject, Color.white, 19);
+            UIShapes.AddRing(Place(_removeLand, "Line", 0, 0, 104, 38).gameObject, new Color(0xE2 / 255f, 0xD6 / 255f, 0xC0 / 255f), 19).raycastTarget = false;
+            Label(_removeLand, 0, 0, 104, 38, "收掉這塊地", 13, Ink, TextAlignmentOptions.Center);
+            Btn(_removeLand, rb, AskRemoveLand);
+            _removeLand.gameObject.SetActive(false);
+
             // 下方面板：deco_panel 高 150；「還沒擺出來的家具」；卡片 deco_card 左右滑，往上拖到營地就擺出來
             _panel = Anchored(_root, "Panel", new Vector2(0.5f, 0f), DesignW, PanelH);
             // 陰影只在拖場上家具時出現（綠色，0 -6px 22px）；陰影要在底圖下面，所以底圖放在後面的子物件
@@ -850,6 +883,10 @@ namespace BlockPet.UI.Home
             var list = new List<CampGrid>();
             foreach (var id in CampSceneRules.Available(pairs, _owned.Keys, DecorationManager.PetKind())) // 照寵物分（2026-11-15）
                 foreach (var g in all) if (g != null && g.sceneId == id) { list.Add(g); break; }
+            // 新的地送的大草地（沒買過背景）也列出來，換掉就換不回來（2026-12-07）
+            string cur = DM != null ? DM.SceneId : null;
+            if (cur != null && !list.Exists(g => g.sceneId == cur))
+                foreach (var g in all) if (g != null && g.sceneId == cur) { list.Add(g); break; }
             return list;
         }
 

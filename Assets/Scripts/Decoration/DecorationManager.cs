@@ -96,6 +96,14 @@ namespace BlockPet.Decoration
             return list;
         }
 
+        /// <summary>擺在這塊地上的家具 id（測試用：拿掉地時收起來）。</summary>
+        public List<string> DecorIdsOn(string land)
+        {
+            var list = new List<string>();
+            foreach (var kv in _all) if (kv.Value.hasGrid && LandOf(kv.Value) == land) list.Add(kv.Key);
+            return list;
+        }
+
         /// <summary>切到另一塊地：場上換成那塊地的家具、換背景。</summary>
         public void SetViewLand(string landId)
         {

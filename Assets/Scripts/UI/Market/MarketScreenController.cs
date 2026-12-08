@@ -247,7 +247,7 @@ namespace BlockPet.UI.Market
             });
         }
 
-        static bool IsLandEntry(MarketEntry e) => e != null && e.id == FirebaseManager.MeadowEnvId;
+        static bool IsLandEntry(MarketEntry e) => e != null && e.id == FirebaseManager.LandItemId;
 
         static bool LandsFull()
         {
@@ -624,8 +624,6 @@ namespace BlockPet.UI.Market
                             ShowTab(_tab);
                             return;
                         }
-                        fb.AddRoomShopItem(e.id, 1, _ => { }); // 也記一筆（第 1 塊地的佈置「環境」照舊能換大草地）
-                        _owned[e.id] = OwnedCount(e.id) + 1;
                         Toast($"多了第 {n} 塊地！到首頁左右滑過去看看");
                         ShowTab(_tab);
                     });

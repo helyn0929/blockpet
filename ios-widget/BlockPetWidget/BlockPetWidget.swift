@@ -1,8 +1,11 @@
 import WidgetKit
 import SwiftUI
+import AppIntents
 
 // BlockPet 手機桌面小工具（設計文件 5.22；設計稿 WidgetC、WidgetS）。
-// 資料由 Unity App 寫進 App Group 共用資料夾的 widget/（Assets/Scripts/Widget/WidgetSync.cs）：state.json＋latest.jpg。
+// 資料由 Unity App 寫進 App Group 共用資料夾的 widget/（Assets/Scripts/Widget/WidgetSync.cs）：
+// rooms.json（我所有的營地）＋ art/（寵物每一種樣子、每個背景）＋ photos/（每個營地的最新照片）。
+// 2026-12-08：iOS 17 以上長按「編輯小工具」可以選營地（預設最後進的營地）；寵物和背景用營地真的樣子。
 // 長方形 systemMedium（WidgetC）＝營地底圖＋寵物＋左上愛心＋進化條＋右邊營地最新照片（拍立得）；沒有照片時寵物回到正中間。
 // 正方形 systemSmall（WidgetS）＝滿版營地最新照片＋左下小小的寵物；沒有照片時改成營地底圖＋寵物置中。
 // 尺寸以設計稿的 pt 為準：長方形 338 × 158、正方形 158 × 158；實際大小依機型不同，位置照比例換算。
@@ -20,6 +23,13 @@ struct PetEntry: TimelineEntry {
     let evolution: [Double]
     /// 營地最新照片（nil＝營地還沒有照片）
     let photo: LatestPhoto?
+    /// 這個營地主角的樣子（App 存的；nil＝用小工具內建的圖）
+    var pet: Image? = nil
+    /// 營地背景（App 存的；nil＝用小工具內建的圖）和它的高寬比
+    var background: Image? = nil
+    var backgroundAspect: CGFloat = 1364.0 / 690.0
+    /// 素色底（新空間的蛋還沒開）
+    var plain = false
 
     /// 小工具選單裡的預覽、App 還沒寫過資料時的示意（設計稿的示範照片）
     static let sample = PetEntry(date: Date(), hearts: 4, evolution: [28, 14, 8, 12, 6],
@@ -35,28 +45,23 @@ struct LatestPhoto {
     let color: Color
 }
 
-/// App 寫的 state.json
-struct SharedState: Decodable {
-    struct Photo: Decodable {
-        let file: String
-        let who: String
-        let initial: String
-        let color: String
-        let takenAt: Int64
-    }
+/// App 寫的 rooms.json 裡的一個營地（Unity WidgetSync.WidgetRoom；空字串＝沒有）
+struct SharedRoom: Decodable {
+    let id: String
+    let name: String
+    let pet: String
+    let bg: String
     let hearts: Double
     let nextDropAt: Int64      // 下一次掉半顆的時間（毫秒）；0＝不知道
     let dropHours: Double
     let evolution: [Double]
-    let photo: Photo?
-
-    static func load() -> (SharedState, URL)? {
-        guard let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId) else { return nil }
-        let dir = root.appendingPathComponent("widget", isDirectory: true)
-        guard let data = try? Data(contentsOf: dir.appendingPathComponent("state.json")),
-              let state = try? JSONDecoder().decode(SharedState.self, from: data) else { return nil }
-        return (state, dir)
-    }
+    let photo: String
+    let who: String
+    let initial: String
+    let color: String
+    let takenAt: Int64
+    let full: Bool
+    let egg: Bool
 
     /// 某個時間點的愛心：過了下一次掉心的時間，每 dropHours 小時再掉半顆
     func hearts(at date: Date) -> Double {
@@ -65,6 +70,27 @@ struct SharedState: Decodable {
         guard date >= next else { return hearts }
         let steps = 1 + floor(date.timeIntervalSince(next) / (max(dropHours, 0.1) * 3600))
         return max(0, hearts - 0.5 * steps)
+    }
+}
+
+/// App 寫的 rooms.json：我所有的營地，last＝最後進的營地
+struct SharedIndex: Decodable {
+    let last: String
+    let rooms: [SharedRoom]
+
+    static var dir: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId)?.appendingPathComponent("widget", isDirectory: true)
+    }
+
+    static func load() -> SharedIndex? {
+        guard let dir = dir, let data = try? Data(contentsOf: dir.appendingPathComponent("rooms.json")) else { return nil }
+        return try? JSONDecoder().decode(SharedIndex.self, from: data)
+    }
+
+    /// 選的營地；沒選、或已經離開那個營地：最後進的營地
+    func room(_ id: String?) -> SharedRoom? {
+        if let id = id, let r = rooms.first(where: { $0.id == id }) { return r }
+        return rooms.first(where: { $0.id == last }) ?? rooms.first
     }
 }
 
@@ -85,44 +111,90 @@ extension Color {
     }
 }
 
-struct PetProvider: TimelineProvider {
-    func placeholder(in context: Context) -> PetEntry { .sample }
-
-    func getSnapshot(in context: Context, completion: @escaping (PetEntry) -> Void) {
-        // 小工具選單的預覽：有資料就用真的，沒有就用示意
-        completion(entries(from: Date(), count: 1).first ?? .sample)
-    }
-
-    func getTimeline(in context: Context, completion: @escaping (Timeline<PetEntry>) -> Void) {
-        // 每 15 分鐘一筆（更新「N 分鐘前」和愛心），共 2 小時；之後系統再來要新的。App 有新資料時會主動通知重畫。
+/// 時間軸（靜態版和選營地版共用）：每 15 分鐘一筆（更新「N 分鐘前」和愛心），共 2 小時；App 有新資料時會主動通知重畫。
+enum PetTimeline {
+    static func timeline(room id: String?) -> Timeline<PetEntry> {
         let now = Date()
-        let list = entries(from: now, count: 8)
+        let list = entries(room: id, from: now, count: 8)
         if list.isEmpty {
             // App 還沒寫過資料（還沒登入、還沒打開過）：營地＋寵物，沒有照片
             let empty = PetEntry(date: now, hearts: 5, evolution: [], photo: nil)
-            completion(Timeline(entries: [empty], policy: .after(now.addingTimeInterval(30 * 60))))
-            return
+            return Timeline(entries: [empty], policy: .after(now.addingTimeInterval(30 * 60)))
         }
-        completion(Timeline(entries: list, policy: .after(now.addingTimeInterval(2 * 3600))))
+        return Timeline(entries: list, policy: .after(now.addingTimeInterval(2 * 3600)))
     }
 
-    func entries(from start: Date, count: Int) -> [PetEntry] {
-        guard let (state, dir) = SharedState.load() else { return [] }
-        var image: Image? = nil
-        if let p = state.photo, let ui = UIImage(contentsOfFile: dir.appendingPathComponent(p.file).path) {
-            image = Image(uiImage: ui)
+    static func snapshot(room id: String?) -> PetEntry {
+        entries(room: id, from: Date(), count: 1).first ?? .sample
+    }
+
+    static func entries(room id: String?, from start: Date, count: Int) -> [PetEntry] {
+        guard let index = SharedIndex.load(), let dir = SharedIndex.dir, let room = index.room(id) else { return [] }
+        func image(_ file: String) -> UIImage? {
+            file.isEmpty ? nil : UIImage(contentsOfFile: dir.appendingPathComponent(file).path)
         }
+        let photoImage = image(room.photo).map { Image(uiImage: $0) }
+        let pet = image(room.pet.isEmpty ? "" : "art/" + room.pet).map { Image(uiImage: $0) }
+        let bgUI = image(room.bg.isEmpty ? "" : "art/" + room.bg)
         return (0..<count).map { i in
             let date = start.addingTimeInterval(Double(i) * 15 * 60)
             var photo: LatestPhoto? = nil
-            if let p = state.photo, let image = image {
-                let taken = Date(timeIntervalSince1970: Double(p.takenAt))
-                photo = LatestPhoto(image: image, who: p.who, initial: p.initial,
-                                    ago: p.takenAt > 0 ? agoText(taken, at: date) : "", color: Color(hexString: p.color))
+            if let image = photoImage {
+                let taken = Date(timeIntervalSince1970: Double(room.takenAt))
+                photo = LatestPhoto(image: image, who: room.who, initial: room.initial,
+                                    ago: room.takenAt > 0 ? agoText(taken, at: date) : "", color: Color(hexString: room.color))
             }
-            return PetEntry(date: date, hearts: state.hearts(at: date), evolution: state.evolution, photo: photo)
+            var e = PetEntry(date: date, hearts: room.hearts(at: date), evolution: room.evolution, photo: photo)
+            e.pet = pet
+            if let bg = bgUI, bg.size.width > 0 {
+                e.background = Image(uiImage: bg)
+                e.backgroundAspect = bg.size.height / bg.size.width
+            }
+            e.plain = room.bg.isEmpty
+            return e
         }
     }
+}
+
+/// iOS 15、16：不能選營地，顯示最後進的營地
+struct PetProvider: TimelineProvider {
+    func placeholder(in context: Context) -> PetEntry { .sample }
+    func getSnapshot(in context: Context, completion: @escaping (PetEntry) -> Void) { completion(PetTimeline.snapshot(room: nil)) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<PetEntry>) -> Void) { completion(PetTimeline.timeline(room: nil)) }
+}
+
+// MARK: - 選營地（iOS 17 以上：長按小工具 →「編輯小工具」）
+
+@available(iOSApplicationExtension 17.0, *)
+struct RoomEntity: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "營地"
+    static var defaultQuery = RoomQuery()
+    var id: String
+    var name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+}
+
+@available(iOSApplicationExtension 17.0, *)
+struct RoomQuery: EntityQuery {
+    func all() -> [RoomEntity] {
+        (SharedIndex.load()?.rooms ?? []).map { RoomEntity(id: $0.id, name: $0.name.isEmpty ? "營地" : $0.name) }
+    }
+    func entities(for identifiers: [String]) async throws -> [RoomEntity] { all().filter { identifiers.contains($0.id) } }
+    func suggestedEntities() async throws -> [RoomEntity] { all() }
+}
+
+@available(iOSApplicationExtension 17.0, *)
+struct SelectRoomIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "選營地"
+    static var description = IntentDescription("選小工具要顯示哪個營地；沒選就是最後進的營地。")
+    @Parameter(title: "營地") var room: RoomEntity?
+}
+
+@available(iOSApplicationExtension 17.0, *)
+struct RoomPetProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> PetEntry { .sample }
+    func snapshot(for configuration: SelectRoomIntent, in context: Context) async -> PetEntry { PetTimeline.snapshot(room: configuration.room?.id) }
+    func timeline(for configuration: SelectRoomIntent, in context: Context) async -> Timeline<PetEntry> { PetTimeline.timeline(room: configuration.room?.id) }
 }
 
 // MARK: - 樣式
@@ -227,6 +299,7 @@ struct EvolutionBar: View {
 struct PetView: View {
     let size: CGSize
     let shadow: CGSize
+    var image: Image? = nil
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -234,7 +307,7 @@ struct PetView: View {
                 .fill(Palette.petShadow)
                 .frame(width: shadow.width, height: shadow.height)
                 .offset(y: shadow.height / 2 - 2)
-            Image("Pet")
+            (image ?? Image("Pet"))
                 .resizable()
                 .scaledToFit()
                 .frame(width: size.width, height: size.height)
@@ -245,11 +318,23 @@ struct PetView: View {
 
 /// 滿版營地底圖：寬度撐滿，往上偏移看到地面（設計稿 WidgetC：338 寬時圖高 668、往上 340）
 struct CampBackground: View {
+    var image: Image? = nil
+    var aspect: CGFloat = 1364.0 / 690.0
+    var plain = false
+
     var body: some View {
+        if plain {
+            Color(hex: 0xFFF8EC) // 新空間的蛋還沒開：素色底（同 App）
+        } else {
+            photoBackground
+        }
+    }
+
+    var photoBackground: some View {
         GeometryReader { g in
             let w = g.size.width
-            let h = w * 1364 / 690 // 底圖比例
-            Image("CampBackground")
+            let h = w * aspect // 底圖比例
+            (image ?? Image("CampBackground"))
                 .resizable()
                 .frame(width: w, height: h)
                 .offset(y: -h * 340 / 668)
@@ -338,7 +423,7 @@ struct BlockPetWidgetView: View {
                 let petX = photo != nil ? (87 + pet.width / 2) * sx : g.size.width / 2
 
                 ZStack(alignment: .topLeading) {
-                    PetView(size: pet, shadow: shadow)
+                    PetView(size: pet, shadow: shadow, image: entry.pet)
                         .position(x: petX, y: top + pet.height / 2)
 
                     if let photo = photo {
@@ -357,7 +442,7 @@ struct BlockPetWidgetView: View {
                 .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
             }
         }
-        .widgetBackground { CampBackground() }
+        .widgetBackground { CampBackground(image: entry.background, aspect: entry.backgroundAspect, plain: entry.plain) }
     }
 
     /// 正方形（WidgetS）：滿版營地最新照片＋左下小小的寵物（48 × 41，左 8、下 12；腳下陰影 40 × 7，左 12、下 9）
@@ -371,7 +456,7 @@ struct BlockPetWidgetView: View {
                         .frame(width: 40, height: 7)
                         .padding(.leading, 12)
                         .padding(.bottom, 9)
-                    Image("Pet")
+                    (entry.pet ?? Image("Pet"))
                         .resizable()
                         .scaledToFit()
                         .frame(width: 48, height: 41)
@@ -425,9 +510,14 @@ private struct MarginCancel<Content: View>: View {
 
 // MARK: - Widget
 
-@main
+/// iOS 15、16：顯示最後進的營地（kind 不一樣；iOS 17 以上不出現在小工具清單，改用下面選營地的版本）
 struct BlockPetWidget: Widget {
-    let kind = "BlockPetWidget"
+    let kind = "BlockPetWidgetBasic"
+
+    static var families: [WidgetFamily] {
+        if #available(iOSApplicationExtension 17.0, *) { return [] }
+        return [.systemSmall, .systemMedium]
+    }
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: PetProvider()) { entry in
@@ -435,6 +525,31 @@ struct BlockPetWidget: Widget {
         }
         .configurationDisplayName("BlockPet")
         .description("在桌面看看你的寵物和營地。")
+        .supportedFamilies(BlockPetWidget.families)
+    }
+}
+
+/// iOS 17 以上：沿用原本的 kind（已經放在桌面的不會不見），長按「編輯小工具」可以選營地
+@available(iOSApplicationExtension 17.0, *)
+struct BlockPetRoomWidget: Widget {
+    let kind = "BlockPetWidget"
+
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: kind, intent: SelectRoomIntent.self, provider: RoomPetProvider()) { entry in
+            BlockPetWidgetView(entry: entry)
+        }
+        .configurationDisplayName("BlockPet")
+        .description("在桌面看看你的寵物和營地。長按「編輯小工具」可以選營地。")
         .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+@main
+struct BlockPetWidgets: WidgetBundle {
+    var body: some Widget {
+        BlockPetWidget()
+        if #available(iOSApplicationExtension 17.0, *) {
+            BlockPetRoomWidget()
+        }
     }
 }

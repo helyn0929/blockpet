@@ -50,6 +50,16 @@ namespace BlockPet.UI
             return list;
         }
 
+        /// <summary>每一種樣子照 sprites 的順序（索引＝PetBreeds.ArtIndex），缺圖是 null。手機小工具存圖用（2026-12-08）。</summary>
+        public static Sprite[] AllLooksByIndex()
+        {
+            var a = Asset();
+            if (a == null || a.sprites == null) return new Sprite[0];
+            var list = new Sprite[a.sprites.Length];
+            for (int i = 0; i < list.Length; i++) list[i] = a.sprites[i] != null ? a.sprites[i] : null;
+            return list;
+        }
+
         static string CurrentLook(FirebaseManager fb) => fb != null && fb.CurrentEvolution != null ? fb.CurrentEvolution.type : null;
 
         /// <summary>蛋的圖；沒設定回 null。</summary>

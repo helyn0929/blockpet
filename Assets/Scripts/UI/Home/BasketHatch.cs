@@ -41,7 +41,7 @@ namespace BlockPet.UI.Home
                         if (pick == 0) fb.HatchBasketEgg(egg, "", (ok2, why2) => Handle(egg, ok2, why2, done));
                         else
                         {
-                            if (pick == 1) BlockPet.UI.Market.MarketScreenController.OpenAt(FirebaseManager.MeadowEnvId);
+                            if (pick == 1) BlockPet.UI.Market.MarketScreenController.OpenAt(FirebaseManager.LandItemId);
                             done?.Invoke(false);
                         }
                     });

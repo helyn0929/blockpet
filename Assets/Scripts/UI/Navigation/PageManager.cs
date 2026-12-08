@@ -64,8 +64,24 @@ public class PageManager : MonoBehaviour
         }
     }
 
-    void OnEnable() => FirebaseManager.OnLoginSuccess += OnLoginAtLaunch;
-    void OnDisable() => FirebaseManager.OnLoginSuccess -= OnLoginAtLaunch;
+    void OnEnable()
+    {
+        FirebaseManager.OnLoginSuccess += OnLoginAtLaunch;
+        FirebaseManager.OnRemovedFromRoom += OnRemovedFromRoom;
+    }
+
+    void OnDisable()
+    {
+        FirebaseManager.OnLoginSuccess -= OnLoginAtLaunch;
+        FirebaseManager.OnRemovedFromRoom -= OnRemovedFromRoom;
+    }
+
+    /// <summary>正在營地裡被建立者移出（2026-12-08）：回到轉盤，轉盤上說一聲。</summary>
+    void OnRemovedFromRoom(string roomName)
+    {
+        BlockPet.UI.Room.RoomRingController.PendingToast = $"你已經被移出「{roomName}」";
+        ShowRoomPage();
+    }
 
     /// <summary>
     /// 開 App 自動登入：LoginPanel（LoginUIHandler 和登入頁）在場景裡是關著的，收不到登入事件，

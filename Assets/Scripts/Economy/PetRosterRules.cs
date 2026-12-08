@@ -54,6 +54,9 @@ namespace BlockPet.Feed
 
         public static bool CanAddLand(int landCount) => landCount < MaxLands;
 
+        /// <summary>收掉地（2026-12-07）：第 1 塊地不能收。</summary>
+        public static bool CanRemoveLand(string landId) => !string.IsNullOrEmpty(landId) && landId != MainLand;
+
         public static int FishCount(IEnumerable<RosterPet> pets)
         {
             int n = 0;

@@ -29,6 +29,8 @@
 - Scene：Feed.unity（RoomPage）
 - 主要 Prefab：無（執行時建立）
 - 主要腳本：`Scripts/UI/Room/RoomRingController.cs`（轉盤選空間：點格子直接進去、搖桿推過去也能進去；彈幕；窗內固定 3 格＝選中的＋左右各一，每格 30°，2026-11-26 使用者決定，和設計 E-7 的 4 格 22.5° 不同）、`Scripts/UI/Room/RoomJoystick.cs`、`Scripts/UI/Room/RoomRingInput.cs`、`Scripts/UI/Room/RingSectorGraphic.cs`、`Scripts/FirebaseManager.cs`（建立／加入／離開／刪除空間；刪除時只刪自己的 `Users/{uid}/rooms`，其他成員載入營地列表時發現營地不存在自己移除，`RoomIndexRules`，2026-11-30）
+- 移除成員（2026-12-08，只有建立者）：空間資訊頁成員列「移除」（`RoomInfoScreenController.AskRemoveMember`，規則 `RoomMemberRules`）→ `FirebaseManager.RemoveMember` 只刪 `Rooms/{room}/members/{uid}`；被移除的人：在營地裡聽 `members/{自己}` 消失就拿掉自己的 `Users/{uid}/rooms/{room}`、回轉盤顯示「你已經被移出「○○」」（`FirebaseManager.Members`、`PageManager.OnRemovedFromRoom`），不在營地的下次載入列表時讀 `members/{自己}` 發現不是成員就拿掉（`FetchRoomSummary`）。資料庫規則還沒擋（任何成員都能寫整個營地），只有 App 擋
+- 轉盤顯示主角（2026-12-08）：牧羊犬顏色跟著進化型、沒照片的格子用第 1 塊地的底圖（還是蛋＝素色 #FFF8EC）、進化條只算主角的照片、「幾天大」從主角孵化算；別的營地的進化型和底圖讀 `CampProfiles/{營地}`（`FirebaseManager.LoadCampProfile`，有人進過那個營地才是新的）
 - 舊版：`Scripts/UI/Room/RoomUIController.cs`、`Scripts/UI/Room/RoomSelectPageController.cs`、`Scripts/UI/Room/WebView/RoomWebViewBridge.cs`、`Art/UI/Room_UI/RoomScreen.uxml`；是否還在使用待確認
 
 ### 空間資訊（點寵物頭像：成員、邀請碼、營地代碼、改名、離開）
@@ -183,14 +185,16 @@
 - 抽好友：`Scripts/UI/Travel/TravelScreen.Draw.cs`（抽好友按鈕、配對卡、等對方確認、有營地想加你們、解鎖、封鎖・檢舉）；資料 `CampProfiles/{營地}`、`Rooms/{room}/matchIn`、`matchOut`、`postcardMeta`、`blocked`、`blockedBy`、`Reports`（`Scripts/FirebaseManager.Postcard.cs`）
 - 寄明信片：`Scripts/UI/Travel/TravelScreen.Postcard.cs`（選照片、人臉、裝飾過的拍立得、寄出、護照、放大看）；拍立得寄出模式 `Scripts/UI/Polaroid/PolaroidScreen.Send.cs`；資料 `Rooms/{收件}/postcards/{id}`＋`postcardImg/{id}`（JPG base64）、`Rooms/{寄件}/sent/{id}`；寵物出門沿用 `SendPetOnTrip`（`Rooms/{room}/trip`、`guests`）
 - 人臉偵測：`Scripts/Postcard/FaceDetector.cs`＋`Assets/Plugins/iOS/BlockPetFaceDetect.mm`（Vision）＋`Assets/Plugins/Android/BlockPetFaceDetect.java`（ML Kit，依賴 `Assets/Editor/Postcard/PostcardDependencies.xml`）；國家 `Scripts/Postcard/DeviceRegion.cs`
-- 首頁：`Scripts/UI/Travel/TravelHomeOverlay.cs`（出門木牌、客人、收到明信片的彈出、寵物回家結算的彈出）
+- 首頁：`Scripts/UI/Travel/TravelHomeOverlay.cs`（出門木牌、客人、收到明信片的彈出、寵物回家結算的彈出；按「收進護照」／「好」把已到的明信片全部記成看過、直接關掉，不再跳去護照（2026-12-08））
+- 營地明信片被帶走的小橫幅（2026-12-08）：`Scripts/UI/Travel/TravelHomeOverlay.Taken.cs`（首頁上方滑下「○○ 營地的寵物帶走了你的明信片」，約 4 秒收起，多個合成「○○ 等 N 個營地…」；每個成員各看一次、3 天內的才通知；點了小卡片列出國家、營地名、寵物名字、多久以前）；資料 `FirebaseManager.CampTakenList`（`campPostcardTaken` 的 from、at）
 - 回家結算（2026-12-07，取代風景明信片）：`FirebaseManager.SettleTripHome`（`sent.replied` 交易佔住＝home，一趟一次）→ 每趟 +5 金幣（`PostcardSettings.tripCoins`）；對方有營地明信片 → 紀念合照 `PostcardArt.RenderMemorial`（對方明信片＋我們寵物貼圖右下約 1/3＋對方郵戳＋日期，postcards kind `memorial`，進護照）並記 `Rooms/{對方}/campPostcardTaken/{趟}`；沒有 → kind `home`（只彈「○○ 從○○回來了！」＋金幣＋「好」，不進護照，`PassportPostcards()` 濾掉）。舊的風景明信片（kind `scenery`）護照照樣顯示
 - 營地公開資料（⑥-4）：`Scripts/FirebaseManager.CampPublic.cs`（`TickCampPublic` 每 3 秒比簽名、有變才寫）：`CampProfiles/{營地}` v2 多存 `petIndex`、`look`、`scene`、`stampArt`、`stampColor`；`CampFriendView/{營地}/layout`（底圖、寵物、家具 gi／gj）、`postcardImg`、`postcard`（只有好友讀得到，安全規則看 `Users/{uid}/activeRoom`）；`FriendProfile`／`RefreshFriendProfiles`／`LoadFriendLayout`／`LoadCampPostcardJpg`
 - 好友真的寵物和底圖：`Scripts/UI/Travel/TravelScreen.CampArt.cs`（`ArtFor`：v2 用真的、舊營地沿用 `PostcardArt.FriendPetTint／FriendSceneTint` 上色）；用在地圖小圈圈、抽好友卡片、好友營地面板、在那邊畫面、護照頭像
 - 在那邊（⑥-3）：`Scripts/UI/Travel/TravelScreen.There.cs`（對方目前空間的底圖，晚上換夜晚版＋`CampMoon.CreateUI` 月亮；家具用底圖座標 `CampGrid.ToBackground` 放在底圖上，和對方營地看到的位置一樣；只在 Phase＝There 打得開）
 - 旅行設定（⑥-5、⑥-1）：`Scripts/UI/Travel/TravelScreen.Settings.cs`（「抽好友」左邊郵票圓鈕 → 面板：營地明信片縮圖＋鉛筆（拍立得寄出模式按「設成營地明信片」）、換一張（選照片面板 `PickMode.CampPostcard`）、被帶走 N 次；郵戳預覽、狗頭／魚頭、6 色）。營地明信片那張照片的拍立得有存檔（哪裡改的都算）就自動換新版：`FirebaseManager.NoteCampPostcardEdited` → 改完 2 秒由存檔的人重畫（`TickCampPostcardRerender`）；資料 `Rooms/{room}/travelSettings`、`campPostcard`、`campPostcardTaken`
+- 寄出後問營地明信片（2026-12-08）：`TravelScreen.Postcard.MaybeAskCampPostcard`——營地還沒設營地明信片就問「你的營地明信片要用哪張？」：用剛寄的這張／選別張／之後再說（這個人在這個營地不再問，記在手機）；點空白處只關掉，下次寄還會問
 - 郵戳：`PostcardArt.CampStamp`（圓框、外圈營地名、中間 `PostcardSkin.stampDog／stampFish` 線條上色、下面日期）；寄出的明信片記寄出當下的 `stampArt`／`stampColor`，彈出和護照用它蓋；舊資料沒有就用原本的紅色圓郵戳
-- 推播還沒做（App 內通知）；測試用選單 BlockPet/Debug/寄明信片（含「假裝寵物帶回紀念合照」）；地圖截圖 BlockPet/Travel/Snapshot Map
+- 推播還沒做（App 內通知）；測試用選單 BlockPet/Debug/寄明信片（含「假裝寵物帶回對方的營地明信片」；子選單「營地明信片」：假裝被好友帶走（只在這台）、重看被帶走的小橫幅、清掉營地明信片、重新問要用哪張）；地圖截圖 BlockPet/Travel/Snapshot Map
 
 ### 蛋籃（5.24；送寵物出發 2026-12-07 取消，設計 5.18 ②）
 - 送寵物出發已拿掉（`DepartureScreen`、`DepartureFlow`、`GraduationRules`、`FirebaseManager.Departure` 刪除；空間資訊冒險卡、轉盤「準備出發」標籤、出發聊天訊息也拿掉）。舊的 `Rooms/{room}/departure`、`departures` 資料留著、不再讀寫。
@@ -199,13 +203,15 @@
 - 孵蛋籃的蛋（2026-12-07）：商店買完蛋問「要現在孵嗎？」（「現在孵」／「先放進蛋籃」，`MarketScreenController.AfterEggBought`）；圖鑑右上「蛋籃」鈕（紅色數字＝顆數）打開蛋籃，每顆「孵這顆」（`DexScreen.OpenBasket`）。兩邊都走 `Scripts/UI/Home/BasketHatch.cs` → `FirebaseManager.HatchBasketEgg`：蛋放到第 1 塊地當主角（任何成員餵第一張照片、連點 20 下敲開），原本的主角一塊地時去休息、有空地就搬過去、都滿了問「讓 ○○ 去休息／去商店蓋一塊地」；魚最多 10 隻
 
 ### 多隻寵物、多塊地（設計 5.18 ⓪、5.23、5.24，2026-12-07；計畫 `docs/superpowers/plans/2026-12-07-multi-pet-lands.md`）
-- 資料：`Scripts/FirebaseManager.Pets.cs`：`Rooms/{room}/pets/{petId}`、`lands/{landId}`（order、scene、pet）、`schema=2`；舊營地第一次打開時在手機上搬（`EnsureRosterSchema`：p1、l1，買過大草地多給 l2）。主角（第 1 塊地）照舊用 `petState`、`evolution`、`outfit`、`meta/petName`，`petState.petId` 記是哪一隻；換主角 `CallPetOut` 把舊主角存回 pets（愛心凍結）、新主角搬進來；讀寵物用 `PetView`（主角換成即時資料）
+- 資料：`Scripts/FirebaseManager.Pets.cs`：`Rooms/{room}/pets/{petId}`、`lands/{landId}`（order、scene、pet）、`schema=2`；舊營地第一次打開時在手機上搬（`EnsureRosterSchema`：p1、l1；以前買過大草地背景不多給地，2026-12-07 使用者改）。主角（第 1 塊地）照舊用 `petState`、`evolution`、`outfit`、`meta/petName`，`petState.petId` 記是哪一隻；換主角 `CallPetOut` 把舊主角存回 pets（愛心凍結）、新主角搬進來；讀寵物用 `PetView`（主角換成即時資料）
 - 規則（純函式）：`Scripts/Economy/PetRosterRules.cs`（最多 5 塊地、魚 10 隻、照片歸屬、空地、叫出來換位置、孵蛋時主角去哪、滑動方向、系統訊息），測試 `PetRosterRulesTests.cs`
 - 首頁切地：`Scripts/UI/Home/LandSwitcher.cs`（兩側白色箭頭、左右滑或點箭頭，整個營地畫面滑過去；陪伴寵物 `CompanionPet` 照家具愛好遊蕩、點了沒反應；主角在別塊地時藏起來）；每塊地的家具 `DecorationManager`（`decorations/{id}/land`，沒寫算 l1；`SetViewLand`、`GridItemsOn`）；每塊地都能在佈置的「環境」換背景（第 1 塊地存 `campScene`，其他存 `lands/{id}/scene`，新蓋的地先是大草地）
 - 只有主角要餵：照片寫 `pet`（`SaveManager.CurrentPetId`、`PhotoMeta.pet`、`CloudPhotoRecord.pet`），進化條只算這隻的照片（`PetCollectionManager.MyPhotos`；超過 100 張照比例 `EvolutionRules.BarFill`）
 - 進化不強制：點寵物照常發牌；進化條滿了右端金色「✦ 進化」（`EvoBarView`），確認視窗 `Scripts/UI/Common/PetDialog.cs`（通用的問題視窗＋提示）
 - 圖鑑：孵出來記一般型（`RecordDexHatch`，不給金幣），進化時移到新格子（`RecordDex` 帶 petId）；在營地上的寵物格子黃框＋「出來玩中」，詳細有「叫牠出來」／「出來玩中・在營地的第 N 塊地」／「換到第 1 塊地」，沒空地問「○○ 也想出來玩！」（`DexScreen.CallOutFlow`）；沒進化的日期寫「還沒進化」
-- 商店大草地：買一次多一塊地（`FirebaseManager.AddLand`，交易、最多 5 塊；沒蓋成退金幣），可以重複買
+- 測試用選單 BlockPet/Debug/蛋（`Assets/Editor/Pets/EggDebugMenu.cs`）：蛋籃 +1 小狗蛋／星空蛋（不扣金幣）、孵蛋籃第一顆蛋、現在的蛋直接敲開、多蓋一塊地、拿掉最後一塊地（上面的寵物去休息、家具收起來）、印出寵物和地、重置第一個空間的免費蛋
+- 商店「多一塊地」`land_plus`（2026-12-07 使用者決定和大草地背景分開賣：500 金幣、可以重複買、最多 5 塊；`FirebaseManager.AddLand` 交易，沒蓋成退金幣），新的地背景是大草地（沒買過背景也能用，換掉就換不回來）；大草地 `env_meadow` 恢復成只是背景
+- 收掉地（2026-12-07 使用者決定）：佈置時在第 1 塊地以外的地上方有「收掉這塊地」，確認後收掉（不退金幣、上面的寵物去休息、家具收回倉庫；`FirebaseManager.RemoveLand`、`PetRosterRules.CanRemoveLand`）
 
 ### 進化與家具愛好（設計文件 5.17、5.18 ⑤，2026-11-14）
 - 規則：`Scripts/Economy/EvolutionRules.cs`（調色盤、三種型、主色副色、80% 預告句）、`Scripts/Economy/FurnitureLikeRules.cs`（喜歡哪些家具、什麼時候走過去）；測試 `EvolutionRulesTests.cs`、`FurnitureLikeRulesTests.cs`
@@ -234,6 +240,8 @@
 - Scene：無（執行時自動建立，只在 iOS 實機）
 - 主要 Prefab：無
 - 主要腳本：`Scripts/Widget/WidgetSync.cs`；小工具本體 `ios-widget/BlockPetWidget/`；加進 Xcode：`Assets/Editor/iOSWidgetPostBuild.cs`
+- 選營地（2026-12-08）：iOS 17 以上長按小工具「編輯小工具」選要顯示哪個營地（`SelectRoomIntent`／`RoomEntity`，kind 沿用 BlockPetWidget）；iOS 15、16 是另一個基本版（kind BlockPetWidgetBasic），顯示最後進的營地。
+- 資料：App Group `widget/rooms.json`（`WidgetIndex`：所有營地＋最後進的）、`widget/art/`（真的寵物圖 `pet_{ArtIndex}.png`、蛋、背景 `bg_{scene}.jpg`，換版本才重寫）、`widget/photos/{room}.jpg`；營地清單每 30 分鐘和換營地時更新，寵物型、背景、照片要進過那個營地才有。
 
 ### 震動、分享等原生功能
 - Scene：無

@@ -55,6 +55,10 @@ namespace BlockPet.UI.Room
         static readonly Color Line = Hex(0xE2D6C0);
         static readonly Color Muted = Hex(0x6B5D4E);
         static readonly Color EggTile = Hex(0xFCE7A6);
+        /// <summary>下次打開轉盤時要顯示的訊息（例如被移出空間，2026-12-08）。</summary>
+        public static string PendingToast;
+
+        static readonly Color PlainCamp = Hex(0xFFF8EC); // 還是蛋的營地底色（和首頁一樣）
         static readonly Color HungryText = Hex(0xFFB4A2);
         static readonly Color ReadyText = Hex(0xFFD45C);
         // 沒選中的格子蓋一層 rgba(30,40,20,.28)；用乘色近似
@@ -88,6 +92,9 @@ namespace BlockPet.UI.Room
             public string place;      // 空間名稱
             public int petIndex;
             public bool egg;             // 新空間的蛋還沒開（2026-11-15）
+            public string look;          // 主角的進化型（evolved／extreme／rainbow；null＝還沒進化）：牧羊犬顏色跟著換（2026-12-08）
+            public string scene;         // 第 1 塊地的底圖（沒照片的格子用；2026-12-08）
+            public long bornAt;          // 主角孵化時間（伺服器毫秒）；0＝用營地建立時間
             public float hearts = -1f;   // < 0：不知道
             public float[] energy;       // 進化條各類別色段（0～100）；null：不顯示（新增、空位）
             public string createdAt;     // 空間建立時間（算「幾天大」）
@@ -229,7 +236,9 @@ namespace BlockPet.UI.Room
             StartRoomsListener();
             CloseSheet(instant: true);
             ResetJoystick();
+            _profiles.Clear(); // 每次打開重讀營地卡（別人可能進化、換了主角或底圖）
             Reload();
+            if (!string.IsNullOrEmpty(PendingToast)) { Toast(PendingToast, 4f); PendingToast = null; }
         }
 
         void OnDisable()
@@ -327,6 +336,11 @@ namespace BlockPet.UI.Room
             });
         }
 
+        // 別的營地的營地卡（主角進化型、底圖）：每次打開轉盤重讀一次
+        readonly Dictionary<string, BlockPet.Travel.CampProfile> _profiles = new Dictionary<string, BlockPet.Travel.CampProfile>();
+        readonly HashSet<string> _profilesLoading = new HashSet<string>();
+        readonly Dictionary<string, Texture> _sceneTex = new Dictionary<string, Texture>();
+
         void ApplyRooms(List<FirebaseManager.RoomSummary> rooms)
         {
             var fb = FirebaseManager.Instance;
@@ -362,13 +376,15 @@ namespace BlockPet.UI.Room
                     // 寵物名字（空間資訊可改）；沒有就沿用空間名稱
                     name = !string.IsNullOrEmpty(pet) ? pet : (string.IsNullOrEmpty(room) ? r.roomId : room),
                     place = string.IsNullOrEmpty(room) ? r.roomId : room,
-                    petIndex = r.petIndex,
+                    petIndex = isCurrent && fb != null && fb.HasRoomPetState ? fb.CurrentBreed : r.petIndex,
                     egg = isCurrent && fb != null && fb.HasRoomPetState ? fb.IsEgg : BlockPet.Feed.EggRules.IsEgg(r.egg),
+                    bornAt = r.bornAt,
                     hearts = hearts,
                     energy = EnergyOf(r, isCurrent),
                     photo = PhotoFor(r.roomId),
                     createdAt = r.createdAt,
                 };
+                FillLook(item, isCurrent);
                 used.Add(r.roomId);
                 _items.Add(item);
             }
@@ -390,6 +406,43 @@ namespace BlockPet.UI.Room
             SelectIndex(idx, snap: _shownSel == int.MinValue);
             _shownSel = int.MinValue; // 資料變了，重畫資訊與轉盤
             foreach (var s in _slots) s.k = int.MinValue;
+        }
+
+        /// <summary>
+        /// 主角的樣子和底圖：目前營地用即時資料；別的營地讀營地卡（CampProfiles，有人進過那個營地才會更新），
+        /// 營地卡是別的品種（主角剛換）或舊版就不套進化型，底圖用品種預設。
+        /// </summary>
+        void FillLook(Item item, bool isCurrent)
+        {
+            var fb = FirebaseManager.Instance;
+            if (isCurrent && fb != null && fb.HasRoomPetState)
+            {
+                var dm = BlockPet.Decoration.DecorationManager.Instance;
+                item.look = fb.CurrentEvolution != null ? fb.CurrentEvolution.type : null;
+                item.scene = dm != null ? dm.MainSceneId : BlockPet.Feed.PetBreeds.DefaultScene(item.petIndex);
+                return;
+            }
+            item.scene = BlockPet.Feed.PetBreeds.DefaultScene(item.petIndex);
+            if (_profiles.TryGetValue(item.roomId, out var p))
+            {
+                if (p != null && p.v >= 2)
+                {
+                    if (p.petIndex == item.petIndex && !string.IsNullOrEmpty(p.look)) item.look = p.look;
+                    if (!string.IsNullOrEmpty(p.scene)) item.scene = p.scene;
+                }
+                return;
+            }
+            if (fb == null || !_profilesLoading.Add(item.roomId)) return;
+            string id = item.roomId;
+            fb.LoadCampProfile(id, got =>
+            {
+                if (this == null) return;
+                _profilesLoading.Remove(id);
+                _profiles[id] = got;
+                foreach (var it in _items) if (it.kind == Kind.Room && it.roomId == id) FillLook(it, false);
+                _shownSel = int.MinValue; // 重畫資訊與轉盤
+                foreach (var sl in _slots) sl.k = int.MinValue;
+            });
         }
 
         /// <summary>其他空間的愛心：與 FirebaseManager.GetRoomHeartsNow 相同算法（伺服器時間、每 5 小時掉半顆）；舊資料還沒搬移的當 5 顆。</summary>
@@ -483,7 +536,8 @@ namespace BlockPet.UI.Room
         {
             Color c;
             if (item.kind == Kind.Room || item.kind == Kind.Join)
-                c = item.Hungry ? new Color(0.82f, 0.8f, 0.78f, 1f) : Color.white; // 照片或場景圖
+                c = item.photo == null && item.egg ? PlainCamp // 還是蛋、沒照片：素色底
+                  : item.Hungry ? new Color(0.82f, 0.8f, 0.78f, 1f) : Color.white; // 照片或場景圖
             else if (item.kind == Kind.Add) c = new Color(1f, 0.973f, 0.925f, 0.35f);
             else if (item.kind == Kind.Nest) c = new Color(1f, 0.973f, 0.925f, 0.2f);
             else c = Grass;
@@ -547,7 +601,9 @@ namespace BlockPet.UI.Room
 
             // 中間的大格子
             _big.SetTexture(isNew ? null : TextureFor(item));
-            _big.color = isNew ? new Color(1f, 0.973f, 0.925f, 0.85f) : (item.Hungry ? new Color(0.82f, 0.8f, 0.78f) : Color.white);
+            _big.color = isNew ? new Color(1f, 0.973f, 0.925f, 0.85f)
+                : item.photo == null && item.egg ? PlainCamp
+                : (item.Hungry ? new Color(0.82f, 0.8f, 0.78f) : Color.white);
             _bigLabelText.text = isNew ? "＋ 新增" : item.name;
             float lw = _bigLabelText.GetPreferredValues(_bigLabelText.text).x + 22f;
             SetSize((RectTransform)_bigLabelText.transform.parent, lw, 22f, -lw / 2f, -11f);
@@ -568,7 +624,7 @@ namespace BlockPet.UI.Room
                 SetSize(_infoBadge, bw, 18f, pw + 8f, 0f);
             }
             _name.text = isNew ? "新增空間" : item.name;
-            string age = isNew ? null : item.egg ? "還沒孵化" : AgeText(item.createdAt); // 新蛋（5.8）
+            string age = isNew ? null : item.egg ? "還沒孵化" : AgeText(item.bornAt, item.createdAt); // 新蛋（5.8）
             _ageChip.gameObject.SetActive(age != null);
             if (age != null)
             {
@@ -604,15 +660,30 @@ namespace BlockPet.UI.Room
         Texture TextureFor(Item item)
         {
             if (item.kind != Kind.Room && item.kind != Kind.Join) return null;
-            return item.photo != null ? item.photo : background;
+            if (item.photo != null) return item.photo;
+            if (item.egg) return null; // 還是蛋：營地是素色底（2026-11-15），格子也用素色
+            return SceneTexture(item.scene);
+        }
+
+        /// <summary>底圖代碼 → 底圖（CampGrid 的背景）；找不到或在圖集裡（不是整張）就用預設的森林。</summary>
+        Texture SceneTexture(string scene)
+        {
+            if (string.IsNullOrEmpty(scene)) return background;
+            if (_sceneTex.TryGetValue(scene, out var tex)) return tex != null ? tex : background;
+            var grid = BlockPet.Decoration.CampGrid.Load(scene);
+            var sp = grid != null ? grid.background : null;
+            tex = sp != null && sp.texture != null && Mathf.Approximately(sp.rect.width, sp.texture.width)
+                  && Mathf.Approximately(sp.rect.height, sp.texture.height) ? sp.texture : null;
+            _sceneTex[scene] = tex;
+            return tex != null ? tex : background;
         }
 
         /// <summary>轉盤上的寵物：還是蛋的空間顯示蛋（5.8 E-4）。</summary>
-        Sprite PetSprite(Item item) => item.egg && BlockPet.UI.PetBreedArt.Egg() != null ? BlockPet.UI.PetBreedArt.Egg() : PetSprite(item.petIndex);
+        Sprite PetSprite(Item item) => item.egg && BlockPet.UI.PetBreedArt.Egg() != null ? BlockPet.UI.PetBreedArt.Egg() : PetSprite(item.petIndex, item.look);
 
-        Sprite PetSprite(int index)
+        Sprite PetSprite(int index, string look = null)
         {
-            var breed = BlockPet.UI.PetBreedArt.For(index); // 品種圖（2026-11-15）
+            var breed = BlockPet.UI.PetBreedArt.ForLook(index, look); // 品種圖（2026-11-15）＋進化型的顏色（2026-12-08）
             if (breed != null) return breed;
             if (petSprites == null || petSprites.Length == 0) return null;
             return petSprites[Mathf.Abs(index) % petSprites.Length];
@@ -672,7 +743,7 @@ namespace BlockPet.UI.Room
             var pets = PetCollectionManager.Instance;
             if (isCurrent && pets != null) return pets.EnergyByCategory(cats);
             var photos = SaveManager.Instance != null ? SaveManager.Instance.GetPhotosForRoom(r.roomId) : null;
-            return PetCollectionManager.EnergyFor(photos, 0, r.petIndex, cats); // 進化系統做好前都從第一張算
+            return PetCollectionManager.EnergyForPet(photos, r.petId, r.startingPhotoCount, cats); // 只算主角的照片（和首頁一樣）
         }
 
         void UpdateHint()
@@ -697,9 +768,12 @@ namespace BlockPet.UI.Room
         }
 
         /// <summary>「42 天大」；建立當天是「第 1 天」；沒有建立時間就不顯示。</summary>
-        static string AgeText(string createdAt)
+        /// <summary>主角幾天大：有孵化時間用孵化時間（換過主角、蛋籃孵的），舊寵物用營地建立時間。</summary>
+        static string AgeText(long bornAt, string createdAt)
         {
-            if (string.IsNullOrEmpty(createdAt) || !DateTime.TryParse(createdAt, out var created)) return null;
+            DateTime created;
+            if (bornAt > 0) created = DateTimeOffset.FromUnixTimeMilliseconds(bornAt).UtcDateTime;
+            else if (string.IsNullOrEmpty(createdAt) || !DateTime.TryParse(createdAt, out created)) return null;
             int days = (int)(DateTime.Now - created.ToLocalTime()).TotalDays;
             if (days < 0) days = 0;
             return days == 0 ? "第 1 天" : days + " 天大";

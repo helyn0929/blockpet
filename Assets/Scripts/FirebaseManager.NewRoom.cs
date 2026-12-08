@@ -49,6 +49,29 @@ public partial class FirebaseManager
 
     void MarkFreeEggUsed() => UserRoot()?.Child("freeEggUsed").SetValueAsync(true);
 
+    /// <summary>測試用（BlockPet/Debug/蛋）：拿掉「免費蛋用過了」的記號。注意：還有空間的帳號照樣當作用過。</summary>
+    public void DebugClearFreeEggUsed() => UserRoot()?.Child("freeEggUsed").RemoveValueAsync();
+
+    /// <summary>測試用：拿掉最後一塊地（不能拿第 1 塊），和佈置裡「收掉這塊地」一樣。</summary>
+    public void DebugRemoveLastLand(Action<string> done)
+    {
+        LandInfo last = null;
+        foreach (var l in Lands) if (l.id != PetRosterRules.MainLand && (last == null || l.order > last.order)) last = l;
+        if (last == null) { done?.Invoke("只有第 1 塊地，不能拿"); return; }
+        int n = last.order;
+        RemoveLand(last.id, (ok, why) => done?.Invoke(ok ? $"拿掉第 {n} 塊地（{last.id}）" : why));
+    }
+
+    /// <summary>測試用：在 Console 印出寵物和地的狀態。</summary>
+    public string DebugRosterSummary()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"營地 {_roomId}：主角 {MainPetId}，是蛋 {IsEgg}（新空間第一顆蛋 {IsFirstEgg}，蛋籃的蛋 {IsDepartureEgg}），蛋籃 {BasketCount} 顆\n");
+        foreach (var l in Lands) sb.Append($"  地 {l.id}（第 {l.order} 塊，背景 {l.scene ?? "—"}）：{(string.IsNullOrEmpty(l.pet) ? "空地" : l.pet)}\n");
+        foreach (var p in AllPets()) if (p != null) sb.Append($"  寵物 {p.id}：{p.DisplayName}，品種 {p.breed}，{(p.IsEgg ? "蛋" : "已孵化")}，{(string.IsNullOrEmpty(p.land) ? "休息中" : "在 " + p.land)}\n");
+        return sb.ToString();
+    }
+
     /// <summary>我所有營地蛋籃裡的蛋（現在這個營地排最前面）。done 在主執行緒。</summary>
     public void LoadMyBasketEggs(Action<List<NewRoomEgg>> done)
     {

@@ -8,7 +8,8 @@ namespace BlockPet.EditorTools.Travel
     /// <summary>
     /// 寄明信片測試用（Play 時才能用）：不用真的等 1～3 小時、不用第二個帳號。會真的寫進目前空間的 Firebase。
     /// 去好友營地＝送明信片（5.21），所以只有：加測試好友、寄一張、快轉到送到／回家（回家 +5 金幣；測試好友沒有營地明信片，只會說回來了）、
-    /// 假裝別的營地來加好友或寄明信片過來、假裝帶回紀念合照、重看彈出。
+    /// 假裝別的營地來加好友或寄明信片過來、假裝寵物帶回對方的營地明信片、重看彈出；
+    /// 營地明信片（2026-12-08）：假裝被帶走（只在這台、看首頁小橫幅）、重看小橫幅、清掉營地明信片（寄出後會再問要用哪張）。
     /// </summary>
     static class TravelDebugMenu
     {
@@ -50,13 +51,37 @@ namespace BlockPet.EditorTools.Travel
             PlayerPrefs.Save();
         }
 
-        [MenuItem(Root + "假裝寵物帶回紀念合照", false, 43)]
+        [MenuItem(Root + "假裝寵物帶回對方的營地明信片", false, 43)]
         static void MemorialIn()
         {
             Fb.StartCampFriends();
             var jpg = PostcardArt.RenderMemorial(TestImage(), BlockPet.UI.PetBreedArt.Current(), PostcardRules.StampFish,
                                                  PostcardRules.StampColors[1], "（測試）海邊小屋", Fb.ServerNowMs);
             Fb.DebugPostcardIn(jpg, FirebaseManager.PostcardKindMemorial);
+        }
+
+        [MenuItem(Root + "營地明信片/假裝被好友帶走（只在這台）", false, 60)]
+        static void FakeTaken() { Fb.StartCampFriends(); Fb.DebugFakeCampTaken(); }
+
+        [MenuItem(Root + "營地明信片/重看被帶走的小橫幅", false, 61)]
+        static void ResetTakenSeen()
+        {
+            PlayerPrefs.DeleteKey("BlockPet.Postcard.TakenSeen." + Fb.RoomId + "." + Fb.GetUserId());
+            PlayerPrefs.Save();
+        }
+
+        [MenuItem(Root + "營地明信片/清掉營地明信片（寄出後會再問）", false, 62)]
+        static void ClearCampPostcard()
+        {
+            Fb.DebugClearCampPostcard();
+            ResetAsk();
+        }
+
+        [MenuItem(Root + "營地明信片/重新問「要用哪張」", false, 63)]
+        static void ResetAsk()
+        {
+            PlayerPrefs.DeleteKey("BlockPet.Postcard.CampAsked." + Fb.RoomId + "." + Fb.GetUserId());
+            PlayerPrefs.Save();
         }
 
         /// <summary>測試用的明信片圖：白邊拍立得、照片區一塊草綠色＋「測試明信片」（2026-12-07 風景明信片拿掉後改用這張）。</summary>
@@ -95,6 +120,11 @@ namespace BlockPet.EditorTools.Travel
         [MenuItem(Root + "假裝有營地想跟我們當好友", true)]
         [MenuItem(Root + "假裝好友寄來一張明信片", true)]
         [MenuItem(Root + "重看明信片彈出", true)]
+        [MenuItem(Root + "假裝寵物帶回對方的營地明信片", true)]
+        [MenuItem(Root + "營地明信片/假裝被好友帶走（只在這台）", true)]
+        [MenuItem(Root + "營地明信片/重看被帶走的小橫幅", true)]
+        [MenuItem(Root + "營地明信片/清掉營地明信片（寄出後會再問）", true)]
+        [MenuItem(Root + "營地明信片/重新問「要用哪張」", true)]
         static bool CanRun() => Application.isPlaying && Fb != null && !string.IsNullOrEmpty(Fb.RoomId);
     }
 }

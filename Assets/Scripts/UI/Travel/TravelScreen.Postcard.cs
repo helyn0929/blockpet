@@ -40,6 +40,7 @@ namespace BlockPet.UI.Travel
         readonly List<Texture2D> _pickTextures = new List<Texture2D>();
         Texture2D _previewTex;
         bool _delivering;
+        PhotoMeta _sendMeta; // 正要寄的那張照片（寄出後問「營地明信片要用哪張」時用）
 
         // ─── 入口 ──────────────────────────────────────────────────────
 
@@ -284,6 +285,7 @@ namespace BlockPet.UI.Travel
             if (!c.known) { ShowToast("還在檢查這張照片，等一下"); return; }
             if (c.face) { ShowToast(_pickMode == PickMode.CampPostcard ? "有人臉的照片不能選" : "有人臉的照片不能寄"); return; }
             foreach (var o in _pickCells) if (o.ring != null) o.ring.gameObject.SetActive(o == c);
+            if (_pickMode != PickMode.CampPostcard) _sendMeta = c.meta;
             if (_pickMode == PickMode.CampPostcard) { PickCampPostcard(c.meta, c.decorated); return; } // 旅行設定（TravelScreen.Settings）
             if (!c.decorated) { OpenPolaroidForSend(c.meta, "寄出"); return; }
             // 裝飾過的拍立得：直接顯示那張（含大家的貼紙、畫框、濾鏡、標題）
@@ -298,6 +300,7 @@ namespace BlockPet.UI.Travel
         void OpenPolaroidForSend(PhotoMeta m, string sendText)
         {
             ClosePreview();
+            _sendMeta = m;
             PolaroidScreen.OpenForSend(m, sendText, (jpg, caption) => { if (this != null) Deliver(jpg, caption); });
         }
 
@@ -346,6 +349,7 @@ namespace BlockPet.UI.Travel
             string pet = PetName();
             var friend = _pickFriend;
             int idx = _pickFriendIdx;
+            var sentMeta = _sendMeta;
             if (friend == null) { _delivering = false; return; }
             fb.SendPostcard(friend, OneWayFor(idx), jpg, caption, err =>
             {
@@ -354,7 +358,68 @@ namespace BlockPet.UI.Travel
                 if (err != null) { ShowToast(err); return; }
                 ClosePick();
                 ShowToast($"{pet} 出發了！送到後{friend.name}就會收到");
+                MaybeAskCampPostcard(sentMeta, jpg);
             });
+        }
+
+        const string PrefsCampPostcardAsked = "BlockPet.Postcard.CampAsked.";
+
+        /// <summary>
+        /// 寄出後：營地還沒設營地明信片，就問「你的營地明信片要用哪張？」（2026-12-08 使用者決定）。
+        /// 用剛寄的這張／選別張／之後再說；按「之後再說」這個人在這個營地就不再問；營地有人設好了大家都不會再被問。
+        /// </summary>
+        void MaybeAskCampPostcard(PhotoMeta meta, byte[] jpg)
+        {
+            var fb = FirebaseManager.Instance;
+            if (fb == null || fb.CampPostcard != null || string.IsNullOrEmpty(fb.RoomId)) return;
+            string key = PrefsCampPostcardAsked + fb.RoomId + "." + fb.GetUserId();
+            if (PlayerPrefs.GetInt(key, 0) == 1) return;
+
+            if (_confirmLayer != null) Destroy(_confirmLayer.gameObject);
+            Action close = () => { if (_confirmLayer != null) Destroy(_confirmLayer.gameObject); _confirmLayer = null; };
+            Action later = () => { PlayerPrefs.SetInt(key, 1); PlayerPrefs.Save(); close(); };
+            _confirmLayer = OverlayLayer("AskCampPostcard", 0.5f, out var design, close); // 點空白處只關掉，下次寄還會問
+            const float W = 310f, Inner = W - 36f;
+            var card = Place(design, "Card", 40, 200, W, 300);
+            UIShapes.AddShadow(card, new Color(0f, 0f, 0f, 0.3f), 22, 30, 10);
+            UIShapes.AddRounded(Stretch(card, "Bg").gameObject, Paper, 22).raycastTarget = true;
+            float y = 22f;
+            Label(card, 18, y, Inner, 24, "你的營地明信片要用哪張？", 17, Ink);
+            y += 32f;
+            const string body = "好友的寵物來玩時，會帶走你們的營地明信片。還沒設的話，牠們會空手回去。";
+            var b = Label(card, 18, y, Inner, 18, body, 12, SubText);
+            float bh = Mathf.Ceil(TextHeight(b, body, Inner));
+            b.rectTransform.sizeDelta = new Vector2(Inner, bh);
+            y += bh + 18f;
+
+            bool canUse = meta != null && jpg != null && jpg.Length > 0;
+            if (canUse)
+            {
+                var yes = Place(card, "UseThis", 18, y, Inner, 51);
+                UIShapes.AddRounded(Place(yes, "Edge", 0, 3, Inner, 48).gameObject, YellowEdge, 15).raycastTarget = false;
+                var yesImg = SkinImage(Place(yes, "Fill", 0, 0, Inner, 48), _pc?.btnYes, Yellow, 15, true);
+                Label(yes, 0, 0, Inner, 48, "用剛寄的這張", 14, Ink);
+                Button(yes, yesImg, () =>
+                {
+                    close();
+                    string file = meta.fileName;
+                    fb.SetCampPostcard(file, jpg, ok => { if (this != null) ShowToast(ok ? "營地明信片設好了！" : "沒有存成功，等一下再試"); });
+                });
+                y += 51f + 10f;
+            }
+            var other = Place(card, "PickOther", 18, y, Inner, 48);
+            var otherImg = SkinImage(other, _pc?.btnNo, Color.white, 15, true);
+            Label(other, 0, 0, Inner, 48, canUse ? "選別張" : "選一張", 14, Ink);
+            Button(other, otherImg, () => { close(); OpenPickCampPostcard(); });
+            y += 48f + 6f;
+            var skip = Place(card, "Later", 18, y, Inner, 36);
+            var skipImg = skip.gameObject.AddComponent<Image>();
+            skipImg.color = new Color(0f, 0f, 0f, 0f);
+            Label(skip, 0, 0, Inner, 36, "之後再說", 13, SubText);
+            Button(skip, skipImg, () => later());
+            y += 36f + 14f;
+            card.sizeDelta = new Vector2(W, y);
+            card.anchoredPosition = new Vector2(40f, -(DesignH - y) / 2f + 40f);
         }
 
         // ─── 護照（明信片收藏）──────────────────────────────────────────

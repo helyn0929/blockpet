@@ -62,7 +62,7 @@ namespace BlockPet.Feed
         /// <summary>背景、家具照寵物分：沒標種類的算狗的；petKind 是 Any 就都算。</summary>
         public static bool KindMatches(string itemKind, string petKind)
         {
-            if (petKind == Any) return true;
+            if (petKind == Any || itemKind == Any) return true; // 狗魚都能用的商品（多一塊地）
             string a = string.IsNullOrEmpty(itemKind) ? Dog : itemKind;
             string b = string.IsNullOrEmpty(petKind) ? Dog : petKind;
             return a == b;

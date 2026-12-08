@@ -95,5 +95,37 @@ namespace BlockPet.Tests
             float y = WalkLimits.ClampY(9f, bottomLimit: 2f, topLimit: 3f, below: 0.5f, above: 1.5f);
             Assert.AreEqual(2f + (3f - 2f) / 2f - (1.5f - 0.5f) / 2f, y, 1e-4);
         }
+
+        // ─── 移除成員（2026-12-08：只有建立者可以）────────────────────
+
+        [Test]
+        public void 只有建立者可以移除別人()
+        {
+            Assert.IsTrue(RoomMemberRules.CanRemove(me: "owner", owner: "owner", target: "amy"));
+            Assert.IsFalse(RoomMemberRules.CanRemove(me: "amy", owner: "owner", target: "bob"), "一般成員不能移除別人");
+            Assert.IsFalse(RoomMemberRules.CanRemove(me: "amy", owner: "owner", target: "owner"), "不能移除建立者");
+        }
+
+        [Test]
+        public void 建立者不能移除自己_要用離開()
+        {
+            Assert.IsFalse(RoomMemberRules.CanRemove(me: "owner", owner: "owner", target: "owner"));
+        }
+
+        [Test]
+        public void 舊營地沒記建立者_誰都不能移除()
+        {
+            Assert.IsFalse(RoomMemberRules.CanRemove(me: "amy", owner: "", target: "bob"));
+            Assert.IsFalse(RoomMemberRules.CanRemove(me: "amy", owner: null, target: "bob"));
+            Assert.IsFalse(RoomMemberRules.CanRemove(me: null, owner: null, target: "bob"));
+        }
+
+        [Test]
+        public void 被移除了_從自己的營地列表拿掉()
+        {
+            Assert.IsTrue(RoomMemberRules.ShouldDropRemovedRoom(memberReadOk: true, isMember: false));
+            Assert.IsFalse(RoomMemberRules.ShouldDropRemovedRoom(memberReadOk: true, isMember: true));
+            Assert.IsFalse(RoomMemberRules.ShouldDropRemovedRoom(memberReadOk: false, isMember: false), "讀失敗（沒網路）不能動列表");
+        }
     }
 }

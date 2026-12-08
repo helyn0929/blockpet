@@ -39,7 +39,7 @@ namespace BlockPet.Decoration
         {
             var dm = DecorationManager.Instance;
             var fb = FirebaseManager.Instance;
-            bool on = dm != null && dm.SceneId == SceneId && !(fb != null && fb.IsEgg) && frames != null && frames.Length >= 2;
+            bool on = dm != null && dm.SceneId == SceneId && !(fb != null && fb.IsFirstEgg) && frames != null && frames.Length >= 2;
             if (on != _active) SetActive(on);
             if (!_active) return;
 

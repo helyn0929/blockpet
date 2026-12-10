@@ -39,7 +39,9 @@ namespace BlockPet.UI.TopBar
             _pageManager = FindObjectOfType<PageManager>(true);
             if (toggleButton != null) toggleButton.onClick.AddListener(Toggle);
             if (decorButton != null) decorButton.onClick.AddListener(() => Fire(onDecor, "佈置", EnterDecorMode));
-            if (travelButton != null) travelButton.onClick.AddListener(() => Fire(onTravel, "旅行", BlockPet.UI.Travel.TravelScreen.Open));
+            // 旅行先不要作用（2026-12-11 使用者決定）：圖示留著，點了不進去
+            if (travelButton != null && BlockPet.UI.Travel.TravelFeature.Enabled)
+                travelButton.onClick.AddListener(() => Fire(onTravel, "旅行", BlockPet.UI.Travel.TravelScreen.Open));
             if (dexButton != null) dexButton.onClick.AddListener(() => Fire(onDex, "圖鑑", BlockPet.UI.Dex.DexScreen.Open));
             if (settingsButton != null) settingsButton.onClick.AddListener(() => Fire(onSettings, "設定", () => _pageManager?.ShowSettingsPage()));
             SetOpen(false, instant: true);

@@ -51,7 +51,7 @@ namespace BlockPet.UI.Travel
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Bootstrap()
         {
-            if (_instance != null) return;
+            if (_instance != null || !TravelFeature.Enabled) return; // 旅行先不要作用（2026-12-11）：首頁護照、明信片彈窗都不出現
             var go = new GameObject("TravelHomeOverlay (runtime)", typeof(RectTransform));
             DontDestroyOnLoad(go);
             _instance = go.AddComponent<TravelHomeOverlay>();

@@ -210,8 +210,8 @@ public class CameraUIManager : MonoBehaviour
 
     void TakePhoto()
     {
-        if (cameraController != null)
-            cameraController.TakePhoto();
+        // 切鏡頭中（停格）還不能拍，按了沒反應
+        if (cameraController != null && !cameraController.TakePhoto()) return;
 
         ApplyState(UIMode.PhotoTaken);
     }

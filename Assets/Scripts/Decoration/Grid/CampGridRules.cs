@@ -121,7 +121,7 @@ namespace BlockPet.Decoration
     /// </summary>
     public static class CampSceneRules
     {
-        public const string Default = "forest";
+        public const string Default = "meadow"; // 2026-12-10 森林拿掉，大草地免費預設
 
         /// <summary>
         /// 這個營地能用的背景（免費的排前面，其他照清單順序）。照寵物分（2026-11-15）：只留 kind 和寵物一樣的；
@@ -145,7 +145,7 @@ namespace BlockPet.Decoration
         static bool KindMatches(string a, string b) =>
             (string.IsNullOrEmpty(a) ? "dog" : a) == (string.IsNullOrEmpty(b) ? "dog" : b);
 
-        /// <summary>存的背景能用就用，不然回寵物的預設背景（狗 forest、魚 aquarium）。</summary>
+        /// <summary>存的背景能用就用，不然回寵物的預設背景（狗 meadow、魚 aquarium）。</summary>
         public static string Resolve(string stored, IList<string> available, string fallback) =>
             !string.IsNullOrEmpty(stored) && available != null && available.Contains(stored) ? stored
             : string.IsNullOrEmpty(fallback) ? Default : fallback;

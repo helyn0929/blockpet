@@ -11,6 +11,8 @@ namespace BlockPet.UI.TopBar
     /// 補充：滿 100 → 金框＋「可進化！」，點條觸發 <see cref="OnEvolveRequested"/>；死亡時色段變灰。
     /// 2026-12-07（5.17 ④-2）：可進化時進化條右端（原本文字的空位）出現金色發光「✦ 進化」小按鈕，按了觸發 <see cref="OnEvolveRequested"/>
     ///（EvolutionFlow 先跳確認）；按鈕本身就是提示，不另外放字。
+    /// 2026-12-10（設計 5.5 補充）：平常不顯示「進化 N%」，空位留著；可以進化時按鈕只寫「進化」
+    ///（使用者決定不加 ✦，和設計 5.5 補充不同）。
     /// </summary>
     public class EvoBarView : MonoBehaviour
     {
@@ -41,12 +43,12 @@ namespace BlockPet.UI.TopBar
 
         /// <summary>進化條旁文字原本的寬（設計稿 evoText 48.77）：文字拿掉後空位留著，進化條維持原本的長度。</summary>
         public const float TextSlotWidth = 48.77f;
-        /// <summary>進化條旁要不要顯示文字（2026-11-26 拿掉，2026-12-08 使用者決定加回「進化 N%」）。</summary>
-        static readonly bool ShowText = true;
+        /// <summary>進化條旁要不要顯示文字（2026-11-26 拿掉，12-08 加回「進化 N%」，12-10 設計 5.5 補充又拿掉）。</summary>
+        static readonly bool ShowText = false;
 
         void Awake()
         {
-            // 進化條旁的文字位置（2026-12-08 加回「進化 N%」）；可以進化時同一個位置換成「✦ 進化」按鈕
+            // 進化條旁的文字位置（12-10 平常空著）；可以進化時同一個位置換成「進化」按鈕
             if (evoText != null)
             {
                 var le = evoText.GetComponent<LayoutElement>();
@@ -61,7 +63,7 @@ namespace BlockPet.UI.TopBar
         static readonly Color GoldEdge = new Color(0xD9 / 255f, 0xA9 / 255f, 0x2C / 255f);
         static readonly Color Ink = new Color(0x3A / 255f, 0x2E / 255f, 0x22 / 255f);
 
-        /// <summary>「✦ 進化」小按鈕：疊在文字空位上（48.77 × 條高），金底＋深色字，外圈光暈慢慢呼吸。</summary>
+        /// <summary>「進化」小按鈕：疊在文字空位上（48.77 寬），金底＋深色「進化」，外圈光暈慢慢呼吸。</summary>
         void BuildEvolveButton(RectTransform slot)
         {
             var go = new GameObject("EvolveButton", typeof(RectTransform));
@@ -99,10 +101,11 @@ namespace BlockPet.UI.TopBar
             var labelRt = (RectTransform)labelGo.transform;
             labelRt.SetParent(_evolveBtn, false);
             labelRt.anchorMin = Vector2.zero; labelRt.anchorMax = Vector2.one;
+            // 12-10 使用者決定：只寫「進化」、不加 ✦（和設計 5.5 補充不同）
             labelRt.offsetMin = labelRt.offsetMax = Vector2.zero;
             var label = labelGo.AddComponent<TextMeshProUGUI>();
             label.font = evoText.font;
-            label.text = "進化"; // 2026-12-08 使用者決定：只寫「進化」
+            label.text = "進化";
             label.fontSize = 10.5f;
             label.fontStyle = FontStyles.Bold;
             label.color = Ink;
@@ -166,6 +169,20 @@ namespace BlockPet.UI.TopBar
             _now = new float[n];
         }
 
+        /// <summary>
+        /// 進化條的長度（不用 flexible，由 TopBarView 算）：平常和第一列一樣長，文字空位收起來；
+        /// 可以進化時進化條縮短，右邊空位放「進化」按鈕，加起來和第一列一樣長（12-10 使用者決定）。
+        /// </summary>
+        public void SetBarWidth(float width)
+        {
+            var le = GetComponent<LayoutElement>();
+            if (le == null) le = gameObject.AddComponent<LayoutElement>();
+            le.minWidth = le.preferredWidth = Mathf.Max(0f, width);
+            le.flexibleWidth = 0f;
+            bool ready = IsReady && evoText != null;
+            if (evoText != null && evoText.gameObject.activeSelf != ready) evoText.gameObject.SetActive(ready);
+        }
+
         void RefreshColors()
         {
             if (config == null || segments == null) return;
@@ -190,7 +207,7 @@ namespace BlockPet.UI.TopBar
             }
             else if (IsReady)
             {
-                evoText.text = ""; // 可以進化：這個位置是「✦ 進化」按鈕（2026-12-08）
+                evoText.text = ""; // 可以進化：這個位置是「進化」按鈕
             }
             else
             {

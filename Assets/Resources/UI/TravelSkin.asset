@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   font: {fileID: 11400000, guid: 2a24a02e21a844bb4ac3c3355e2fbf7d, type: 2}
   pet: {fileID: 21300000, guid: 596bf5d283dada348a67cdd9b63dd8c2, type: 3}
-  campBackground: {fileID: 2800000, guid: e1b8f608bd8a847858d38cb8261bd314, type: 3}
+  campBackground: {fileID: 2800000, guid: 300fee697f382304f8905e60f4d179aa, type: 3}
   seaWave: {fileID: 21300000, guid: b08e010dacad24734b3dd6a99d787d54, type: 3}
   landDisc: {fileID: 21300000, guid: a9a485b7e69474bbb995c8e2f78047cf, type: 3}
   pinFrame: {fileID: 21300000, guid: fc2e6329ea94f40bbaa9683417f7de7e, type: 3}

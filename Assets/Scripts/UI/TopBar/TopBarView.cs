@@ -7,7 +7,9 @@ using UnityEngine.UI;
 namespace BlockPet.UI.TopBar
 {
     /// <summary>
-    /// 首頁頂部狀態欄（設計稿首頁 v8）：寵物頭像＋Lv、名字、愛心、想吃膠囊、進化條、金幣按鈕。
+    /// 首頁頂部狀態欄（設計稿首頁 v8；2026-12-10 照設計 5.5 補充改版）：寵物頭像＋Lv、名字、愛心、進化條、金幣膠囊、商店鈕。
+    /// 12-10：想吃膠囊拿掉；名字框固定 76、放不下自動縮小 13→9（StatusBarRules）；金幣膠囊開「買金幣」（5.29）；
+    /// 金幣右邊新增商店鈕（進商店）；死掉時改成點寵物復活（HandController 的「點我復活」泡泡）。
     /// 版面由「BlockPet/Build TopBar」依 README 建好；這裡負責填數值與隨內容調整寬度
     /// （金幣按鈕寬隨數字、中欄寬 = 金幣按鈕左邊 − 間距 − 59、Lv 徽章寬隨字）。
     /// 目前用 <see cref="previewData"/> 假資料；之後接 PetHealthManager／EconomyManager 時呼叫 Set* 方法。
@@ -68,6 +70,11 @@ namespace BlockPet.UI.TopBar
         public UnityEvent onHomeClicked = new UnityEvent();
         public UnityEvent onReviveRequested = new UnityEvent();
 
+        /// <summary>商店鈕的寬（32）＋和金幣膠囊的間距（6）：金幣膠囊往左讓出這麼多（設計 5.5 補充）。</summary>
+        const float ShopButtonSize = 32f, ShopButtonGap = 6f;
+        RectTransform _shopButton;
+        LayoutElement _nameLayout;
+
         string _want = "美食";
         bool _dead;
         float _lastBarWidth = -1f;
@@ -106,9 +113,115 @@ namespace BlockPet.UI.TopBar
             BlockPet.UI.Home.Home9TopIcons.Apply(homeButtonGroup != null ? homeButtonGroup.transform as RectTransform : null,
                                                  menuGroup != null ? menuGroup.transform as RectTransform : null);
 
-            // 2026-12-08 使用者決定：「想吃 ○○」膠囊和進化條旁的「進化 N%」加回來（取代 11-26 拿掉的決定），
-            // 排版照設計稿：名字＋愛心＋右邊想吃膠囊；可以進化時進化條旁換成「✦ 進化」按鈕（EvoBarView）
-            if (wantChip != null) wantChip.gameObject.SetActive(true);
+            // 2026-12-10 設計 5.5 補充：拿掉「想吃」膠囊（取代 12-08 加回來的決定；想吃的玩法不變，只是狀態欄不顯示）
+            if (wantChip != null) wantChip.gameObject.SetActive(false);
+            SetupNameBox();
+            BuildShopButton();
+        }
+
+        /// <summary>名字框高（比 17 的列高高一點）：13 號字一行約 19.2，框太矮 TMP 自動縮字會連短名字都縮小。</summary>
+        const float NameBoxHeight = 20f;
+        /// <summary>第一列往下移多少（12-10 使用者覺得太高）。</summary>
+        const float Row1Drop = 2f;
+
+        /// <summary>
+        /// 中欄第一列：名字框（跟著名字寬，最小 52、最大 76，12-10 使用者決定）＋間距 4＋愛心固定 79，都不撐開；
+        /// 愛心緊接在名字框後面。名字用 TMP 自動縮字 13→9，縮到 9 還放不下用「…」。
+        /// </summary>
+        void SetupNameBox()
+        {
+            // 12-10 使用者決定：名字和愛心那一列往下 2（原本 row1Y 9.5 看起來太高）
+            if (row1 != null && config != null)
+                row1.anchoredPosition = new Vector2(row1.anchoredPosition.x, -(config.row1Y + Row1Drop));
+            if (row1 != null && row1.TryGetComponent<HorizontalLayoutGroup>(out var g))
+            {
+                g.spacing = BlockPet.Home.StatusBarRules.NameHeartGap;
+                g.childAlignment = TextAnchor.MiddleLeft;
+                g.childForceExpandWidth = false;
+            }
+            if (hearts != null)
+            {
+                var hl = hearts.GetComponent<LayoutElement>();
+                if (hl == null) hl = hearts.gameObject.AddComponent<LayoutElement>();
+                hl.minWidth = hl.preferredWidth = HeartsWidth;
+                hl.flexibleWidth = 0f;
+            }
+            if (nameText == null) return;
+            _nameLayout = nameText.GetComponent<LayoutElement>();
+            if (_nameLayout == null) _nameLayout = nameText.gameObject.AddComponent<LayoutElement>();
+            _nameLayout.minWidth = _nameLayout.preferredWidth = BlockPet.Home.StatusBarRules.NameBoxWidth;
+            _nameLayout.flexibleWidth = 0f;
+            var nr = nameText.rectTransform;
+            nr.sizeDelta = new Vector2(BlockPet.Home.StatusBarRules.NameBoxWidth, NameBoxHeight);
+            nameText.alignment = TextAlignmentOptions.Left;
+            nameText.enableWordWrapping = false;
+            nameText.enableAutoSizing = true;
+            nameText.fontSizeMax = BlockPet.Home.StatusBarRules.NameMaxSize;
+            nameText.fontSizeMin = BlockPet.Home.StatusBarRules.NameMinSize;
+            nameText.overflowMode = TextOverflowModes.Ellipsis;
+            nameText.margin = Vector4.zero;
+        }
+
+        /// <summary>名字框寬＝名字在 13 號字的寬，夾在 52～76（StatusBarRules.NameBoxWidthFor）。</summary>
+        void SizeNameBox()
+        {
+            if (nameText == null || _nameLayout == null) return;
+            float w = 0f;
+            if (!string.IsNullOrEmpty(nameText.text))
+            {
+                // 量 13 號字的寬：自動縮字先關掉，量完再開
+                nameText.enableAutoSizing = false;
+                nameText.fontSize = BlockPet.Home.StatusBarRules.NameMaxSize;
+                w = nameText.GetPreferredValues(nameText.text, float.PositiveInfinity, float.PositiveInfinity).x;
+                if (w <= 0f) w = BlockPet.Home.StatusBarRules.EstimateWidthAtMax(nameText.text);
+                nameText.enableAutoSizing = true;
+            }
+            float box = BlockPet.Home.StatusBarRules.NameBoxWidthFor(w);
+            _nameLayout.minWidth = _nameLayout.preferredWidth = box;
+            nameText.rectTransform.sizeDelta = new Vector2(box, NameBoxHeight);
+        }
+
+        /// <summary>愛心總寬：5 顆 15×14、間距 1 ＝ 79（從 TopBarConfig 算）。</summary>
+        float HeartsWidth => config != null
+            ? config.maxHearts * config.heartSize.x + (config.maxHearts - 1) * config.heartGap
+            : 79f;
+
+        /// <summary>中欄寬：名字框（52～76）＋間距 4＋愛心 79（135～159）；進化條也是這個長度。</summary>
+        float MidColumnWidth => (_nameLayout != null ? _nameLayout.preferredWidth : BlockPet.Home.StatusBarRules.NameBoxWidth)
+                                + BlockPet.Home.StatusBarRules.NameHeartGap + HeartsWidth;
+
+        /// <summary>
+        /// 商店鈕（設計 5.5 補充）：金幣膠囊右邊、間距 6；32 圓（白 75%、邊白 90%）＋小店面圖示。
+        /// 點了進商店：直接用舊版購物車鈕的 HomeShopButton（ShowMarketPage）。
+        /// </summary>
+        void BuildShopButton()
+        {
+            if (bar == null || config == null) return;
+            var go = new GameObject("ShopButton", typeof(RectTransform));
+            go.layer = gameObject.layer;
+            _shopButton = (RectTransform)go.transform;
+            _shopButton.SetParent(bar, false);
+            _shopButton.anchorMin = _shopButton.anchorMax = new Vector2(1f, 1f);
+            _shopButton.pivot = new Vector2(1f, 0.5f);
+            _shopButton.anchoredPosition = new Vector2(-config.coinRight, -(config.coinY + config.coinHeight * 0.5f));
+            _shopButton.sizeDelta = new Vector2(ShopButtonSize, ShopButtonSize);
+            var skin = BlockPet.UI.Home.Home9Skin.Load();
+            Image bg;
+            if (skin != null && skin.shopButton != null)
+            {
+                bg = go.AddComponent<Image>();
+                bg.sprite = skin.shopButton;
+                bg.preserveAspect = true;
+            }
+            else
+            {
+                // 沒有素材：只畫圓底（素材由 Home9SkinBuilder 從 Assets/Art/UI/Home9/Sprites 填）
+                bg = BlockPet.Hand.UIShapes.AddRounded(go, new Color(1f, 1f, 1f, 0.75f), ShopButtonSize * 0.5f);
+            }
+            bg.raycastTarget = true;
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = bg;
+            go.AddComponent<HomeShopButton>(); // Awake 抓同一個物件的 Button，Start 接上 OpenShop
         }
 
         /// <summary>
@@ -229,8 +342,8 @@ namespace BlockPet.UI.TopBar
 
             var oldAvatar = FindObjectOfType<HomeTopBar>(true);
             if (oldAvatar != null) AddLegacy(oldAvatar.gameObject);
-            var oldShop = FindObjectOfType<HomeShopButton>(true);
-            if (oldShop != null) AddLegacy(oldShop.gameObject);
+            // 舊版購物車鈕藏起來；狀態欄自己的商店鈕也是 HomeShopButton，AddLegacy 會跳過狀態欄底下的
+            foreach (var oldShop in FindObjectsOfType<HomeShopButton>(true)) AddLegacy(oldShop.gameObject);
             var pets = FindObjectOfType<PetCollectionManager>(true);
             if (pets != null) foreach (Transform child in pets.transform) AddLegacy(child.gameObject);
             var eco = FindObjectOfType<EconomyManager>(true);
@@ -275,7 +388,8 @@ namespace BlockPet.UI.TopBar
 
         public void SetPetName(string value)
         {
-            if (nameText != null) nameText.text = value;
+            if (nameText != null) nameText.text = value ?? "";
+            SizeNameBox();
             Relayout();
         }
 
@@ -308,7 +422,7 @@ namespace BlockPet.UI.TopBar
             Relayout();
         }
 
-        /// <summary>補充狀態：死亡（頭像變灰、色段變灰、想吃膠囊改「點我復活」）。</summary>
+        /// <summary>補充狀態：死亡（頭像變灰、色段變灰；12-10 起「點我復活」改成寵物頭上的泡泡）。</summary>
         public void SetDead(bool dead)
         {
             _dead = dead;
@@ -320,11 +434,11 @@ namespace BlockPet.UI.TopBar
             Relayout();
         }
 
-        /// <summary>金幣按鈕（Button.onClick 接這裡）。</summary>
+        /// <summary>金幣膠囊（Button.onClick 接這裡）：12-10 起打開「買金幣」（設計 5.29），不再進商店（商店改由商店鈕進）。</summary>
         public void ClickCoin()
         {
-            // 沒有另外接的話，照舊版購物車鈕打開商城
-            if (onCoinClicked.GetPersistentEventCount() == 0) _pageManager?.ShowMarketPage();
+            if (onCoinClicked.GetPersistentEventCount() == 0)
+                BlockPet.UI.CoinShop.CoinShopScreen.Open(config != null ? config.font : null);
             onCoinClicked.Invoke();
         }
 
@@ -342,8 +456,10 @@ namespace BlockPet.UI.TopBar
             onAvatarClicked.Invoke();
         }
 
-        /// <summary>想吃膠囊（Button.onClick 接這裡）：死亡時觸發復活。</summary>
-        public void ClickWantChip()
+        /// <summary>
+        /// 要求復活：死亡時打開復活視窗。12-10 想吃膠囊拿掉後，由點死掉的寵物（FeedGate）呼叫。
+        /// </summary>
+        public void RequestRevive()
         {
             if (!_dead) return;
             // 沒有另外接的話，打開復活確認（房間金幣 100）
@@ -351,6 +467,9 @@ namespace BlockPet.UI.TopBar
                 BlockPet.Feed.ReviveDialog.Show(config != null ? config.font : null, nameText != null ? nameText.text : "寵物");
             onReviveRequested.Invoke();
         }
+
+        /// <summary>舊的想吃膠囊（已建好的場景／prefab 還接著這個名字）：轉給 <see cref="RequestRevive"/>。</summary>
+        public void ClickWantChip() => RequestRevive();
 
         // ─── Layout ────────────────────────────────────────────────────
 
@@ -390,17 +509,29 @@ namespace BlockPet.UI.TopBar
 
             // 中欄：從 rowX 到「金幣按鈕左緣 − 間距」
             float barW = bar.rect.width;
-            float coinLeft = barW - config.coinRight - coinW;
+            // 12-10 商店鈕在金幣膠囊右邊：金幣膠囊往左讓 32＋6
+            float coinRight = config.coinRight + (_shopButton != null ? ShopButtonSize + ShopButtonGap : 0f);
+            if (coinButton != null) coinButton.anchoredPosition = new Vector2(-coinRight, coinButton.anchoredPosition.y);
+            float coinLeft = barW - coinRight - coinW;
             float mid = Mathf.Max(0f, coinLeft - config.panelGap - config.rowX);
-            if (row1 != null) row1.sizeDelta = new Vector2(mid, config.row1Height);
-            if (row2 != null) row2.sizeDelta = new Vector2(mid, config.row2Height);
+            // 12-10：中欄靠左（頭像右邊 8）＝名字框＋4＋愛心；和金幣膠囊之間留白
+            float midW = MidColumnWidth; // 跟著名字框（135～159），不跟金幣數字長短變（mid 是到金幣膠囊前的可用寬，只當參考）
+            if (row1 != null) row1.sizeDelta = new Vector2(midW, config.row1Height);
+            // 進化條和第一列一樣長（對齊名字框左緣和最後一顆愛心右緣）；
+            // 可以進化時進化條縮短，進化條＋間距＋「進化」按鈕加起來和第一列一樣長（12-10 使用者決定）
+            bool ready = evoBar != null && evoBar.IsReady;
+            if (row2 != null) row2.sizeDelta = new Vector2(midW, config.row2Height);
+            if (evoBar != null) evoBar.SetBarWidth(ready ? midW - config.rowGap - EvoBarView.TextSlotWidth : midW);
             if (row2 != null) LayoutRebuilder.ForceRebuildLayoutImmediate(row2);
             if (row1 != null) LayoutRebuilder.ForceRebuildLayoutImmediate(row1);
             _lastBarWidth = barW;
         }
 
+        bool _lastEvoReady;
+
         void LateUpdate()
         {
+            if (evoBar != null && evoBar.IsReady != _lastEvoReady) { _lastEvoReady = evoBar.IsReady; Relayout(); }
             // 只在首頁、不在相機模式時顯示（相簿、聊天、商城、選房間時藏起來）
             bool home = (_cameraUI == null || _cameraUI.CurrentMode == UIMode.Home)
                         && (_pageManager == null || _pageManager.IsHomePageActive);

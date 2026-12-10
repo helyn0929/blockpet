@@ -52,7 +52,7 @@ namespace BlockPet.Feed
 
     /// <summary>
     /// 圖鑑規則（設計文件 5.23；docs/dex/dex_spec.json）：營地共用一本、分系列、每系列 3 格（一般型、極致型、彩虹型，沒有稀有）、進化那一刻記。
-    /// 系列（2026-12-10 使用者決定）：只放現在有的品種——牧羊犬、小丑魚；貓咪、兔子、萬聖節先拿掉，之後有新品種再加。
+    /// 系列（2026-12-10 使用者決定）：只放現在有的品種——牧羊犬、小丑魚、貓咪（同日加回）；兔子、萬聖節先拿掉，之後有新品種再加。
     /// 獎勵數字在 <see cref="EconomyRules"/>。
     /// </summary>
     public static class DexRules
@@ -67,8 +67,13 @@ namespace BlockPet.Feed
         /// <summary>小丑魚系列（2026-12-10）。以前魚也記在牧羊犬系列，讀的時候用 <see cref="ShownSeries"/> 歸到這裡（資料不搬）。</summary>
         public const string FishSeries = "fish";
 
-        /// <summary>這個品種（PetBreeds）記在哪個系列：魚＝小丑魚系列，其他＝牧羊犬系列。</summary>
-        public static string SeriesForBreed(int breed) => PetBreeds.Kind(breed) == PetBreeds.Fish ? FishSeries : DefaultSeries;
+        /// <summary>貓咪系列（2026-12-10）。</summary>
+        public const string CatSeries = "cat";
+
+        /// <summary>這個品種（PetBreeds）記在哪個系列：魚＝小丑魚系列，貓＝貓咪系列，其他＝牧羊犬系列。</summary>
+        public static string SeriesForBreed(int breed) =>
+            PetBreeds.Normalize(breed) == PetBreeds.Cat ? CatSeries
+            : PetBreeds.Kind(breed) == PetBreeds.Fish ? FishSeries : DefaultSeries;
 
         /// <summary>
         /// 一筆紀錄要顯示在哪個系列（2026-12-10 使用者決定）：存在牧羊犬系列、而且知道是哪個品種的寵物，就照品種放（舊的魚歸到小丑魚）；
@@ -121,6 +126,8 @@ namespace BlockPet.Feed
             new DexSeries { id = DefaultSeries, name = "牧羊犬系列", shortName = "牧羊犬", eggName = "小狗蛋", iconBg = "#FCE7A6", eggLine = "#F29A3A", breed = 0 },
             // 2026-12-10 使用者決定：三格用型的名字（一般型、極致型、彩虹型）；剪影用魚的圖
             new DexSeries { id = FishSeries,    name = "小丑魚系列", shortName = "小丑魚", eggName = "星空蛋", iconBg = "#DDEFF7", eggLine = "#4A9CC9", breed = 2 },
+            // 2026-12-10 使用者決定：貓咪系列、蛋名小貓蛋、三格用型的名字；底色照設計 5.23（#F6E2F4），鋸齒線設計沒寫，暫用粉紫 #D58BC6
+            new DexSeries { id = CatSeries,     name = "貓咪系列",   shortName = "貓咪",   eggName = "小貓蛋", iconBg = "#F6E2F4", eggLine = "#D58BC6", breed = PetBreeds.Cat },
         };
 
         /// <summary>孵出來記在哪一格（2026-12-07：沒有幼年，沒進化的就是一般型）。</summary>

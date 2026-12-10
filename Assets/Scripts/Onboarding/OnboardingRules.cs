@@ -105,6 +105,13 @@ namespace BlockPet.Onboarding
             return hasRooms ? LaunchRoute.Carousel : LaunchRoute.Onboarding;
         }
 
+        /// <summary>
+        /// 這次判斷是直接進空間（做完導覽、或沒有進度紀錄的舊玩家），手機就記住，下次開 App 不用再上網問。
+        /// 2026-12-10 修：以前只有 done 才記，舊玩家沒有進度紀錄，每次開 App 都要等網路（Editor 要 5～10 秒），
+        /// 等太久先跳出轉盤、再跳進上次的空間。
+        /// </summary>
+        public static bool RememberSkip(bool hasRooms, OnboardingProgress p) => Route(hasRooms, p) == LaunchRoute.Carousel;
+
         /// <summary>導覽從哪一步開始（登入之後）。</summary>
         public static OnbStep StartStep(OnboardingProgress p)
         {

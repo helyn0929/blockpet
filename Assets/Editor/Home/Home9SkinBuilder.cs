@@ -44,6 +44,7 @@ namespace BlockPet.EditorTools.Home
             if (skin.font == null) { skin.font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath); changed |= skin.font != null; }
             changed |= Set(ref skin.iconHome, "icon_home_line");
             changed |= Set(ref skin.iconMenuChevron, "icon_menu_chevron");
+            changed |= Set(ref skin.shopButton, "topbar_btn_shop");
             changed |= Set(ref skin.buttonRound, "home_btn_round");
             changed |= Set(ref skin.buttonCamera, "home_btn_camera");
             changed |= Set(ref skin.iconAlbum, "icon_album_line");

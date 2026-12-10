@@ -23,16 +23,17 @@
 ### 登入與帳號
 - Scene：Feed.unity（LoginPanel）
 - 主要 Prefab：無（`AuthScreenController` 執行時建立；`LoginScreenController` 用 `Art/UI/Login_UI/LoginScreen.uxml`）
-- 主要腳本：`Scripts/FirebaseManager.cs`（Google／Apple／訪客登入）、`Scripts/LoginUIHandler.cs`（登入後流程、自動回上次的空間；開 App 自動登入時 LoginPanel 是關著的，由 `Scripts/UI/Navigation/PageManager.cs` 收登入事件後呼叫 `ResumeLastRoomOnLaunch`）、`Scripts/UI/Auth/AuthScreenController.cs`、`Scripts/LoginScreenController.cs`
+- 主要腳本：`Scripts/FirebaseManager.cs`（Google／Apple 登入；訪客登入的按鈕 2026-12-10 拿掉）、`Scripts/LoginUIHandler.cs`（登入後流程、自動回上次的空間；開 App 自動登入時 LoginPanel 是關著的，由 `Scripts/UI/Navigation/PageManager.cs` 收登入事件後呼叫 `ResumeLastRoomOnLaunch`）、`Scripts/UI/Auth/AuthScreenController.cs`、`Scripts/LoginScreenController.cs`
 - 用 Apple 登入（iOS，2026-12-10 修）：AppleAuth 外掛拿 ID token（`FirebaseManager.RequestAppleToken`）→ 原生 `Plugins/iOS/BlockPetAppleFirebase.mm` 用 Firebase iOS SDK 的 Apple 專用憑證 `appleCredentialWithIDToken:rawNonce:fullName:` 登入（`Scripts/FirebaseManager.AppleSignIn.cs`）。不用 C# `OAuthProvider.GetCredential("apple.com", …, null)`：Firebase C++ SDK 把 null access token 送成空字串，伺服器回「Invalid OAuth response from apple.com」（firebase/firebase-cpp-sdk#1954，還沒修）
 - 用 Google 登入（iOS，2026-12-10）：官方 GoogleSignIn-iOS 10.1.0，跟 Firebase 一樣走 Swift Package（`Editor/Auth/GoogleSignInDependencies.xml`）；原生 `Plugins/iOS/BlockPetGoogleSignIn.mm`（帳號選擇、token、登入網址回呼走 Unity 的 AppDelegateListener）；C# `Scripts/FirebaseManager.GoogleSignIn.cs`（token → `GoogleAuthProvider` → Firebase 登入；同一個 Email 已有帳號且 Firebase 回 AccountExists 時，切到 Email 登入，原本方式登入成功後同一個 Email 就綁 Google；訪客綁 Google）；網址 scheme（`REVERSED_CLIENT_ID`）由 `Editor/iOSGoogleSignInPostBuild.cs` 每次 build 加進 Info.plist；按鈕 `AuthScreenController.GoogleButton`（Google 規範淺色版，標誌 `Resources/UI/Auth/google_g.png` 取自官方 signin-assets）。舊的 google-signin-unity 套件（`Assets/GoogleSignIn`、`Plugins/iOS/GoogleSignIn`、`GoogleSignInStub.mm`）iOS 已停用，只剩 Android 的 `GOOGLE_SIGN_IN` 路徑（沒開）
 
 ### 新手導覽（2026-12-10，規格 `docs/design/blockpet-onboarding-spec.md` 第三版）
-- Scene：Feed.unity（執行時建立，不在場景裡；`OnboardingFlow` 自己的 Canvas，sortingOrder 30）
+- Scene：Feed.unity（執行時建立，不在場景裡；`OnboardingFlow` 自己的 Canvas，sortingOrder 31：一定要比選空間轉盤的 30 高，一樣高時導覽會被蓋住看不見、卻擋住所有點擊）
 - 主要 Prefab：無
 - 主要腳本：`Scripts/UI/Onboarding/OnboardingFlow.cs`（啟動、分流、存檔點、畫面容器和 UI 小工具）、`OnboardingFlow.Screens.cs`（① 開場 ② 綁帳號 ③ 名字頭像 ④ 開始方式 ⑤ 選蛋 ⑧ 寵物取名、J1 邀請碼、J2 營地預覽）、`OnboardingFlow.Tutorial.cs`（⑥ 拍照孵蛋 ⑦ 等孵化 ⑨⑩ 教學遮罩 ⑪ 撕示範拍立得 ⑫ 教學完成 ⑬ 邀請朋友）、`OnbAnim.cs`（小動畫、條款連結）、`OnboardingHooks.cs`（相機孵蛋照片的開關）
+- 開 App 不等網路（2026-12-10 修）：判斷是直接進空間（做完導覽，或沒有進度紀錄的舊玩家，`OnboardingRules.RememberSkip`），手機就記住 PlayerPrefs `PicPals.Onb.Done.{uid}`，下次開 App 不再上網讀導覽進度。以前只有 done 才記，舊玩家每次都要等（Editor 5～10 秒），超過 6 秒先跳出轉盤、再跳進上次的空間
 - 純規則：`Scripts/Onboarding/OnboardingRules.cs`（`BlockPet.Onboarding` 組件；測試 `Tests/EditMode/OnboardingRulesTests.cs`）；進度資料層 `IOnboardingStore` ＋ `RtdbOnboardingStore`（`Users/{uid}/onboarding = { step, done, roomId }`，搬 Firestore 只換這個類別），讀寫在 `Scripts/FirebaseManager.Onboarding.cs`；做完的帳號在手機記 `PicPals.Onb.Done.{uid}`，之後開 App 不再讀
-- 登入串接：沒登入開 App → 開場（取代舊登入畫面）；登出 → 綁帳號（`LoginUIHandler.OnLoggedOut`），沒有訪客登入。登入後 `LoginUIHandler.RouteAfterLogin` → `OnboardingFlow.RouteAfterLogin`：做完導覽或沒紀錄但有營地 → 原本的路線（`RouteToRooms`）；其他 → 從存檔點繼續。Email 用 `AuthScreenController.OpenForOnboarding`（不問暱稱、返回回綁帳號）
+- 登入串接（2026-12-10 使用者決定）：沒登入開 App → 這支手機登出過（`FirebaseManager.UserSignedOut`）開「帳號登入／註冊」，沒登出過（第一次下載）開場；登出 → 「帳號登入／註冊」（`LoginUIHandler.OnLoggedOut` → `OnboardingFlow.ShowLogin` → `AuthScreenController.OpenAfterSignOut`，停在「登入」分頁）。所有登入畫面都沒有訪客登入。登入後 `LoginUIHandler.RouteAfterLogin` → `OnboardingFlow.RouteAfterLogin`：做完導覽或沒紀錄但有營地 → 原本的路線（`RouteToRooms`）；其他 → 從存檔點繼續。Email 用 `AuthScreenController.OpenForOnboarding`（不問暱稱、返回回綁帳號）
 - 相機／孵化串接：⑥ 相機照片由 `CameraController.FeedPhoto` 問 `OnboardingHooks.TakeHatchPhoto()`：是孵蛋那張就存一份到相機膠卷（`FirebaseManager.SaveToCameraRoll` → `Plugins/iOS/BlockPetPhotoLibrary.mm` 的 `_BlockPet_SaveToCameraRoll`，不放 PicPals 相簿）、不啟動 `PhotoCooldown`（第三版定案，只有這一次）；不給相機 → 「從相簿選一張」（`FeedController.FeedWithPhoto`，同樣不啟動冷卻）；孵化照現有 `EggHatchFlow` → `HatchScreen`（`HatchScreen.OnboardingMode`：敲蛋提示 `OnboardingRules.TapHint`、按鈕「幫牠取名字」；`HatchScreen.OnClosed` → 寵物取名）
 - 教學遮罩：四塊暗色擋住洞以外的地方＋中間透明橢圓的洞，洞跟著 `HandController.Tutorial.cs` 的 `TutorialPetRect`（①）、`TutorialHandArea`／`TutorialRaisedRect`（②，舉起後指「餵給」）；① 等 `HandController.IsDealt`，② 等 `OnFeedRequested`
 - 範例照片（2026-12-10 使用者決定，規格沒寫）：`OnbDemoPhotos`（有美術放 `Resources/Onboarding/DemoPhotos/demo_0～4`，沒有就用程式畫的佔位圖）。⑥ 不給相機 → 「用範例照片孵蛋」或「從相簿選一張」，孵完先提醒開相機權限再取名；② 沒給相簿權限或相簿沒照片 → 手牌換成範例照片（`HandController.TutorialUseDemoPhotos`，教學結束收掉、不記成出過的牌），餵完沒給權限就提醒開相簿權限（`OnboardingRules.RemindPermission`）；提醒的「去設定打開」用 `PhotoLibrary.OpenSettings`
@@ -55,10 +56,11 @@
 - 主要腳本：`Scripts/UI/Room/RoomInfoScreenController.cs`；營地代碼由 `FirebaseManager.EnsureCampCode` 產生（只當明信片地圖的種子，2026-11-08 起不顯示）
 - 舊版：`Scripts/UI/PetSetting/PetSettingPageController.cs`（`Art/UI/PetSetting_UI/PetSettingScreen.uxml`），也還掛在場景裡，是否已停用待確認
 
-### 首頁狀態欄（愛心、想吃、進化條、金幣、復活入口）
+### 首頁狀態欄（愛心、進化條、金幣、商店鈕）
 - Scene：Feed.unity
 - 主要 Prefab：`Assets/Prefabs/UI/TopBar.prefab`
 - 主要腳本：`Scripts/UI/TopBar/TopBarView.cs`、`Scripts/UI/TopBar/HeartsView.cs`、`Scripts/UI/TopBar/EvoBarView.cs`、`Scripts/UI/TopBar/MenuToggle.cs`、`Scripts/UI/TopBar/TopBarConfig.cs`
+- 2026-12-10（設計 5.5 補充，取代下面 12-08）：想吃膠囊拿掉（`wantChip` 藏起來，Build TopBar 不再建）；名字框最大 76、放不下縮小 13→9、縮到 9 還放不下才「…」（TMP Auto Size 13→9＋Ellipsis，名字框高 20，否則 13 號字一行放不進框、Ellipsis 會把名字整個藏起來；`StatusBarRules.FitName` 是同一套規則的測試版本；規則 `Scripts/HomeRules/StatusBarRules.cs`，測試 `StatusBarRulesTests.cs`）；名字和愛心間距 4；名字框跟著名字寬、最小 52、最大 76（`StatusBarRules.NameBoxWidthFor`、`TopBarView.SizeNameBox`，12-10 使用者決定）；中欄＝名字框＋4＋愛心 79（`TopBarView.MidColumnWidth`，各用 LayoutElement 固定寬）；進化條同長（`EvoBarView.SetBarWidth`），可以進化時進化條縮短、右邊放「進化」按鈕，加起來一樣長；平常不顯示「進化 N%」（`EvoBarView.ShowText = false`），可以進化時按鈕只寫「進化」（12-10 使用者決定不加 ✦）；金幣膠囊打開「買金幣」（`TopBarView.ClickCoin`）；金幣右邊新增商店鈕（`TopBarView.BuildShopButton`，32 圓，圖 `Art/UI/Home9/Sprites/topbar_btn_shop@3x.png`＝`Home9Skin.shopButton`，原稿 `docs/home9/Tools/make_home9.py`；點了走 `HomeShopButton` 進商店）；復活改成點死掉的寵物（寵物頭上「點我復活」泡泡 `HandController.Pet` 的 `Say.Dead`；點寵物 → `FeedGate.Check` → `TopBarView.RequestRevive` → `ReviveDialog`）；進到昏倒的空間自動跳一次復活視窗照舊。都是執行時處理，不用重建場景
 - 2026-12-08：想吃膠囊和「進化 N%」加回來（名字＋愛心＋右邊想吃；下面進化條＋進化 N%）；可以進化時文字位置換成「✦ 進化」按鈕（`EvoBarView.ShowText`）
 - 首頁 v9 的 Home 鍵、選單鈕（沒有底的線條圖示，設計文件 5.25 ②）：`Scripts/UI/Home/Home9TopIcons.cs`（`TopBarView.Awake` 執行時換樣式，不用重建場景）
 - 2026-11-26：「想吃」膠囊、進化條旁文字拿掉，進化條維持原本長度、旁邊留空位不放東西，名字撐開讓愛心靠右對齊進化條右端（`TopBarView.Awake`、`EvoBarView.Awake` 執行時處理，不用重建場景）
@@ -87,8 +89,9 @@
 - Scene：Feed.unity
 - 主要 Prefab：無；寵物是場景物件 `Zapup`（掛 `AIController`；大小＝場景裡的 scale 0.3288，2026-11-26 使用者要求放大 1.5 倍，原本 0.2192；狗和魚都是這隻，蛋跟著寵物圖一起變大）。整隻寵物一定留在畫面裡（`AIController.KeepOnScreen`，用寵物圖範圍和主相機畫面算，位置和目的地都往內推；2026-11-26），也不走到狀態欄、底部按鈕底下（`PetWalkArea`：`TopBarView`、`HandController` 每幀回報邊緣，收起來就不限制；夾的算法 `WalkLimits.ClampY`；2026-11-30）。`Assets/Prefabs/PetBase.prefab`（狗，舊餵食動畫用）2026-11-05 已從 Feed.unity 移除，檔案保留；`shiba.prefab` 沒有被任何場景引用
 - 主要腳本：`Scripts/AIController.cs`（待機移動；速度＝基本 1.5 × `EconomyRules` 愛心乘數，昏倒時停住；蛋還沒開時停住 `SetEgg`；魚用游的 `SetSwimming`：範圍換成場景的 `SwimBounds`，身體上下浮動、左右輕擺）、`Scripts/PetAnimationEvents.cs`、`Scripts/PetCollectionManager.cs`（寵物資料、進化能量；名字用品種名）、`Scripts/PetEatTest.cs`（測試用，待確認）
-- 品種（新空間開蛋，2026-11-15 使用者決定，和設計 5.24 ⑦ 不同，以 `docs/superpowers/specs/2026-11-15-new-room-egg-hatch-design.md` 為準）：`Rooms/{room}/petState/petIndex`＝品種（0 牧羊犬、1 舊資料也當牧羊犬、2 小丑魚），品種表 `Scripts/Economy/PetBreeds.cs`（名字、狗或魚、預設背景、新空間開蛋牧羊犬和小丑魚各 1/2、`ArtIndex` 照品種和進化型選圖）；寵物圖 `Scripts/UI/PetBreedArt.cs`（`For`、`ForLook`）＋ `Resources/Pets/PetBreedArt.asset`（sprites：0 黑白 `character_dog_00`＝沒進化／一般型、1 茶色 `character_dog_01`＝極致型、2 一般小丑魚 `character_fish_00`＝沒進化／一般型、3 隕石 `character_dog_02`＝彩虹型、4 進化小丑魚 `character_fish_01`＝極致型、5 彩虹小丑魚 `character_fish_02`；2026-12-08）（頭像、轉盤、設定、空間資訊、聊天、商店、拍立得、圖鑑、旅行路上的寵物都從這裡拿圖；各畫面原本的 petSprites 只當備用）
+- 品種（新空間開蛋，2026-11-15 使用者決定，和設計 5.24 ⑦ 不同，以 `docs/superpowers/specs/2026-11-15-new-room-egg-hatch-design.md` 為準）：`Rooms/{room}/petState/petIndex`＝品種（0 牧羊犬、1 舊資料也當牧羊犬、2 小丑魚、3～9 舊資料也當牧羊犬（最早的版本隨機換成 0～9 號寵物；3 也是以前的三花）、10 貓咪 2026-12-10（原本用 4，舊房間的茶色牧羊犬變成貓，改 10）），品種表 `Scripts/Economy/PetBreeds.cs`（名字、狗或魚、預設背景、新空間開蛋牧羊犬、小丑魚、貓咪各 1/3（2026-12-10）、貓的背景家具跟狗一樣（種類算 dog）、`ArtIndex` 照品種和進化型選圖）；寵物圖 `Scripts/UI/PetBreedArt.cs`（`For`、`ForLook`）＋ `Resources/Pets/PetBreedArt.asset`（sprites：0 黑白 `character_dog_00`＝沒進化／一般型、1 茶色 `character_dog_01`＝極致型、2 一般小丑魚 `character_fish_00`＝沒進化／一般型、3 隕石 `character_dog_02`＝彩虹型、4 進化小丑魚 `character_fish_01`＝極致型、5 彩虹小丑魚 `character_fish_02`；2026-12-08；6 貓咪 `character_cat_00`，三型先用同一張，2026-12-10）（頭像、轉盤、設定、空間資訊、聊天、商店、拍立得、圖鑑、旅行路上的寵物都從這裡拿圖；各畫面原本的 petSprites 只當備用）
 - 新空間開蛋：建立空間時 `petState.egg = "egg"`（沒有這個欄位＝已孵化，舊房間都是）；規則 `Scripts/Economy/EggRules.cs`（測試 `Tests/EditMode/PetBreedsTests.cs`）。蛋還沒開：營地素色底 #FFF8EC、寵物位置放一顆搖晃的蛋（`Scripts/UI/Home/CampEggView.cs`，掛在 Zapup；也負責照品種換營地寵物的圖、魚切成游的）、不能佈置、只有開房間的人能餵（`FeedGate`；其他人點蛋說「等○○來打開我」）。開房間的人餵完第一張照片 → `Scripts/UI/Home/EggHatchFlow.cs` 抽品種 → `FirebaseManager.HatchEgg`（petState transaction，已孵化就沿用）→ 開蛋畫面 `Scripts/UI/Home/HatchScreen.cs`（2026-12-06 改成連點 20 下敲開，共用 `Scripts/UI/Home/TapReveal.cs`；敲到一半離開，回首頁再出現：PlayerPrefs `BlockPet.Hatch.Pending.{room}`，`EggHatchFlow` 的首頁檢查）；其他家人不播。轉盤上還是蛋的空間顯示蛋、「還沒孵化」；目前空間還是蛋時，頭像等畫面也顯示蛋（`PetBreedArt.ForCurrentRoom`），沒取名時名字是「新蛋」；寵物狀態還沒載入時先不給餵、寵物先不顯示（不會閃一下狗）；還不知道開房間的人（營地 meta 晚到）也先擋、不說「等○○來打開我」（`EggRules.FeedBlocked`／`SayWait`）；開蛋結果回來時已經換營地就不播開蛋畫面（2026-11-30）。
+- 進空間先照上次的樣子畫（2026-12-10 使用者決定）：Firebase 的寵物、進化記錄、背景還沒回來前，營地寵物和背景照手機記住的這個空間上次顯示的樣子（PlayerPrefs `Blockpet.RoomLook.{room}`，`FirebaseManager.RoomLook.cs`；規則 `Scripts/HomeRules/RoomLookRules.cs`，測試 `RoomLookRulesTests.cs`），不先閃場景裡預設的黑白牧羊犬（`character_dog_00`）和舊森林背景（`forest1`，2026-12-10 已刪，場景預設改大草地）。寵物（`CampEggView.ApplyBreed`）要寵物資料和進化記錄都讀到才照正式資料（進化記錄讀不到最多等 3 秒）；第一次進的空間沒記錄，寵物先藏起來。背景（`DecorationManager.StartListening`）先用記住的背景，`PetKind`／`PetDefaultScene` 在寵物資料讀到前照記住的品種（`FirebaseManager.LookBreed`）。蛋的空間照舊。
 - 新空間孵化修復（2026-12-08）：建立流程等 `petState` 的蛋狀態寫入成功後才加入房間；孵蛋成功以交易回傳的伺服器 `petState` 確認已孵化為準；切換空間時首頁照片貼紙立即依該空間存檔刷新，空房清除舊照片貼紙。
 - 房間切換孵化狀態修復（2026-12-08）：`petState` 監聽回呼帶房間與世代識別，舊監聽器延遲回呼不能覆蓋目前房間；狀態更新在主執行緒套用。
 - 開蛋後回營地又變蛋的真正原因（2026-12-08）：`HatchEgg` 交易裡用 `Remove` 拿掉的 `egg` 在 desktop SDK 不會從伺服器刪掉（伺服器變成 petIndex 已換、egg 還在）。改成交易裡寫 `null`，成功後再用 `ClearHatchedEggFields`（UpdateChildren 寫 null）刪一次。
@@ -108,7 +111,7 @@
 ### 拍立得分割畫面（設計文件 5.26，2026-11-07，11-08 改版；取代 5.16 分割畫面與 5.14 ⑥ 照片檢視）
 - Scene：無（執行時自動建立，sortingOrder 37）
 - 主要 Prefab：無；素材 `Assets/Art/UI/Polaroid/Sprites/`（匯入設定 `Editor/TopBar/TopBarSpriteImporter.cs`）→ `Resources/UI/PolaroidSkin.asset`（`Scripts/UI/Polaroid/PolaroidSkin.cs`，由 `Editor/Polaroid/PolaroidSkinBuilder.cs` 自動填）；規格 `docs/polaroid/`
-- 主要腳本：`Scripts/UI/Polaroid/PolaroidScreen.cs`（入口 `Open`／`OpenToday`／`OpenLatest`／`OpenPhoto`、上方一排（誰拍的、類別小標籤、分享、下載）、卡片與右下編輯鈕、照片左下留言、留言框與標題輸入、鍵盤）、`PolaroidScreen.Panel.cs`（下方面板兩頁：寵物頁（營地、愛心、進化條、跳／歪頭）／裝飾頁（貼紙、畫框、濾鏡小分頁），左右滑換頁、頁數小點、下載與分享）、`PolaroidScreen.Stickers.cs`（卡片上的貼紙：貼、選取、拖、撕、寵物貼紙輕晃）、`PolaroidCard.cs`（卡片與貼紙的樣子，畫面和下載共用）、`PolaroidPhoto.cs`（裁正方形、套濾鏡）、`PolaroidExport.cs`（下載圖 1062 × 1293）、`PhotoComments.cs`（照片留言＝聊天室回覆這張照片，原本在 PhotoSplitView）
+- 主要腳本：`Scripts/UI/Polaroid/PolaroidScreen.cs`（入口 `Open`／`OpenToday`／`OpenLatest`／`OpenPhoto`、上方一排（誰拍的、類別小標籤、分享、下載）、卡片、卡片右下鉛筆、照片左下留言、留言框、卡片上的標題輸入、鍵盤）、`PolaroidScreen.Panel.cs`（下方面板只有裝飾頁：貼紙、畫框、濾鏡小分頁；下載與分享。2026-12-10 使用者決定拿掉寵物頁（營地、愛心、進化條、跳／歪頭），連同左右滑換頁、頁數小點；下面的留言框一律是留言；寫標題是點拍立得照片下面的空白處（或卡片右下的鉛筆），直接在卡片上打字（`_capInput`，鍵盤出來時整個畫面往上推），和設計 5.26 不同）、`PolaroidScreen.Stickers.cs`（卡片上的貼紙：貼、選取、拖、撕、寵物貼紙輕晃）、`PolaroidCard.cs`（卡片與貼紙的樣子，畫面和下載共用）、`PolaroidPhoto.cs`（裁正方形、套濾鏡）、`PolaroidExport.cs`（下載圖 1062 × 1293）、`PhotoComments.cs`（照片留言＝聊天室回覆這張照片，原本在 PhotoSplitView）
 - 規則：`Scripts/Polaroid/PolaroidRules.cs`（獨立組件 `BlockPet.Polaroid`：每人貼紙上限、誰能換畫框／濾鏡／標題、貼上位置、標題字數、畫框清單、3 種濾鏡（萊卡暗角、富士底片、Y2K 日期戳）、再點一次取消、CSS 濾鏡算法）；待決 35 的暫定值都在這裡
 - 資料：`Scripts/FirebaseManager.Polaroid.cs`，`Rooms/{room}/polaroid/{照片鍵}/style`（畫框、濾鏡、標題）與 `/stickers/{id}`
 - 入口：首頁最新照片貼紙（`HandController.Stickers`）、相簿點照片（`AlbumScreenController`；舊相簿格子 `PhotoItemClick` → `AlbumUIManager`）、聊天室右上「營地照片」與點餵食照片（`ChatPhotoGesture`；「到營地看這張 ›」按鈕 2026-11-26 刪除）（`ChatScreenController`）；手機桌面小工具、推播還沒有點照片的入口
@@ -153,10 +156,17 @@
 - 主要 Prefab：無
 - 主要腳本：`Scripts/EconomyManager.cs`、`Scripts/UI/Market/MarketWallet.cs`
 
+### 買金幣（設計文件 5.29，2026-12-10）
+- Scene：無（執行時建立，sortingOrder 39）
+- 主要腳本：`Scripts/UI/CoinShop/CoinShopScreen.cs`（從下方滑上來的面板：×、「買金幣」、營地目前金幣、6 包 3 欄）；金幣包表 `Scripts/Economy/CoinPacks.cs`（名字、數量、多送 %、熱門／最划算、價格【未定】顯示「【價格待定】」，測試 `CoinPacksTests.cs`）
+- 入口：狀態欄金幣膠囊（`TopBarView.ClickCoin`）、商店頁金幣膠囊（`MarketScreenController` 的 Coins）
+- 現階段點金幣包只提示「購買功能即將開放」（`PetDialog.Toast`），不加金幣（`CoinPacks.PurchasingOpen = false`）；之後接 Apple 內購（消耗型）時改 `CoinShopScreen.TapPack`，金幣進營地共用錢包並記帳
+
 ### 商城
 - Scene：Feed.unity（MarketPage）
 - 主要 Prefab：`Assets/Art/Test/ShopItemCard.prefab`
 - 分頁：家具／環境／穿搭／寵物蛋（2026-11-06：裝飾、道具分頁刪除；11-07 新增穿搭）
+- 入口（2026-12-10 設計 5.11 補充）：狀態欄的商店鈕；金幣膠囊不再進商店（改開買金幣）
 - 主要腳本：`Scripts/UI/Market/MarketScreenController.cs`、`Scripts/UI/Market/MarketCatalog.cs`（商品與價格；穿搭從設定檔讀）、`Scripts/UI/Market/MarketInventoryStore.cs`（舊版配件／裝備，新版商店沒用到）；舊版相關：`MarketPageController.cs`、`MarketUIController.cs`、`ShopGridController.cs`、`Scripts/UI/Market/WebView/MarketWebViewBridge.cs`、`Art/UI/Market_UI/MarketScreen.uxml`，哪些還在用待確認
 
 ### 寵物穿搭（設計文件 5.11 ⑧，2026-11-07）
@@ -164,7 +174,7 @@
 - 品項與價格：`Assets/Resources/Shop/outfits.json`（設定檔，暫定價格改這裡；部位 head／face／neck／side、months＝限定月份）
 - 規則：`Scripts/Outfit/OutfitRules.cs`（獨立組件 `BlockPet.Outfit`：部位、同部位只能穿一件、限定月份、商店狀態；只是打扮，沒有任何數值）
 - 資料：買過的記在 `Rooms/{room}/shop`（同家具）；正在穿的 `Rooms/{room}/outfit/{部位}`（`Scripts/FirebaseManager.Outfit.cs`，待決 36 暫定營地共用）
-- 畫面：商店穿搭分頁（`MarketScreenController`：試穿預覽、穿上／脫下來）；首頁寵物身上 `Scripts/UI/Home/OutfitHomeOverlay.cs`（執行時自動建立，跟著寵物位置、翻面）；佔位圖 `Scripts/UI/Market/OutfitArt.cs`（正式美術還沒出）
+- 畫面：商店穿搭分頁（`MarketScreenController`：試穿預覽、穿上／脫下來）；首頁寵物身上 `Scripts/UI/Home/OutfitHomeOverlay.cs`（執行時自動建立，跟著寵物位置、翻面）；佔位圖 `Scripts/UI/Market/OutfitArt.cs`（正式美術還沒出）；2026-12-10 聖誕帽以外全部下架（`outfits.json` 只剩聖誕帽；`OutfitArt` 裡其他品項的佔位畫法留著沒用到）；聖誕帽 `outfit_santa` 換成正式圖 `Art/Decoration/decor_hat_00.png`（100 金幣、12 月限定），圖表 `Resources/Shop/OutfitSprites.asset`（`OutfitSprites`），每個品種戴的位置在 `Resources/Shop/outfit_anchors.json`（中心點、寬、旋轉、鏡像；規則 `Scripts/Outfit/OutfitAnchors.cs`，測試 `OutfitAnchorsTests.cs`；品種名 `PetBreeds.AnchorKey`）；查不到品種用狗的位置＋警告，沒寫在位置表的品項照舊用部位位置；寵物轉身時位置鏡像
 - 和 11-06 刪除的「從照片撿裝飾」無關
 
 ### 佈置家具（設計文件 5.28 佈置營地：斜角格子）
@@ -182,8 +192,8 @@
 - 素材：`Assets/Resources/UI/DecorateSkin.asset`（`Assets/Editor/Decorate/DecorateSkinBuilder.cs` 從 `Assets/Art/UI/Decorate/Sprites/` 自動填）
 - 資料：`Rooms/{room}/decorations/{id}` 多了 `gi`、`gj`（底座最上面那格）；沒有格子座標的舊家具不顯示，佈置時列在「還沒擺出來的家具」
 - 前後：家具用 `AIController.SortOrderForY`（越下面越前面）；寵物另外加 `AIController.AboveFurniture`（3000），永遠畫在家具上面（2026-12-06 使用者決定）
-- 環境（換營地背景，2026-11-15 使用者決定，設計文件沒有）：佈置面板上方「家具／環境」兩個分類；環境＝森林（免費）＋商店買過的背景，點一下換整個營地（`DecorationManager.SetScene`），新格子放不下的家具自動收起來（暫定）。每個背景是一張格子表（`CampGrid` 的 `displayName`／`background`／`unlockItemId`）：森林 `CampGrid_forest`、大草地 `CampGrid_meadow`（商店 `env_meadow`，草地上全部能放）。資料 `Rooms/{room}/campScene`；背景圖由 `Scripts/Decoration/CampBackground.cs`（掛在 MainRoomBackground_world）換；規則 `CampSceneRules`（測試 `CampSceneRulesTests.cs`）。拍立得寵物頁、商店試擺預覽、圖鑑的小營地圖跟著換（`CampBackground.CurrentTexture`／`CampTextureFollower`）；旅行地圖不換（使用者決定）
-- 背景與家具照寵物分（2026-11-15）：`CampGrid.petKind`、`MarketEntry.petKind`（空白算狗）。狗＝森林、大草地、原本的家具；魚＝水族館 `CampGrid_aquarium`（免費、沒存過背景時魚的預設；格子只在沙地上，15 格）、15 件海底家具（`MarketCatalog` 的 `Sea(...)`，50／100／150 金幣，管珊瑚和海草石頭 2×1）。沒存過背景或存的背景不是給目前寵物的，就用品種的預設背景（`DecorationManager`，寵物狀態變了會重選）。蛋還沒開時商店家具分頁狗和魚的都列出、都能買（`PetBreeds.ShopFurnitureKind`，2026-11-26），不是目前種類的不能「去擺放」（`MarketScreenController.PlaceableNow`）。佈置的環境、家具面板與商店家具／環境分頁只列出給目前寵物的
+- 環境（換營地背景，2026-11-15 使用者決定，設計文件沒有）：佈置面板上方「家具／環境」兩個分類；環境＝免費的背景（狗和貓：大草地；魚：水族館）＋商店買過的背景，點一下換整個營地（`DecorationManager.SetScene`），新格子放不下的家具自動收起來（暫定）。每個背景是一張格子表（`CampGrid` 的 `displayName`／`background`／`unlockItemId`）：大草地 `CampGrid_meadow`（免費、狗和貓的預設，草地上全部能放）。2026-12-10 使用者決定：舊森林圖 `forest1.jpeg` 是別人的圖，刪掉；森林背景（`CampGrid_forest`）拿掉，大草地改成免費預設、商店不賣 `env_meadow`（買過的照樣留著）；存著 forest 的營地照預設顯示大草地（森林的格子都在大草地裡，家具不會被收）；場景、旅行、拍立得、圖鑑、登入等畫面原本用 forest1 當底圖的都換成大草地 `Art/Background/bg_forest.jpg`。資料 `Rooms/{room}/campScene`；背景圖由 `Scripts/Decoration/CampBackground.cs`（掛在 MainRoomBackground_world）換；規則 `CampSceneRules`（測試 `CampSceneRulesTests.cs`）。拍立得寵物頁、商店試擺預覽、圖鑑的小營地圖跟著換（`CampBackground.CurrentTexture`／`CampTextureFollower`）；旅行地圖不換（使用者決定）
+- 背景與家具照寵物分（2026-11-15）：`CampGrid.petKind`、`MarketEntry.petKind`（空白算狗）。狗（和貓）＝大草地、原本的家具；魚＝水族館 `CampGrid_aquarium`（免費、沒存過背景時魚的預設；格子只在沙地上，15 格）、15 件海底家具（`MarketCatalog` 的 `Sea(...)`，50／100／150 金幣，管珊瑚和海草石頭 2×1）。沒存過背景或存的背景不是給目前寵物的，就用品種的預設背景（`DecorationManager`，寵物狀態變了會重選）。蛋還沒開時商店家具分頁狗和魚的都列出、都能買（`PetBreeds.ShopFurnitureKind`，2026-11-26），不是目前種類的不能「去擺放」（`MarketScreenController.PlaceableNow`）。佈置的環境、家具面板與商店家具／環境分頁只列出給目前寵物的
 - 水族館背景小魚群：`Scripts/Decoration/AquariumFishSchool.cs`（掛在 MainRoomBackground_world；6 色 × 2 張影格 `Art/Background/AquariumFish/`，只在水族館出現、點不到）。水族館的匯入設定、格子表、小魚群、`SwimBounds` 由選單「BlockPet/Build Aquarium」（`Editor/Pets/AquariumBuilder.cs`）建立；素材原檔 `docs/aquarium/`
 - 舊的自由擺放（`DecorationPickerController`、`DecorationPicker.uxml/.uss`）2026-11-08 已刪除
 - `Assets/Prefabs/Livingroom.prefab` 沒有被引用，待確認
@@ -198,7 +208,7 @@
 - Scene：無（執行時自動建立，sortingOrder 38）
 - 主要 Prefab：無；素材 `Assets/Resources/UI/DexSkin.asset`（由 `Assets/Editor/Dex/DexSkinBuilder.cs` 從 `Assets/Art/UI/Dex/Sprites/` 自動填）
 - 主要腳本：`Scripts/UI/Dex/DexScreen.cs`（主頁、詳細、還沒收到、圖鑑新增）、`Scripts/Economy/DexRules.cs`（系列與三種型目錄、格子名字 `FormName`／`FullName`（2026-12-10 起牧羊犬也用型的名字：一般型、極致型、彩虹型，不寫茶色／隕石牧羊犬，保留驚喜）、圖鑑規則、型的判斷 `TypeFor`）
-- 系列（2026-12-10 使用者決定）：只有牧羊犬（`bowbow`）和小丑魚（`fish`，三格用型的名字，格子和剪影用魚的圖 `DexSeries.breed`）；貓咪、兔子、萬聖節先拿掉。孵出來／進化照品種記（`DexRules.SeriesForBreed`）；以前記在牧羊犬系列的魚，讀的時候照那隻寵物的品種歸到小丑魚（`DexRules.ShownSeries`，`FirebaseManager.ParseDex` 帶 `DexBreedMap`，資料不搬；沒記 pet 的舊紀錄留在牧羊犬）；魚進化時從牧羊犬系列那筆移到小丑魚系列（`RecordDex` 找所有系列）、`Scripts/FirebaseManager.cs`（`LoadRoomDex`、`RecordDex`：`Rooms/{room}/dex`）；入口 `Scripts/UI/TopBar/MenuToggle.cs` 的圖鑑按鈕
+- 系列（2026-12-10 使用者決定）：牧羊犬（`bowbow`）、小丑魚（`fish`，三格用型的名字，格子和剪影用魚的圖 `DexSeries.breed`）、貓咪（`cat`，同日加回：蛋名小貓蛋、底色 #F6E2F4、鋸齒線暫用 #D58BC6）；兔子、萬聖節先拿掉。孵出來／進化照品種記（`DexRules.SeriesForBreed`）；以前記在牧羊犬系列的魚，讀的時候照那隻寵物的品種歸到小丑魚（`DexRules.ShownSeries`，`FirebaseManager.ParseDex` 帶 `DexBreedMap`，資料不搬；沒記 pet 的舊紀錄留在牧羊犬）；魚進化時從牧羊犬系列那筆移到小丑魚系列（`RecordDex` 找所有系列）、`Scripts/FirebaseManager.cs`（`LoadRoomDex`、`RecordDex`：`Rooms/{room}/dex`）；入口 `Scripts/UI/TopBar/MenuToggle.cs` 的圖鑑按鈕
 - 測試用：Editor 選單 BlockPet/Debug/圖鑑（`Assets/Editor/Dex/DexDebugMenu.cs`）
 - 待接：進化系統（進化那一刻呼叫 `RecordDex`＋`DexScreen.ShowNew`）、收滿送蛋（抽蛋系統）、其他成員補看「圖鑑新增」；各外型寵物圖待美術（暫用 shiba.png 上色）
 

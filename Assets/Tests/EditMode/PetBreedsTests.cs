@@ -16,10 +16,18 @@ namespace BlockPet.Tests
         [Test]
         public void 名字照品種_舊的茶色房間也是牧羊犬()
         {
-            Assert.AreEqual(3, PetBreeds.Count, "品種只有牧羊犬和小丑魚；1 是舊資料（茶色牧羊犬），2026-12-06 改成極致型的樣子");
+            Assert.AreEqual(11, PetBreeds.Count, "牧羊犬、小丑魚、貓咪；1、3～9 是舊資料，都當牧羊犬");
             Assert.AreEqual("牧羊犬", PetBreeds.Name(0));
             Assert.AreEqual("牧羊犬", PetBreeds.Name(1));
             Assert.AreEqual("小丑魚", PetBreeds.Name(2));
+            for (int i = 3; i <= 9; i++)
+            {
+                // 最早的版本隨機換成 0～9 號寵物，舊房間可能存著；2026-12-10 貓用 4 時茶色牧羊犬變成貓
+                Assert.AreEqual("牧羊犬", PetBreeds.Name(i), $"舊資料 {i} 還是牧羊犬，不會變成貓");
+                Assert.AreEqual(PetBreeds.ArtTan, PetBreeds.ArtIndex(i, DexRules.Extreme), $"舊資料 {i} 極致型是茶色牧羊犬");
+            }
+            Assert.AreEqual(10, PetBreeds.Cat);
+            Assert.AreEqual("貓咪", PetBreeds.Name(PetBreeds.Cat));
         }
 
         [Test]
@@ -28,16 +36,19 @@ namespace BlockPet.Tests
             Assert.AreEqual(PetBreeds.Dog, PetBreeds.Kind(0));
             Assert.AreEqual(PetBreeds.Dog, PetBreeds.Kind(1));
             Assert.AreEqual(PetBreeds.Fish, PetBreeds.Kind(2));
-            Assert.AreEqual("forest", PetBreeds.DefaultScene(0));
-            Assert.AreEqual("forest", PetBreeds.DefaultScene(1));
+            Assert.AreEqual("meadow", PetBreeds.DefaultScene(0), "森林拿掉了，大草地免費預設");
+            Assert.AreEqual("meadow", PetBreeds.DefaultScene(1));
             Assert.AreEqual("aquarium", PetBreeds.DefaultScene(2));
+            Assert.AreEqual(PetBreeds.Dog, PetBreeds.Kind(PetBreeds.Cat), "貓的背景和家具跟狗一樣");
+            Assert.AreEqual("meadow", PetBreeds.DefaultScene(PetBreeds.Cat));
         }
 
         [Test]
         public void 超出範圍的編號當牧羊犬()
         {
-            Assert.AreEqual(0, PetBreeds.Normalize(5));
-            Assert.AreEqual(0, PetBreeds.Normalize(3), "三花牧羊犬拿掉了");
+            Assert.AreEqual(0, PetBreeds.Normalize(11));
+            Assert.AreEqual(PetBreeds.Dog, PetBreeds.Kind(3), "三花牧羊犬拿掉了，舊資料當牧羊犬");
+            Assert.AreEqual(PetBreeds.ArtBlack, PetBreeds.ArtIndex(3, null));
             Assert.AreEqual(0, PetBreeds.Normalize(-1));
             Assert.AreEqual(2, PetBreeds.Normalize(2));
             Assert.AreEqual("牧羊犬", PetBreeds.Name(7));
@@ -45,12 +56,23 @@ namespace BlockPet.Tests
         }
 
         [Test]
-        public void 抽品種_牧羊犬和小丑魚各一半()
+        public void 抽品種_牧羊犬小丑魚貓咪各三分之一()
         {
             Assert.AreEqual(0, PetBreeds.Roll(new FixedRandom(0.0)));
-            Assert.AreEqual(0, PetBreeds.Roll(new FixedRandom(0.49)));
-            Assert.AreEqual(2, PetBreeds.Roll(new FixedRandom(0.5)));
-            Assert.AreEqual(2, PetBreeds.Roll(new FixedRandom(0.9999999)));
+            Assert.AreEqual(0, PetBreeds.Roll(new FixedRandom(0.33)));
+            Assert.AreEqual(2, PetBreeds.Roll(new FixedRandom(0.34)));
+            Assert.AreEqual(2, PetBreeds.Roll(new FixedRandom(0.66)));
+            Assert.AreEqual(PetBreeds.Cat, PetBreeds.Roll(new FixedRandom(0.67)));
+            Assert.AreEqual(PetBreeds.Cat, PetBreeds.Roll(new FixedRandom(0.9999999)));
+        }
+
+        [Test]
+        public void 貓咪三型先用同一張()
+        {
+            Assert.AreEqual(PetBreeds.ArtCat, PetBreeds.ArtIndex(PetBreeds.Cat, null));
+            Assert.AreEqual(PetBreeds.ArtCat, PetBreeds.ArtIndex(PetBreeds.Cat, DexRules.Evolved));
+            Assert.AreEqual(PetBreeds.ArtCat, PetBreeds.ArtIndex(PetBreeds.Cat, DexRules.Extreme));
+            Assert.AreEqual(PetBreeds.ArtCat, PetBreeds.ArtIndex(PetBreeds.Cat, DexRules.Rainbow));
         }
 
         // ─── 牧羊犬的樣子（2026-12-06：黑色＝一般型、茶色＝極致型、花色＝彩虹型）────────
@@ -202,6 +224,17 @@ namespace BlockPet.Tests
             Assert.AreEqual(-1, EggRules.BreedForEgg("unknown"), "不認得的蛋");
             Assert.IsTrue(EggRules.IsBasketEgg("egg_star"));
             Assert.IsFalse(EggRules.IsBasketEgg("furn_bone"));
+        }
+
+        [Test]
+        public void 穿搭位置用的品種名_貓魚狗分開()
+        {
+            Assert.AreEqual("cat", PetBreeds.AnchorKey(PetBreeds.Cat));
+            Assert.AreEqual("fish", PetBreeds.AnchorKey(2));
+            Assert.AreEqual("dog", PetBreeds.AnchorKey(0));
+            Assert.AreEqual("dog", PetBreeds.AnchorKey(1));
+            Assert.AreEqual("dog", PetBreeds.AnchorKey(4), "舊資料 3～9 也是牧羊犬");
+            Assert.AreEqual("dog", PetBreeds.AnchorKey(99), "超出範圍當牧羊犬");
         }
     }
 }

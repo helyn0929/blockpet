@@ -18,6 +18,9 @@ namespace BlockPet.UI.Home
         [Header("狀態欄下的 Home、選單（沒有底）")]
         public Sprite iconHome, iconMenuChevron;
 
+        [Header("狀態欄商店鈕（設計 5.5 補充，2026-12-10）")]
+        public Sprite shopButton;
+
         [Header("底部相簿／相機／聊天")]
         public Sprite buttonRound, buttonCamera, iconAlbum, iconChat, badgeRed;
 

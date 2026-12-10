@@ -36,14 +36,14 @@ namespace BlockPet.EditorTools.Polaroid
                 Comment("阿哲", "zhe", "看起來好好吃"),
             };
 
-            // ① 別人的照片、寵物頁（預設）：想吃美食 → 跳；照片上的留言、大家貼的貼紙
+            // ① 別人的照片、裝飾頁・貼紙（2026-12-10 寵物頁拿掉）；照片上的留言、大家貼的貼紙
             var style1 = new PolaroidStyle { frame = "white", filter = "", caption = "今天的拉麵" };
             var stickers1 = new List<PolaroidSticker>
             {
                 S("a", "zhe", "阿哲", "pet:happy", 196, 30, 8),
                 S("b", "me", "我", "heart", 40, 120, -8),
             };
-            Capture(Path.Combine(dir, "polaroid_open.png"), meta, photo, style1, stickers1, comments, "me", 0, 0, null);
+            Capture(Path.Combine(dir, "polaroid_open.png"), meta, photo, style1, stickers1, comments, "me", 0, null);
 
             // ② 我的照片、裝飾頁・畫框（粉紅），選取自己的貼紙
             var mine = new PhotoMeta("mine.jpg") { takerUserId = "me", takerName = "我", category = "美食", timestamp = meta.timestamp };
@@ -53,17 +53,17 @@ namespace BlockPet.EditorTools.Polaroid
                 S("c", "me", "我", "pet:tilt", 196, 30, 8),
                 S("d", "amy", "小美", "star", 40, 120, -8),
             };
-            Capture(Path.Combine(dir, "polaroid_frame.png"), mine, photo, style2, stickers2, comments, "me", 1, 1, "c");
+            Capture(Path.Combine(dir, "polaroid_frame.png"), mine, photo, style2, stickers2, comments, "me", 1, "c");
 
             // ③ 我的照片（拍的時候開了魚眼）、裝飾頁・濾鏡（Y2K CCD，右下日期戳）：魚眼和顏色濾鏡疊在一起
             var mineFish = new PhotoMeta("mine_fish.jpg") { takerUserId = "me", takerName = "我", category = "美食", timestamp = meta.timestamp, fisheye = true };
             var style3 = new PolaroidStyle { frame = "gingham", filter = "ccd", caption = "" };
-            Capture(Path.Combine(dir, "polaroid_filter.png"), mineFish, photo, style3, new List<PolaroidSticker>(), new List<ChatEntry>(), "me", 1, 2, null);
+            Capture(Path.Combine(dir, "polaroid_filter.png"), mineFish, photo, style3, new List<PolaroidSticker>(), new List<ChatEntry>(), "me", 2, null);
 
-            // ④ 萊卡（暗角）＋裝飾頁・貼紙，別人的照片、沒想吃 → 歪頭（寵物頁看不到，只看卡片）
+            // ④ 萊卡（暗角）＋裝飾頁・貼紙，別人的照片
             var other = new PhotoMeta("other.jpg") { takerUserId = "amy", takerName = "小美", category = "自然", timestamp = meta.timestamp };
             var style4 = new PolaroidStyle { frame = "black", filter = "leica", caption = "週末的山" };
-            Capture(Path.Combine(dir, "polaroid_stickers.png"), other, photo, style4, stickers1, comments, "me", 1, 0, null);
+            Capture(Path.Combine(dir, "polaroid_stickers.png"), other, photo, style4, stickers1, comments, "me", 0, null);
 
             // 下載的圖（整張拍立得，不含留言）
             var sq = PolaroidPhoto.Square(photo, PolaroidPhoto.PhotoPx);
@@ -82,7 +82,7 @@ namespace BlockPet.EditorTools.Polaroid
         }
 
         static void Capture(string outPath, PhotoMeta meta, Texture2D photo, PolaroidStyle style, List<PolaroidSticker> stickers,
-                            List<ChatEntry> comments, string me, int page, int tab, string selectId)
+                            List<ChatEntry> comments, string me, int tab, string selectId)
         {
             int w = 390 * Scale, h = 772 * Scale;
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
@@ -103,8 +103,7 @@ namespace BlockPet.EditorTools.Polaroid
             try
             {
                 Canvas.ForceUpdateCanvases();
-                PolaroidScreen.BuildForCapture((RectTransform)canvasGo.transform, meta, photo, style, stickers, comments, me, page, tab, selectId, Scale,
-                    4f, new[] { 30f, 16f, 10f, 7f, 5f }, "美食");
+                PolaroidScreen.BuildForCapture((RectTransform)canvasGo.transform, meta, photo, style, stickers, comments, me, tab, selectId, Scale);
                 SetLayer(canvasGo.transform, Layer);
                 Canvas.ForceUpdateCanvases();
                 foreach (var t in canvasGo.GetComponentsInChildren<TMPro.TMP_Text>(true)) t.ForceMeshUpdate();

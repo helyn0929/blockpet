@@ -65,7 +65,10 @@ namespace BlockPet.UI.Onboarding
             _font = BlockPet.UI.Decorate.DecorateSkin.Load()?.font;
             _canvas = gameObject.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            _canvas.sortingOrder = 30;
+            // 選空間轉盤（RoomRingController）之上、商店（32）和登入畫面（40）之下。
+            // 不能和轉盤一樣是 30：同排序時 Unity 畫圖和點擊判斷的上下順序不一定一致，
+            // 導覽畫面會被轉盤蓋住看不見、卻擋住所有點擊（2026-12-10）。
+            _canvas.sortingOrder = 31;
             var scaler = gameObject.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(W, 772f);
@@ -98,13 +101,20 @@ namespace BlockPet.UI.Onboarding
             var fb = FirebaseManager.Instance;
             if (fb == null || !fb.AuthReady) yield break;
             yield return new WaitForSecondsRealtime(0.5f); // 自動登入還原的寬限
-            if (string.IsNullOrEmpty(fb.GetUserId()) && _screen == null) ShowIntro();
+            if (!string.IsNullOrEmpty(fb.GetUserId()) || _screen != null) yield break;
+            // 登出過 → 登入註冊畫面；這支手機沒登出過（第一次下載）→ 開場（2026-12-10 使用者決定）
+            if (fb.UserSignedOut) ShowLogin();
+            else ShowIntro();
         }
 
         // ─── 對外 ──────────────────────────────────────────────────
 
-        /// <summary>登出後：回到「先登入」（沒有訪客登入）。</summary>
-        public void ShowLogin() => ShowLoginScreen(null);
+        /// <summary>登出過的人：收掉導覽畫面，打開「帳號登入／註冊」（2026-12-10 使用者決定，取代導覽的「先登入」頁）。</summary>
+        public void ShowLogin()
+        {
+            CloseAll();
+            BlockPet.UI.Auth.AuthScreenController.OpenAfterSignOut();
+        }
 
         /// <summary>
         /// 登入後的分流（<see cref="LoginUIHandler"/> 呼叫）：做完導覽、舊玩家 → carousel（原本的路線）；其他 → 導覽。
@@ -137,7 +147,7 @@ namespace BlockPet.UI.Onboarding
                 }
                 if (OnboardingRules.Route(hasRooms, p) == LaunchRoute.Carousel)
                 {
-                    if (p != null && p.done) MarkDoneLocally();
+                    if (OnboardingRules.RememberSkip(hasRooms, p)) MarkDoneLocally(); // 舊玩家沒有進度紀錄也記住，下次不用等網路
                     CloseAll();
                     carousel?.Invoke();
                     return;

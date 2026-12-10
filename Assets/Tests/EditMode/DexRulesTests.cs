@@ -109,13 +109,13 @@ namespace BlockPet.Tests
         }
 
         [Test]
-        public void 圖鑑只有牧羊犬和小丑魚()
+        public void 圖鑑只有牧羊犬小丑魚貓咪()
         {
             var order = new DexBook().OrderedSeries();
-            Assert.AreEqual(2, order.Count);
+            Assert.AreEqual(3, order.Count);
             Assert.AreEqual("bowbow", order[0].id);
             Assert.AreEqual("fish", order[1].id);
-            Assert.IsNull(DexRules.FindSeries("cat"));
+            Assert.AreEqual("cat", order[2].id);
             Assert.IsNull(DexRules.FindSeries("rabbit"));
             Assert.IsNull(DexRules.FindSeries("halloween"));
         }
@@ -137,6 +137,10 @@ namespace BlockPet.Tests
             Assert.AreEqual("bowbow", DexRules.SeriesForBreed(0));
             Assert.AreEqual("bowbow", DexRules.SeriesForBreed(1));
             Assert.AreEqual("fish", DexRules.SeriesForBreed(2));
+            for (int i = 3; i <= 9; i++) Assert.AreEqual("bowbow", DexRules.SeriesForBreed(i), $"舊資料 {i}");
+            Assert.AreEqual("cat", DexRules.SeriesForBreed(PetBreeds.Cat));
+            Assert.AreEqual(PetBreeds.Cat, DexRules.FindSeries(DexRules.CatSeries).breed);
+            Assert.AreEqual("小貓蛋", DexRules.FindSeries(DexRules.CatSeries).eggName);
         }
 
         [Test]

@@ -43,7 +43,10 @@ extern "C" void _BlockPet_FirebaseAppleCredential(const char* idTokenC, const ch
         void (^done)(id, NSError*) = ^(id result, NSError* error) {
             if (error != nil) { Fail(cb, error.localizedDescription ?: @"Firebase 登入失敗", error.code); return; }
             NSString* uid = nil;
-            @try { uid = [result valueForKeyPath: @"user.uid"]; } @catch (NSException* e) { uid = nil; }
+            // Unity 產生的 Xcode 專案關掉了 Objective-C 例外，不能用 @try；先確認有 user、uid 再讀
+            id user = [result respondsToSelector: NSSelectorFromString(@"user")] ? ((id (*)(id, SEL))objc_msgSend)(result, NSSelectorFromString(@"user")) : nil;
+            id u = [user respondsToSelector: NSSelectorFromString(@"uid")] ? ((id (*)(id, SEL))objc_msgSend)(user, NSSelectorFromString(@"uid")) : nil;
+            if ([u isKindOfClass: [NSString class]]) uid = u;
             cb(1, uid.UTF8String, NULL, 0);
         };
 

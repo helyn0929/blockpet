@@ -40,7 +40,7 @@ namespace BlockPet.Hand
         // 設計稿寵物 (128, 430) 134×124；找不到寵物時泡泡放這裡
         static readonly Rect DefaultPetRect = new Rect(128f - DesignW / 2f, DesignH - 430f - 124f, 134f, 124f);
 
-        enum Say { None, Hungry, Full, Reaction, Clean, Evolve, Preview, Like, Egg, Line }
+        enum Say { None, Hungry, Full, Reaction, Clean, Evolve, Preview, Like, Egg, Line, Dead }
 
         RectTransform _petHit;
         RectTransform _bubble;
@@ -247,7 +247,10 @@ namespace BlockPet.Hand
             // 2026-12-07：可以進化時泡泡維持「好餓…」，不再說「可以進化了！」（按鈕本身就是提示，5.17 ④-2）
             var pcm = PetCollectionManager.Instance;
             bool preview = alive && !isEgg && pcm != null && !PetCollectionManager.IsEvolved && BlockPet.Feed.EvolutionRules.ShowPreview(pcm.FedCount);
+            // 12-10 設計 5.5 補充：想吃膠囊拿掉，死掉時寵物上方說「點我復活」，點寵物打開復活視窗（FeedGate）
+            bool dead = _health != null && !alive && !isEgg;
             Say say = _say != Say.None ? _say
+                : dead ? Say.Dead
                 : preview ? Say.Preview
                 : (hungry ? Say.Hungry : Say.None);
             if (BlockPet.UI.Home.EvolutionFlow.Playing || BlockPet.UI.Home.HatchScreen.IsOpen) say = Say.None;
@@ -267,6 +270,7 @@ namespace BlockPet.Hand
                 case Say.Like: title = _likeTitle; break;
                 case Say.Egg: title = BlockPet.UI.Home.CampEggView.WaitLine(); size = 15f; break;
                 case Say.Line: title = _line; size = 15f; break;
+                case Say.Dead: title = "點我復活"; break;
                 case Say.Preview:
                     title = BlockPet.Feed.EvolutionRules.PreviewLine(pcm.Palette(), pcm.LastFed());
                     if (hungry)

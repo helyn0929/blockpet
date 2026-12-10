@@ -958,7 +958,11 @@ namespace BlockPet.UI.Market
             Label(header, 66, 21, 160, 30, "商店", 22, Color.white, TextAlignmentOptions.Left, onScene: true);
 
             _coinPill = Place(header, "Coins", DesignW - 12f - 90f, 21, 90, 30);
-            UIShapes.AddRounded(_coinPill.gameObject, new Color(1f, 1f, 1f, 0.9f), 15).raycastTarget = false;
+            var pillBg = UIShapes.AddRounded(_coinPill.gameObject, new Color(1f, 1f, 1f, 0.9f), 15);
+            // 12-10 設計 5.11 補充：點整顆金幣膠囊打開「買金幣」（5.29）；按下的樣子照其他按鈕（Button 預設）
+            var pillBtn = _coinPill.gameObject.AddComponent<Button>();
+            pillBtn.targetGraphic = pillBg;
+            pillBtn.onClick.AddListener(() => BlockPet.UI.CoinShop.CoinShopScreen.Open(skin != null ? skin.font : null));
             StretchIn(UIShapes.AddRounded(Place(_coinPill, "Fill", 0, 0, 0, 0).gameObject, new Color(1f, 1f, 1f, 0.78f), 13.5f).rectTransform, 1.5f, 1.5f, 1.5f, 1.5f);
             var coin = Place(_coinPill, "Icon", 6, 7, 16, 16).gameObject.AddComponent<Image>();
             coin.sprite = SpriteByName("ui_coin");

@@ -35,7 +35,7 @@ namespace BlockPet.Decoration
         public Vector2 moonPosition = new Vector2(0.62f, 0.135f);
         [Tooltip("月亮直徑佔底圖寬度的比例；0＝這個場景沒有月亮（例如室內、看不到天空）")]
         public float moonSize;
-        [Tooltip("商店的環境 id（例 env_meadow）；空白＝免費（森林）")]
+        [Tooltip("商店的環境 id（例 env_meadow）；空白＝免費（大草地、水族館）")]
         public string unlockItemId;
         [Tooltip("給哪種寵物用：dog／fish（空白算 dog）。佈置「環境」分類只列出和目前寵物一樣的（2026-11-15）")]
         public string petKind = "dog";
@@ -167,6 +167,6 @@ namespace BlockPet.Decoration
         /// <summary>全部的背景（Resources/Camp 裡每一張格子表）。</summary>
         public static CampGrid[] LoadAll() => Resources.LoadAll<CampGrid>("Camp");
 
-        public static CampGrid Load(string sceneId) => Resources.Load<CampGrid>("Camp/CampGrid_" + (string.IsNullOrEmpty(sceneId) ? "forest" : sceneId));
+        public static CampGrid Load(string sceneId) => Resources.Load<CampGrid>("Camp/CampGrid_" + (string.IsNullOrEmpty(sceneId) ? CampSceneRules.Default : sceneId));
     }
 }

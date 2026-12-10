@@ -18,7 +18,7 @@ namespace BlockPet.EditorTools.TopBar
     {
         const string SkinPath = "Assets/Data/HandSkin.asset";
         const string ConfigPath = "Assets/Data/TopBarConfig.asset";
-        const string BackgroundPath = "Assets/Art/UI/Mainroom_UI/forest1.jpeg";
+        const string BackgroundPath = "Assets/Art/Background/bg_forest.jpg"  /* 大草地；舊森林圖 forest1 是別人的圖，2026-12-10 刪掉 */;
 
         [MenuItem("BlockPet/Build Room Ring")]
         public static void Build()

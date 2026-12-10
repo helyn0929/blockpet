@@ -93,12 +93,12 @@ public partial class FirebaseManager
 
     void TickCampPublic()
     {
-        if (dbRef == null || auth?.CurrentUser == null) return;
+        string uid = _signedInUid; // 每幀跑：不直接讀 auth.CurrentUser（見 SignedInUid）
+        if (dbRef == null || string.IsNullOrEmpty(uid)) return;
         TickCampPostcardRerender();
         if (Time.unscaledTime < _nextCampPublish) return;
         _nextCampPublish = Time.unscaledTime + CampPublishInterval;
         string room = _roomId;
-        string uid = auth.CurrentUser.UserId;
 
         // 讀的人目前所在的營地（給「只有好友讀得到」的安全規則用）
         string active = uid + "|" + (room ?? "");

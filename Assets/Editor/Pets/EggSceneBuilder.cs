@@ -23,6 +23,7 @@ namespace BlockPet.EditorTools.Pets
             "Assets/Art/Characters/Pets/character_dog_02.png",
             "Assets/Art/Characters/Pets/character_fish_01.png",
             "Assets/Art/Characters/Pets/character_fish_02.png",
+            "Assets/Art/Characters/Pets/character_cat_00.png", // 貓咪（2026-12-10，三型先用同一張）
         };
 
         /// <summary>品種圖的匯入設定照 dog00：Sprite、PPU 220、透明、不要 mipmap。</summary>

@@ -207,12 +207,12 @@ public class LoginUIHandler : MonoBehaviour
         var pageManager = FindObjectOfType<PageManager>(true);
         if (pageManager != null) pageManager.HideAllPages();
 
-        // 2026-12-10 新手導覽：登出後回「先登入」畫面（沒有訪客登入），不開舊的登入頁
+        // 2026-12-10 使用者決定：登出後開「帳號登入／註冊」（沒有訪客登入）。
+        // 導覽收掉自己的畫面再打開登入頁（登入頁在 LoginPanel 底下，這裡不能再把 LoginPanel 關掉）。
         var onboarding = BlockPet.UI.Onboarding.OnboardingFlow.Instance;
         if (onboarding != null)
         {
             onboarding.ShowLogin();
-            SetLoginPanelActive(false);
             return;
         }
 

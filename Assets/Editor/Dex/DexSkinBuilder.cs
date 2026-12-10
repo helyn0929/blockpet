@@ -16,7 +16,7 @@ namespace BlockPet.EditorTools.Dex
         const string FontPath = "Assets/Art/Fonts/NotoSansCJKtc-Black SDF.asset";
         /// <summary>寵物圖與剪影先用營地寵物 dog00（2026-11-15 由 Zapup 換成 dog00；各外型的圖還沒畫）。</summary>
         const string PetPath = "Assets/Art/Characters/Pets/character_dog_00.png";
-        const string CampPath = "Assets/Art/UI/Mainroom_UI/forest1.jpeg";
+        const string CampPath = "Assets/Art/Background/bg_forest.jpg"  /* 大草地；舊森林圖 forest1 是別人的圖，2026-12-10 刪掉 */;
 
         [InitializeOnLoadMethod]
         static void AutoBuild() => EditorApplication.delayCall += () => Build(false);

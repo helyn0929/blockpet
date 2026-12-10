@@ -208,8 +208,9 @@ namespace BlockPet.Decoration
                 ClearSpawned();
                 _all.Clear();
                 if (!ViewingMainLand) { ViewLand = BlockPet.Feed.PetRosterRules.MainLand; OnViewLandChanged?.Invoke(); }
-                _storedScene = null;
-                ApplyScene(null); // 新房間的背景讀到之前先用寵物的預設背景
+                // 新房間的背景讀到之前：先用手機記住的這個房間上次的背景（2026-12-10），沒記錄才用寵物的預設背景
+                _sceneLoaded = false;
+                ApplyScene(FirebaseManager.Instance?.CachedRoomLook?.scene);
             }
             _roomId = roomId;
 
@@ -244,16 +245,17 @@ namespace BlockPet.Decoration
             if (e.DatabaseError != null) { Debug.LogWarning($"[DecorationManager] campScene error: {e.DatabaseError}"); return; }
             string room = e.Snapshot?.Reference?.Parent?.Key;
             string id = e.Snapshot?.Value?.ToString();
-            lock (_mainQueue) _mainQueue.Enqueue(() => { if (_isListening && room == _roomId) ApplyScene(id); });
+            lock (_mainQueue) _mainQueue.Enqueue(() => { if (_isListening && room == _roomId) { _sceneLoaded = true; ApplyScene(id); } });
         }
 
-        string _storedScene; // Firebase 上存的 campScene（沒存過是 null）
+        string _storedScene; // Firebase 上存的 campScene（沒存過是 null）；讀到之前是手機記住的背景
+        bool _sceneLoaded;   // 這個房間的 campScene 從 Firebase 讀到了沒
 
         /// <summary>目前寵物的種類（dog／fish）。</summary>
-        public static string PetKind() => BlockPet.Feed.PetBreeds.Kind(FirebaseManager.Instance != null ? FirebaseManager.Instance.CurrentBreed : 0);
+        public static string PetKind() => BlockPet.Feed.PetBreeds.Kind(FirebaseManager.Instance != null ? FirebaseManager.Instance.LookBreed : 0);
 
         /// <summary>目前寵物沒存過背景時用的背景（狗 forest、魚 aquarium）。</summary>
-        public static string PetDefaultScene() => BlockPet.Feed.PetBreeds.DefaultScene(FirebaseManager.Instance != null ? FirebaseManager.Instance.CurrentBreed : 0);
+        public static string PetDefaultScene() => BlockPet.Feed.PetBreeds.DefaultScene(FirebaseManager.Instance != null ? FirebaseManager.Instance.LookBreed : 0);
 
         void ReapplyScene()
         {
@@ -271,6 +273,9 @@ namespace BlockPet.Decoration
             var g = string.IsNullOrEmpty(stored) ? null : CampGrid.Load(stored);
             string sceneId = g != null && BlockPet.Feed.PetBreeds.KindMatches(g.petKind, PetKind()) ? stored : fallback;
             MainSceneId = sceneId;
+            // 背景和寵物都讀到了：記下這個房間的背景，下次進來先照這個畫（2026-12-10）
+            var fbLook = FirebaseManager.Instance;
+            if (_sceneLoaded && fbLook != null && fbLook.HasRoomPetState && fbLook.RoomId == _roomId) fbLook.RememberRoomScene(sceneId);
             if (!ViewingMainLand)
             {
                 // 別塊地：背景照那塊地的（lands/{id}/scene，新蓋的是大草地；第一版狗和魚不分，2026-12-07）

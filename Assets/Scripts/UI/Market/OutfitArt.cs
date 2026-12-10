@@ -8,8 +8,9 @@ using UnityEngine.UI;
 namespace BlockPet.UI.Market
 {
     /// <summary>
-    /// 穿搭的佔位圖（設計文件 5.11 ⑧：正式美術還沒出）：用圓角形狀和三角形在執行時畫，商品卡、試穿預覽、營地寵物共用。
-    /// 之後有正式圖時，換掉 Draw 裡面每一件的畫法就好（或改成讀 Sprite）。
+    /// 穿搭的圖（設計文件 5.11 ⑧）：商品卡、試穿預覽、營地寵物共用。
+    /// 2026-12-10 起有正式圖的品項（OutfitSprites，例 聖誕帽）用圖，並依「品項＋品種」查戴的位置（Resources/Shop/outfit_anchors.json）；
+    /// 其他品項還是用圓角形狀和三角形在執行時畫的佔位圖，位置照部位（AnchorOf；使用者決定沒資料的品項維持舊位置）。
     /// </summary>
     public static class OutfitArt
     {
@@ -36,6 +37,29 @@ namespace BlockPet.UI.Market
             return id != null && _items.TryGetValue(id, out var i) ? i : null;
         }
 
+        static Dictionary<string, Dictionary<string, OutfitAnchor>> _anchors;
+        static readonly HashSet<string> _warned = new HashSet<string>();
+
+        /// <summary>穿搭位置表 Resources/Shop/outfit_anchors.json（讀一次）。</summary>
+        static Dictionary<string, Dictionary<string, OutfitAnchor>> Anchors
+        {
+            get
+            {
+                if (_anchors != null) return _anchors;
+                var file = Resources.Load<TextAsset>("Shop/outfit_anchors");
+                if (file == null) Debug.LogWarning("[Outfit] 找不到 Resources/Shop/outfit_anchors.json");
+                _anchors = OutfitAnchors.Parse(file != null ? file.text : null);
+                return _anchors;
+            }
+        }
+
+        /// <summary>目前空間寵物的品種名（cat／dog／fish），查穿搭位置用。</summary>
+        public static string CurrentBreedKey()
+        {
+            int i = PetCollectionManager.Instance != null ? PetCollectionManager.Instance.CurrentPetIndex : 0;
+            return BlockPet.Feed.PetBreeds.AnchorKey(i);
+        }
+
         // 每個部位在寵物圖上的位置（寵物圖框的比例：中心 x、上緣 y、寬度；高度依每件的比例）
         struct Anchor { public float cx, top, w; }
         static Anchor AnchorOf(string slot)
@@ -54,6 +78,8 @@ namespace BlockPet.UI.Market
         /// <summary>每件的高寬比。</summary>
         static float Ratio(string id)
         {
+            var sp = OutfitSprites.For(id);
+            if (sp != null && sp.rect.width > 0f) return sp.rect.height / sp.rect.width;
             switch (id)
             {
                 case "outfit_glasses": return 0.4f;
@@ -78,15 +104,27 @@ namespace BlockPet.UI.Market
         /// <summary>
         /// 把 worn（部位 → 穿搭 id）穿在寵物身上：layer 是一個和寵物圖同大小（w × h）、左上為原點的框。
         /// flip＝寵物左右翻面時，位置也跟著翻。會先清掉 layer 裡原本的穿搭。
+        /// breedKey＝品種（cat／dog／fish），null＝目前空間的寵物。
+        /// 有正式圖＋位置資料的品項：寵物圖（框裡等比置中的正方形）上依比例放中心點、旋轉、鏡像，可以超出寵物圖框。
         /// </summary>
-        public static void Dress(RectTransform layer, IReadOnlyDictionary<string, string> worn, float w, float h, bool flip)
+        public static void Dress(RectTransform layer, IReadOnlyDictionary<string, string> worn, float w, float h, bool flip, string breedKey = null)
         {
+            if (breedKey == null) breedKey = CurrentBreedKey();
             for (int i = layer.childCount - 1; i >= 0; i--) Kill(layer.GetChild(i).gameObject);
             if (worn == null) return;
             // 由下往上畫：脖子、臉、側邊、頭（帽子蓋在最上面）
             foreach (var slot in new[] { OutfitRules.Neck, OutfitRules.Face, OutfitRules.Side, OutfitRules.Head })
             {
                 if (!worn.TryGetValue(slot, out var id) || Get(id) == null) continue;
+                var sprite = OutfitSprites.For(id);
+                var found = OutfitAnchors.Find(Anchors, id, breedKey, out var anchor);
+                if (sprite != null && found != OutfitAnchors.Lookup.NoData)
+                {
+                    if (found == OutfitAnchors.Lookup.FellBackToDog && _warned.Add(id + "/" + breedKey))
+                        Debug.LogWarning($"[Outfit] outfit_anchors.json 沒有 {id} 戴在「{breedKey}」的位置，先用狗的位置");
+                    PlaceSprite(layer, slot, sprite, flip ? OutfitAnchors.Mirror(anchor) : anchor, w, h);
+                    continue;
+                }
                 var a = AnchorOf(slot);
                 float pw = w * a.w, ph = pw * Ratio(id);
                 float cx = flip ? 1f - a.cx : a.cx;
@@ -96,10 +134,40 @@ namespace BlockPet.UI.Market
             }
         }
 
+        /// <summary>
+        /// 正式圖照位置表放：寵物圖是框裡等比置中的正方形（試穿預覽的框 168×145 不是正方形），
+        /// 中心點 (cx, cy)、寬 w（佔寵物圖寬）、高照圖比例、旋轉（設計稿順時針為正 → Unity 變號）、flip 左右鏡像。
+        /// </summary>
+        static void PlaceSprite(RectTransform layer, string slot, Sprite sprite, OutfitAnchor a, float w, float h)
+        {
+            float s = Mathf.Min(w, h);
+            float ox = (w - s) / 2f, oy = (h - s) / 2f;
+            float pw = s * a.w;
+            float ph = OutfitAnchors.HeightFor(pw, sprite.rect.width, sprite.rect.height);
+            var rt = Place(layer, "Wear_" + slot, 0f, 0f, pw, ph);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(ox + s * a.cx, -(oy + s * a.cy));
+            rt.localRotation = Quaternion.Euler(0f, 0f, OutfitAnchors.UnityZ(a.rot));
+            rt.localScale = new Vector3(a.flip ? -1f : 1f, 1f, 1f);
+            var img = rt.gameObject.AddComponent<Image>();
+            img.sprite = sprite;
+            img.raycastTarget = false;
+        }
+
         // ─── 每一件的佔位畫法（座標是這件的框，左上為原點）─────────────────
 
         static void Draw(RectTransform rt, string id, float w, float h)
         {
+            var sprite = OutfitSprites.For(id);
+            if (sprite != null)
+            {
+                // 有正式圖（商品卡縮圖、沒有位置資料時）：圖填滿這件的框
+                var img = rt.gameObject.AddComponent<Image>();
+                img.sprite = sprite;
+                img.preserveAspect = true;
+                img.raycastTarget = false;
+                return;
+            }
             switch (id)
             {
                 case "outfit_strawhat":

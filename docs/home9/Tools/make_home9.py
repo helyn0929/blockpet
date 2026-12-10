@@ -21,6 +21,8 @@ def icon(key, size, color='#3A2E22', sw=2.2):
 for key, name, size, use in [('house','icon_home_line',28,'左上 Home（沒有底，點擊範圍 44）'),('chev','icon_menu_chevron',26,'右上選單箭頭（沒有底；展開轉 180°）'),
                              ('polar','icon_album_line',28,'底部相簿（放在 home_btn_round 上）'),('bubbles','icon_chat_line',28,'底部聊天（放在 home_btn_round 上）')]:
     emit(name, size, size, icon(key, size), use=use + '；#3A2E22 粗 2.2')
+# 狀態欄商店鈕（設計 5.5 補充，2026-12-10）：放在 32 圓底上，圖示 24、線寬 2.1
+emit('topbar_btn_shop', 32, 32, "<circle cx='16' cy='16' r='15.25' fill='#FFFFFF' fill-opacity='0.75' stroke='#FFFFFF' stroke-opacity='0.9' stroke-width='1.5'/><g transform='translate(6 6)'>" + icon('shop', 20, sw=2.1) + "</g>", use='狀態欄商店鈕 32 圓（白 75%、邊白 90%）＋小店面圖示 20')
 # Home、箭頭的淡白光在 Unity 用 Shadow／Outline 元件加（白 #FFFCF4，約 1.5～4 px 模糊），不另出圖
 # 圓形毛玻璃底（Unity 另加 blur）
 emit('home_btn_round', 50, 50, "<circle cx='25' cy='25' r='24.25' fill='#FFF8EC' fill-opacity='0.72' stroke='#FFFFFF' stroke-opacity='0.85' stroke-width='1.5'/>", use='相簿／聊天的圓底 50（陰影 0 3 8 另加）')

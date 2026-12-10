@@ -15,7 +15,7 @@ namespace BlockPet.EditorTools.Travel
         const string AssetPath = "Assets/Resources/UI/TravelSkin.asset";
         const string FontPath = "Assets/Art/Fonts/NotoSansCJKtc-Black SDF.asset";
         const string PetPath = "Assets/Art/Characters/Pets/character_dog_00.png";
-        const string CampPath = "Assets/Art/UI/Mainroom_UI/forest1.jpeg";
+        const string CampPath = "Assets/Art/Background/bg_forest.jpg"  /* 大草地；舊森林圖 forest1 是別人的圖，2026-12-10 刪掉 */;
 
         [InitializeOnLoadMethod]
         static void AutoBuild() => EditorApplication.delayCall += () => Build(false);

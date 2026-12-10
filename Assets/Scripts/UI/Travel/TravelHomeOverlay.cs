@@ -87,7 +87,7 @@ namespace BlockPet.UI.Travel
         void Update()
         {
             var fb = FirebaseManager.Instance;
-            if (fb == null || string.IsNullOrEmpty(fb.RoomId) || string.IsNullOrEmpty(fb.GetUserId())) { HideAll(); ShowPet(true); return; }
+            if (fb == null || string.IsNullOrEmpty(fb.RoomId) || string.IsNullOrEmpty(fb.SignedInUid)) { HideAll(); ShowPet(true); return; }
             fb.StartTravelState();
             fb.StartCampFriends(); // 也一起聽明信片、抽好友
 

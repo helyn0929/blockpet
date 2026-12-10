@@ -1,4 +1,5 @@
 using BlockPet.Feed;
+using BlockPet.Home;
 using UnityEngine;
 
 namespace BlockPet.UI.Home
@@ -75,9 +76,11 @@ namespace BlockPet.UI.Home
             var fb = FirebaseManager.Instance;
             bool egg = fb != null && fb.IsEgg;
             if (egg != _showing) SetShowing(egg);
-            ApplyBreed(fb);
-            // 進營地時寵物狀態還沒載入：先不顯示寵物（不然會先閃一下預設的狗，再變成蛋或魚，2026-11-30 修）
-            bool loading = fb != null && !string.IsNullOrEmpty(fb.RoomId) && !fb.HasRoomPetState;
+            var source = fb != null && !string.IsNullOrEmpty(fb.RoomId) ? Source(fb) : PetLookSource.Live;
+            ApplyBreed(fb, source);
+            // 進營地時寵物資料、進化記錄還沒讀齊：有手機記住的樣子就照那個畫，沒有就先不顯示寵物
+            // （不然會先閃一下預設的黑白牧羊犬，再變成蛋、魚或進化後的樣子；2026-11-30 修、2026-12-10 加上進化記錄和手機記錄）
+            bool loading = source == PetLookSource.Hidden;
             float alpha = _showing || loading ? 0f : 1f;
             if (!Mathf.Approximately(_pet.color.a, alpha)) { var c = _pet.color; c.a = alpha; _pet.color = c; }
             if (!_showing || _egg == null) return;
@@ -91,16 +94,49 @@ namespace BlockPet.UI.Home
         int _appliedBreed = -1;
         string _appliedLook;
 
+        /// <summary>進化記錄讀不到（斷線、讀取錯誤）時，寵物資料到了以後最多等這麼久就照寵物資料畫，不要一直藏著。</summary>
+        const float EvolutionWaitSeconds = 3f;
+        string _waitRoom;
+        float _petLoadedAt = -1f;
+
+        PetLookSource Source(FirebaseManager fb)
+        {
+            var cached = fb.CachedRoomLook;
+            return RoomLookRules.PetSource(fb.HasRoomPetState, EvolutionReady(fb), cached.HasValue && cached.Value.HasPet);
+        }
+
+        bool EvolutionReady(FirebaseManager fb)
+        {
+            if (fb.EvolutionLoaded) return true;
+            if (!fb.HasRoomPetState) { _petLoadedAt = -1f; return false; }
+            if (_waitRoom != fb.RoomId || _petLoadedAt < 0f) { _waitRoom = fb.RoomId; _petLoadedAt = Time.unscaledTime; }
+            return Time.unscaledTime - _petLoadedAt >= EvolutionWaitSeconds;
+        }
+
         /// <summary>
         /// 營地寵物的圖照品種和進化的型換（PetBreedArt；找不到圖就留原本的圖）。
-        /// 進化的型看 EvolvedLook.Record：進化動畫播完才換樣子（2026-12-06 牧羊犬照型換圖）。
+        /// 進化的型：進化動畫播完才換樣子（2026-12-06 牧羊犬照型換圖；同 EvolutionFlow 設給 EvolvedLook.Record 的值，
+        /// 這裡直接算，避免進化記錄剛讀到那一格 Record 還沒更新、先畫成一般型）。
+        /// 資料還沒讀齊時照手機記住的樣子（<see cref="RoomLookRules"/>，2026-12-10）；照正式資料畫了就記下來。
         /// </summary>
-        void ApplyBreed(FirebaseManager fb)
+        void ApplyBreed(FirebaseManager fb, PetLookSource source)
         {
-            if (fb == null || !fb.HasRoomPetState) return;
-            int breed = fb.CurrentBreed;
-            var evolved = GetComponent<EvolvedLook>();
-            string look = evolved != null && evolved.Record != null ? evolved.Record.type : null;
+            if (fb == null || source == PetLookSource.Hidden) return;
+            int breed;
+            string look;
+            if (source == PetLookSource.Cached)
+            {
+                var cached = fb.CachedRoomLook.Value;
+                breed = cached.breed;
+                look = cached.look;
+            }
+            else
+            {
+                if (!fb.HasRoomPetState) return;
+                breed = fb.CurrentBreed;
+                look = EvolutionFlow.Playing || fb.CurrentEvolution == null ? null : fb.CurrentEvolution.type;
+                if (fb.EvolutionLoaded && !fb.IsEgg && !EvolutionFlow.Playing) fb.RememberRoomPet(breed, look);
+            }
             if (breed == _appliedBreed && look == _appliedLook) return;
             bool breedChanged = breed != _appliedBreed;
             _appliedBreed = breed;

@@ -24,6 +24,7 @@ namespace BlockPet.UI.Polaroid
         const float DesignW = 390f, DesignH = 772f;
         const float CardX = 18f, CardY = 54f;
         const float InputY = 706f, InputH = 46f;
+        const float CaptionX = 22f, CaptionY = 352f, CaptionW = 310f, CaptionH = 70f; // 卡片上的標題區（同 PolaroidCard）
 
         static readonly Color Bg = PUI.Hex(0xF1ECE3);
         static readonly Color Ink = PUI.Hex(0x3A2E22);
@@ -58,9 +59,6 @@ namespace BlockPet.UI.Polaroid
         TMP_Text _ownerInitial, _ownerLabel, _ownerTime, _categoryText;
         AvatarPhoto _ownerPhoto;
 
-        // 卡片右下編輯鈕（切換寵物頁／裝飾頁；下載的圖不含）
-        Image _editIcon, _editDot;
-
         // 照片
         Texture2D _square, _thumbBase, _filtered;
         readonly Dictionary<string, Texture2D> _filterThumbs = new Dictionary<string, Texture2D>();
@@ -81,6 +79,11 @@ namespace BlockPet.UI.Polaroid
         TMP_InputField _input;
         TMP_Text _placeholder;
         bool _captionDraftDirty;
+        // 標題直接在拍立得照片下面的空白處寫（2026-12-10 使用者決定）：卡片上的輸入框，平常藏著，寫的時候蓋住卡片的標題字
+        TMP_InputField _capInput;
+        Image _editIcon;               // 卡片右下的鉛筆：提示這裡可以寫標題，點了也開始寫
+        bool _lastCapFocus;
+        bool CapFocused => _capInput != null && _capInput.isFocused;
         string _captionSavePendingFile;
         int _captionSaveVersion;
         float _lastW = -1f, _lastH = -1f, _lastKb = -1f, _k = 1f;
@@ -93,9 +96,6 @@ namespace BlockPet.UI.Polaroid
         static string Me => _captureMe ?? (FirebaseManager.Instance != null ? FirebaseManager.Instance.GetUserId() : null);
         static string _captureMe;                                   // Editor 截圖用
         static System.Func<PhotoMeta, List<ChatEntry>> _captureComments;
-        static float _captureHearts = -1f;                          // Editor 截圖：寵物頁的愛心、進化、想吃
-        static float[] _captureEnergy;
-        static string _captureWant;
         bool IsOwner => Current != null && PolaroidRules.CanStyle(Current.takerUserId, Me);
         string OwnerName(PhotoMeta m) =>
             m == null ? "" : (IsMine(m) ? "我" : (string.IsNullOrEmpty(m.takerName) ? "營地" : m.takerName));
@@ -179,7 +179,7 @@ namespace BlockPet.UI.Polaroid
             }
             _open = true;
             _tab = Tab.Stickers;
-            SetPage(Page.Pet, true);
+            Deselect();
             ShowPhoto(false);
         }
 
@@ -302,10 +302,11 @@ namespace BlockPet.UI.Polaroid
 
             _placeholder.text = PlaceholderFor(m);
             _input.text = "";
+            // 換張了（寫標題時不能滑換張，所以這裡通常沒有草稿）：收起卡片上的標題輸入框，不存到新的這張
+            if (CapFocused) _capInput.DeactivateInputField();
             _captionDraftDirty = false;
             _mode = InputMode.Comment;
-            _input.characterLimit = 200;
-            SyncCaptionMode();
+            ShowCaptionEditor(false);
 
             ReleasePhoto();
             _card.SetPhoto(null, false);
@@ -314,7 +315,6 @@ namespace BlockPet.UI.Polaroid
             _shownComments = -1;
             BuildComments();
             BuildTray(true);
-            RefreshPetPage();
 
             if (_loader != null) StopCoroutine(_loader);
             _loader = StartCoroutine(LoadPhoto(m));
@@ -336,9 +336,9 @@ namespace BlockPet.UI.Polaroid
                                     (_captionDraftDirty || _captionSavePendingFile == m.fileName);
             _style = Copy(fb.PolaroidStyleNow);
             ApplyStyle();
-            if (_mode == InputMode.Caption && !_input.isFocused && !keepCaptionDraft)
+            if (_mode == InputMode.Caption && !CapFocused && !keepCaptionDraft)
             {
-                _input.text = _style.caption ?? "";
+                _capInput.text = _style.caption ?? "";
                 _captionDraftDirty = false;
             }
             if ((oldFilter ?? "none") != (_style.filter ?? "none")) RefreshFiltered();
@@ -350,10 +350,19 @@ namespace BlockPet.UI.Polaroid
 
         void ApplyStyle()
         {
-            _card.ApplyStyle(_style, false, PhotoTime(Current)); // 2026-11-08 使用者：拿掉標題旁的編輯筆，寫標題改從右下編輯鈕進入
-            // 編輯鈕：鉛筆顏色跟畫框字色、70%
+            _card.ApplyStyle(_style, false, PhotoTime(Current)); // 標題旁不放筆（2026-11-08）；鉛筆在卡片右下
+            // 鉛筆、寫標題的字跟畫框字色：鉛筆 70%
             var ink = PolaroidRules.Frame(_style.frame).ink;
-            if (_editIcon != null) _editIcon.color = new Color(ink.r, ink.g, ink.b, 0.7f);
+            if (_editIcon != null)
+            {
+                _editIcon.color = new Color(ink.r, ink.g, ink.b, 0.7f);
+                _editIcon.enabled = IsOwner && _mode != InputMode.Caption;
+            }
+            if (_capInput != null)
+            {
+                _capInput.textComponent.color = ink;
+                _capInput.placeholder.color = new Color(ink.r, ink.g, ink.b, 0.4f);
+            }
         }
 
         static DateTime PhotoTime(PhotoMeta m) => m != null && DateTime.TryParse(m.timestamp, out var t) ? t : default;
@@ -507,47 +516,32 @@ namespace BlockPet.UI.Polaroid
         {
             var m = Current;
             if (m == null) return;
-            if (_mode == InputMode.Caption)
-            {
-                EndTyping();
-                return;
-            }
-            if (PhotoComments.Send(m, OwnerName(m), _input.text)) _input.text = "";
+            if (PhotoComments.Send(m, OwnerName(m), _input.text)) _input.text = ""; // 下面的輸入框只留言（2026-12-10）
         }
 
-        /// <summary>點自己照片的標題：留言框變成「寫一句標題…」並打開鍵盤。</summary>
+        /// <summary>點拍立得照片下面的空白處（或右下鉛筆）：直接在卡片上寫標題、打開鍵盤（2026-12-10 使用者決定）。</summary>
         void BeginCaption()
         {
-            if (!IsOwner) return; // 沒登入點標題沒反應（2026-12-07 起別人的照片也能寫）
+            if (!IsOwner || _capInput == null) return; // 沒登入點了沒反應（2026-12-07 起別人的照片也能寫）
             Deselect();
-            _captionDraftDirty = false;
-            EnterCaptionMode(true);
-        }
-
-        /// <summary>留言框變成寫標題（自己拍的照片才行）；focus＝要不要打開鍵盤。</summary>
-        void EnterCaptionMode(bool focus)
-        {
-            if (_input == null || !IsOwner) return;
-            _mode = InputMode.Caption;
-            _placeholder.text = "寫一句標題…";
-            _input.characterLimit = PolaroidRules.CaptionMax;
-            if (!_input.isFocused)
+            if (_input.isFocused) _input.DeactivateInputField();
+            if (_mode != InputMode.Caption)
             {
-                _input.text = _style.caption ?? "";
+                _mode = InputMode.Caption;
+                _capInput.text = _style.caption ?? "";
                 _captionDraftDirty = false;
             }
-            if (focus) _input.ActivateInputField();
+            ShowCaptionEditor(true);
+            _capInput.ActivateInputField();
         }
 
-        /// <summary>
-        /// 裝飾頁＝寫標題模式（2026-11-08 使用者：按右下編輯鈕，留言框自動變成寫標題，不跳鍵盤）；寵物頁＝留言。
-        /// 換頁、換張、Firebase 送來新標題時呼叫。
-        /// </summary>
-        void SyncCaptionMode()
+        /// <summary>卡片上的標題輸入框：寫的時候蓋住卡片的標題字、藏起鉛筆；不寫時藏起來。</summary>
+        void ShowCaptionEditor(bool on)
         {
-            if (_input == null) return;
-            if (_page == Page.Deco && IsOwner) EnterCaptionMode(false);
-            else if (_mode == InputMode.Caption) EndTyping();
+            if (_capInput == null) return;
+            _capInput.gameObject.SetActive(on);
+            _card.caption.enabled = !on;
+            if (_editIcon != null) _editIcon.enabled = !on && IsOwner;
         }
 
         bool _endingTyping;
@@ -555,8 +549,8 @@ namespace BlockPet.UI.Polaroid
         bool SaveCaption()
         {
             var m = Current;
-            if (m == null || !IsOwner || _input == null) return true;
-            string caption = PolaroidRules.CleanCaption(_input.text);
+            if (m == null || !IsOwner || _capInput == null) return true;
+            string caption = PolaroidRules.CleanCaption(_capInput.text);
             string previous = _style.caption ?? "";
             if (caption == previous)
             {
@@ -587,18 +581,17 @@ namespace BlockPet.UI.Polaroid
                 if (!_open || Current != m || ok) return;
 
                 bool hasNewerDraft = _mode == InputMode.Caption &&
-                                     PolaroidRules.CleanCaption(_input.text) != caption;
+                                     PolaroidRules.CleanCaption(_capInput.text) != caption;
                 if (_style.caption == caption)
                 {
                     _style.caption = previous;
                     ApplyStyle();
                 }
                 _mode = InputMode.Caption;
-                _input.characterLimit = PolaroidRules.CaptionMax;
-                _placeholder.text = "寫一句標題…";
-                if (!hasNewerDraft) _input.text = caption;
+                ShowCaptionEditor(true); // 卡片上留著沒存成功的標題，點一下再試
+                if (!hasNewerDraft) _capInput.text = caption;
                 _captionDraftDirty = true;
-                ShowHint("標題儲存失敗，請再按送出重試", 2f);
+                ShowHint("標題儲存失敗，請再試一次", 2f);
             });
             return !callbackResolved || callbackOk;
         }
@@ -609,21 +602,19 @@ namespace BlockPet.UI.Polaroid
             _endingTyping = true;
             if (_mode == InputMode.Caption && !SaveCaption())
             {
-                if (_input.isFocused) _input.DeactivateInputField();
+                if (CapFocused) _capInput.DeactivateInputField();
                 _endingTyping = false;
                 return;
             }
             if (_input.isFocused) _input.DeactivateInputField();
+            if (CapFocused) _capInput.DeactivateInputField();
             if (_mode == InputMode.Caption)
             {
                 _mode = InputMode.Comment;
-                _input.characterLimit = 200;
                 _captionDraftDirty = false;
-                _input.text = "";
-                _placeholder.text = PlaceholderFor(Current);
+                ShowCaptionEditor(false);
             }
             _endingTyping = false;
-            if (_open && _page == Page.Deco && IsOwner) EnterCaptionMode(false); // 還在裝飾頁：回到寫標題模式
         }
 
         /// <summary>點拍立得空白處：收起鍵盤、取消選取貼紙。</summary>
@@ -643,15 +634,23 @@ namespace BlockPet.UI.Polaroid
             var safe = Screen.safeArea;
             float scale = _canvas.rootCanvas.scaleFactor;
             float px = scale > 0f ? 1f / scale : 1f;
-            float kb = _input.isFocused && TouchScreenKeyboard.visible ? TouchScreenKeyboard.area.height * px : 0f;
-            if (Mathf.Approximately(w, _lastW) && Mathf.Approximately(h, _lastH) && safe == _lastSafe && Mathf.Approximately(kb, _lastKb)) return;
-            _lastW = w; _lastH = h; _lastSafe = safe; _lastKb = kb;
+            bool capFocus = CapFocused;
+            float kb = (_input.isFocused || capFocus) && TouchScreenKeyboard.visible ? TouchScreenKeyboard.area.height * px : 0f;
+            if (Mathf.Approximately(w, _lastW) && Mathf.Approximately(h, _lastH) && safe == _lastSafe && Mathf.Approximately(kb, _lastKb) && capFocus == _lastCapFocus) return;
+            _lastW = w; _lastH = h; _lastSafe = safe; _lastKb = kb; _lastCapFocus = capFocus;
 
             float top = (Screen.height - safe.yMax) * px, bottom = safe.yMin * px; // 畫布單位
             // 設計框 390 × 772 放進安全區：寬、高都要放得下
             _k = Mathf.Min(w / DesignW, Mathf.Max(1f, h - top - bottom) / DesignH);
             _design.localScale = Vector3.one * _k;
             _design.anchoredPosition = new Vector2(0f, -top);
+            // 在卡片上寫標題時：整個畫面往上推，讓標題那一塊在鍵盤上方（2026-12-10）
+            if (capFocus && kb > 0f)
+            {
+                float capBottom = top + (CardY + CaptionY + CaptionH + 12f) * _k;
+                float lift = Mathf.Max(0f, capBottom - (h - kb));
+                _design.anchoredPosition = new Vector2(0f, -top + lift);
+            }
 
             // 打字時留言框移到鍵盤正上方；沒有鍵盤（Editor）就留在原位
             float y = InputY;
@@ -703,13 +702,9 @@ namespace BlockPet.UI.Polaroid
         /// tab 0 貼紙／1 畫框／2 濾鏡；selectId＝要選取的自己的貼紙。
         /// </summary>
         public static GameObject BuildForCapture(RectTransform parent, PhotoMeta meta, Texture2D photo, PolaroidStyle style,
-            List<PolaroidSticker> stickers, List<ChatEntry> comments, string me, int page, int tab, string selectId, float scale,
-            float hearts, float[] energy, string want)
+            List<PolaroidSticker> stickers, List<ChatEntry> comments, string me, int tab, string selectId, float scale)
         {
             _captureMe = me;
-            _captureHearts = hearts;
-            _captureEnergy = energy;
-            _captureWant = want;
             _captureComments = _ => comments ?? new List<ChatEntry>();
             var go = new GameObject("PolaroidCapture", typeof(RectTransform));
             var rt = (RectTransform)go.transform;
@@ -724,7 +719,6 @@ namespace BlockPet.UI.Polaroid
             s._index = 0;
             s._tab = (Tab)tab;
             s.ShowPhoto(false);
-            s.SetPage((Page)page, true);
             if (s._loader != null) { s.StopCoroutine(s._loader); s._loader = null; }
             s._style = Copy(style);
             s._stickers.AddRange(stickers);
@@ -736,12 +730,8 @@ namespace BlockPet.UI.Polaroid
             foreach (var f in PolaroidRules.Filters) s._filterThumbs[f.key] = PolaroidPhoto.Filtered(s._thumbBase, f.key);
             s.BuildTray(true);
             if (!string.IsNullOrEmpty(selectId)) s.ShowSelection(selectId);
-            s.AnimatePet(0.3f); // 截一個動作中的樣子
             _captureMe = null;
             _captureComments = null;
-            _captureHearts = -1f;
-            _captureEnergy = null;
-            _captureWant = null;
             return go;
         }
 #endif
@@ -827,30 +817,61 @@ namespace BlockPet.UI.Polaroid
             hitImg.color = new Color(0, 0, 0, 0);
             var swipe = _card.root.gameObject.AddComponent<HandSwipe>();
             swipe.space = _design;
-            swipe.canSwipe = () => !_draggingSticker && !_input.isFocused;
+            swipe.canSwipe = () => !_draggingSticker && !_input.isFocused && !CapFocused;
             swipe.onEnd = dx => { if (dx < -40f) Go(1); else if (dx > 40f) Go(-1); };
             PUI.MakeButton(_card.root.gameObject, hitImg, OnCardTapped);
 
-            // 標題：拍照的人點了改標題
-            var capHit = PUI.Place(_card.root, "CaptionHit", 22, 352, 310, 70);
+            // 標題：點照片下面的空白處，直接在卡片上寫（2026-12-10 使用者決定）
+            var capHit = PUI.Place(_card.root, "CaptionHit", CaptionX, CaptionY, CaptionW, CaptionH);
             var capImg = PUI.Hit(capHit);
             PUI.MakeButton(capHit.gameObject, capImg, BeginCaption);
             capHit.SetSiblingIndex(_card.stickerLayer.GetSiblingIndex()); // 在貼紙下面
+            BuildCaptionInput();
 
-            // 編輯鈕：卡片右下（右 8、下 8），點擊範圍 34；透明、只有鉛筆線條 20；裝飾頁時下方黃點 5
+            // 鉛筆：卡片右下（右 8、下 8），點擊範圍 34；透明、只有鉛筆線條 20。提示空白處可以寫標題，點了也開始寫
+            // （2026-12-10 使用者決定放回來；以前是切換寵物頁／裝飾頁的編輯鈕）
             var edit = PUI.Place(_card.root, "Edit", PolaroidRules.CardW - 8f - 34f, PolaroidRules.CardH - 8f - 34f, 34, 34);
             var editHit = PUI.Hit(edit);
             _editIcon = PUI.Icon(edit, PUI.White(_skin?.iconEdit), 7, 5, 20, Ink);
             if (_editIcon.sprite == null) { _editIcon.enabled = true; _editIcon.color = Ink; }
-            _editDot = PUI.Icon(edit, _skin?.dotYellow, 14.5f, 27, 5, Color.white);
-            if (_editDot.sprite == null) { PUI.Kill(_editDot); _editDot = UIShapes.AddRounded(PUI.Place(edit, "Dot", 14.5f, 27, 5, 5).gameObject, Yellow, 2.5f); _editDot.raycastTarget = false; }
-            _editDot.enabled = false;
-            PUI.MakeButton(edit.gameObject, editHit, () => SetPage(_page == Page.Pet ? Page.Deco : Page.Pet, false));
+            PUI.MakeButton(edit.gameObject, editHit, BeginCaption);
 
             // 下載完成時閃白
             _flash = PUI.Stretch(_card.root, "Flash").gameObject.AddComponent<Image>();
             _flash.raycastTarget = false;
             _flash.enabled = false;
+        }
+
+        /// <summary>卡片上的標題輸入框：和卡片的標題字同位置、同字型大小、置中、轉 −2°；平常藏著。</summary>
+        void BuildCaptionInput()
+        {
+            var box = PUI.PlaceCentered(_card.root, "CaptionInput", CaptionX, CaptionY, CaptionW, CaptionH);
+            box.localRotation = Quaternion.Euler(0f, 0f, 2f);
+            box.gameObject.SetActive(false); // 先設定好 TMP_InputField 的欄位再啟用
+            var hit = PUI.Hit(box);
+            var area = PUI.Place(box, "Text Area", 0, 0, CaptionW, CaptionH);
+            area.gameObject.AddComponent<RectMask2D>();
+            var ph = PUI.Label(_font, area, 0, 0, CaptionW, CaptionH, "寫一句標題…", 24, new Color(0f, 0f, 0f, 0.4f), TextAlignmentOptions.Center);
+            var text = PUI.Label(_font, area, 0, 0, CaptionW, CaptionH, "", 24, Color.black, TextAlignmentOptions.Center);
+            _capInput = box.gameObject.AddComponent<TMP_InputField>();
+            _capInput.targetGraphic = hit;
+            _capInput.textViewport = area;
+            _capInput.textComponent = text;
+            _capInput.placeholder = ph;
+            _capInput.lineType = TMP_InputField.LineType.SingleLine;
+            _capInput.characterLimit = PolaroidRules.CaptionMax;
+            _capInput.shouldHideMobileInput = true; // 直接在卡片上看到字
+            if (_font != null) _capInput.fontAsset = _font;
+            _capInput.onSubmit.AddListener(_ => EndTyping());
+            _capInput.onValueChanged.AddListener(_ => { if (_mode == InputMode.Caption) _captionDraftDirty = true; });
+            _capInput.onDeselect.AddListener(_ =>
+            {
+                // 點到別的地方（不是送出）：存起來、收起輸入框
+                if (!_endingTyping && _mode == InputMode.Caption && !CapFocused) EndTyping();
+            });
+            box.gameObject.SetActive(true);
+            box.gameObject.SetActive(false);
+            box.SetSiblingIndex(_card.stickerLayer.GetSiblingIndex()); // 在貼紙下面
         }
 
         void BuildInput()
@@ -879,11 +900,6 @@ namespace BlockPet.UI.Polaroid
             _input.characterLimit = 200;
             _input.shouldHideMobileInput = true; // 留言框自己會移到鍵盤上方
             _input.onSubmit.AddListener(_ => Submit());
-            _input.onValueChanged.AddListener(_ => { if (_mode == InputMode.Caption) _captionDraftDirty = true; });
-            _input.onDeselect.AddListener(_ =>
-            {
-                if (!_endingTyping && _mode == InputMode.Caption && !_input.isFocused) SaveCaption();
-            });
             if (_font != null) _input.fontAsset = _font;
             field.gameObject.SetActive(true);
 

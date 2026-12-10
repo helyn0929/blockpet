@@ -19,7 +19,6 @@ namespace BlockPet.EditorTools.Decorate
     {
         enum Mode { Exists, Blocked, Extension }
         const int Range = 26;           // 畫 −Range～Range 的格子讓人點
-        const string AssetPath = "Assets/Resources/Camp/CampGrid_forest.asset";
         const string BackgroundName = "MainRoomBackground_world";
         static readonly Vector2 MockOrigin = new Vector2(205, 370);
         static readonly Rect MockArea = Rect.MinMaxRect(15, 335, 378, 625);
@@ -174,26 +173,6 @@ namespace BlockPet.EditorTools.Decorate
             Debug.Log($"[CampGrid] 鋪滿草地：{g.cells.Count} 格");
         }
 
-        /// <summary>建立森林營地的格子表（已經有就不動）：對齊底圖、鋪滿設計稿範圍。batchmode 也能跑。</summary>
-        [MenuItem("BlockPet/Decorate/Create Forest Camp Grid")]
-        public static void CreateForest()
-        {
-            var g = AssetDatabase.LoadAssetAtPath<CampGrid>(AssetPath);
-            if (g != null) { Selection.activeObject = g; Debug.Log("[CampGrid] 已經有了：" + AssetPath); return; }
-            if (!AssetDatabase.IsValidFolder("Assets/Resources/Camp")) AssetDatabase.CreateFolder("Assets/Resources", "Camp");
-            // 先開場景再建：開場景會把還沒存成檔案的物件清掉
-            if (FindBackground() == null && File.Exists("Assets/Scenes/Feed.unity"))
-                EditorSceneManager.OpenScene("Assets/Scenes/Feed.unity", OpenSceneMode.Single);
-            g = CreateInstance<CampGrid>();
-            g.sceneId = "forest";
-            g.extensions.Add(new GridExtension { unlockItemId = "exp_flower" });
-            g.extensions.Add(new GridExtension { unlockItemId = "exp_lake" });
-            AlignToBackground(g);
-            FillMockArea(g);
-            AssetDatabase.CreateAsset(g, AssetPath);
-            AssetDatabase.SaveAssets();
-            Selection.activeObject = g;
-            Debug.Log("[CampGrid] 建好了：" + AssetPath);
-        }
+        // 「Create Forest Camp Grid」2026-12-10 拿掉：森林背景刪了（舊森林圖是別人的圖），大草地是免費預設
     }
 }

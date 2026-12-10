@@ -15,6 +15,8 @@ MonoBehaviour:
   font: {fileID: 11400000, guid: 2a24a02e21a844bb4ac3c3355e2fbf7d, type: 2}
   iconHome: {fileID: 21300000, guid: 6162a971223ba4c75a3e7188f301b641, type: 3}
   iconMenuChevron: {fileID: 21300000, guid: c76208224512d4715b12a2d040bf5eaa, type: 3}
+  shopButton: {fileID: 21300000, guid: 8e490e2826034419b37087a4c6532952, type: 3}
+  sparkle: {fileID: 21300000, guid: 0f0bdc3ec5e244f28e5fe19488b47d43, type: 3}
   buttonRound: {fileID: 21300000, guid: cfba08b50b5e04f69a0b16c0bd99c34e, type: 3}
   buttonCamera: {fileID: 21300000, guid: aa45a3bfeef8949c29e69f373387eec9, type: 3}
   iconAlbum: {fileID: 21300000, guid: 65a6dabb01577475eaf1b7d296385c69, type: 3}

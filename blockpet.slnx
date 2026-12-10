@@ -7,9 +7,9 @@
   <Project Path="Firebase.App.Internal.csproj" />
   <Project Path="BlockPet.Economy.csproj" />
   <Project Path="BlockPet.Data.csproj" />
+  <Project Path="BlockPet.Home.csproj" />
   <Project Path="BlockPet.Onboarding.csproj" />
   <Project Path="BlockPet.Polaroid.csproj" />
-  <Project Path="BlockPet.Home.csproj" />
   <Project Path="BlockPet.Travel.csproj" />
   <Project Path="AppleAuth.Editor.csproj" />
   <Project Path="BlockPet.Outfit.csproj" />

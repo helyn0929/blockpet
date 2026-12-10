@@ -121,7 +121,8 @@ public partial class FirebaseManager : MonoBehaviour
                     try { _serverOffsetMs = Convert.ToInt64(e.Snapshot?.Value ?? 0L); } catch { }
                 };
                 auth = FirebaseAuth.GetAuth(app);
-                Debug.Log($"[FirebaseManager] Init OK. CurrentUser={auth?.CurrentUser?.UserId ?? "null"}");
+                _signedInUid = auth?.CurrentUser?.UserId;
+                Debug.Log($"[FirebaseManager] Init OK. CurrentUser={_signedInUid ?? "null"}");
                 lock (_mainThreadQueue)
                 {
                     _mainThreadQueue.Enqueue(() =>
@@ -171,6 +172,17 @@ public partial class FirebaseManager : MonoBehaviour
     {
         return auth?.CurrentUser?.UserId;
     }
+
+    /// <summary>
+    /// 每幀用的 uid：登入狀態改變時記下來，不碰 Firebase 原生程式。
+    /// 電腦版每讀一次 auth.CurrentUser 都會進原生程式等鎖，每幀讀曾讓 Editor 閃退（semaphore.h 斷言，2026-12-10）。
+    /// 只給 Update 這類每幀跑的地方用；登入當下要準確的 uid 還是用 <see cref="GetUserId"/>。
+    /// </summary>
+    public string SignedInUid => _signedInUid;
+
+    /// <summary>這支手機上次是自己按登出（登入成功會清掉）。開 App 沒登入時用來分：登出過 → 登入註冊畫面；沒有 → 新手導覽開場。只能在主執行緒讀。</summary>
+    public bool UserSignedOut => PlayerPrefs.GetInt(PrefsUserSignedOut, 0) == 1;
+    volatile string _signedInUid;
 
     /// <summary>Returns the display name from the Firebase user, or "Guest".</summary>
     public string GetDisplayName()
@@ -256,6 +268,7 @@ public partial class FirebaseManager : MonoBehaviour
     {
         if (auth == null) return;
         string uid = auth.CurrentUser?.UserId;
+        _signedInUid = uid;
         Debug.Log($"[FirebaseManager] AuthStateChanged: uid={uid ?? "null"}");
         GameAnalytics.SetUser(uid); // 只放 uid（2026-11-30）
 

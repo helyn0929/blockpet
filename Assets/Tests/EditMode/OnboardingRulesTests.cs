@@ -11,6 +11,15 @@ namespace BlockPet.Tests
         static OnboardingProgress P(string step, bool done = false, string room = null) =>
             new OnboardingProgress { step = step, done = done, roomId = room };
 
+        [Test]
+        public void 直接進空間的手機就記住_下次不用等網路()
+        {
+            Assert.IsTrue(OnboardingRules.RememberSkip(true, null), "舊玩家沒有進度紀錄（2026-12-10 修：以前沒記，每次開都等網路）");
+            Assert.IsTrue(OnboardingRules.RememberSkip(false, P(OnboardingProgress.StepTutorial, done: true)), "做完導覽");
+            Assert.IsFalse(OnboardingRules.RememberSkip(false, null), "新帳號要走導覽");
+            Assert.IsFalse(OnboardingRules.RememberSkip(true, P(OnboardingProgress.StepCamera)), "導覽做到一半");
+        }
+
         // ─── 帳號 ─────────────────────────────────────────────────────
 
         [Test]
@@ -127,7 +136,7 @@ namespace BlockPet.Tests
         {
             Assert.AreEqual(PetBreeds.ArtBlack, PetBreeds.ArtIndex(0, null));
             Assert.AreEqual(PetBreeds.ArtFish, PetBreeds.ArtIndex(2, null));
-            Assert.AreEqual("forest", PetBreeds.DefaultScene(0));
+            Assert.AreEqual("meadow", PetBreeds.DefaultScene(0));
             Assert.AreEqual("aquarium", PetBreeds.DefaultScene(2));
         }
 

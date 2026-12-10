@@ -77,7 +77,7 @@ namespace BlockPet.UI.Polaroid
         internal void OnStickerClicked(string id)
         {
             if (!_views.TryGetValue(id ?? "", out var v)) return;
-            if (_input.isFocused) { EndTyping(); return; }
+            if (_input.isFocused || CapFocused || _mode == InputMode.Caption) { EndTyping(); return; }
             if (PolaroidRules.CanEditSticker(v.data, Me))
             {
                 if (_selectedId == id) Deselect();

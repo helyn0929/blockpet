@@ -453,7 +453,7 @@ namespace BlockPet.EditorTools.TopBar
             AddImage(lvBadge, c.lvBadge, true, false);
             var lvText = Text(Stretch(lvBadge, "Text"), c, "Lv10", c.lvSize, c.lvTextColor, TextAlignmentOptions.Center);
 
-            // Row1：名字、愛心、想吃膠囊（間距 6）
+            // Row1：名字、愛心（12-10 間距 4、名字框 76 由 TopBarView 執行時設定）
             var row1 = Node(bar, "Row1", new Rect(c.rowX, c.row1Y, 200, c.row1Height));
             var row1Layout = row1.gameObject.AddComponent<HorizontalLayoutGroup>();
             ConfigureRow(row1Layout, c.rowGap);
@@ -479,19 +479,7 @@ namespace BlockPet.EditorTools.TopBar
             }
             var heartsView = heartsRt.gameObject.AddComponent<HeartsView>();
 
-            var chip = NewRect(row1, "WantChip");
-            chip.sizeDelta = new Vector2(60, c.wantHeight);
-            var chipImg = AddImage(chip, c.pill17, true, true);
-            var chipLayout = chip.gameObject.AddComponent<HorizontalLayoutGroup>();
-            chipLayout.padding = new RectOffset(Mathf.RoundToInt(c.wantPaddingX), Mathf.RoundToInt(c.wantPaddingX), 0, 0);
-            chipLayout.childAlignment = TextAnchor.MiddleCenter;
-            chipLayout.childControlWidth = chipLayout.childControlHeight = true;
-            chipLayout.childForceExpandWidth = false;
-            chipLayout.childForceExpandHeight = true;
-            var wantText = Text(NewRect(chip, "Text"), c, "想吃 美食", c.wantSize, c.textColor, TextAlignmentOptions.Center);
-            var chipBtn = chip.gameObject.AddComponent<Button>();
-            chipBtn.targetGraphic = chipImg;
-            UnityEventTools.AddPersistentListener(chipBtn.onClick, view.ClickWantChip);
+            // 12-10 設計 5.5 補充：想吃膠囊拿掉，不再建
 
             // Row2：進化條（彈性寬）＋「進化 N%」
             var row2 = Node(bar, "Row2", new Rect(c.rowX, c.row2Y, 200, c.row2Height));
@@ -565,8 +553,6 @@ namespace BlockPet.EditorTools.TopBar
             Set(view, "lvText", lvText);
             Set(view, "nameText", nameText);
             Set(view, "hearts", heartsView);
-            Set(view, "wantChip", chipImg);
-            Set(view, "wantText", wantText);
             Set(view, "row1", row1);
             Set(view, "row2", row2);
             Set(view, "evoBar", evoView);

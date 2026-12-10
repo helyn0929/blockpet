@@ -9,10 +9,11 @@ namespace BlockPet.UI.Auth
 {
     /// <summary>
     /// 帳號登入／註冊（設計稿「帳號登入／註冊」Auth.dc.html、AuthSignup、AuthLogin）：
-    /// - 同一頁用分頁切換「註冊／登入」；開場選 Apple、Google 或 Email，下方「先逛逛，不登入」＝訪客登入。
+    /// - 同一頁用分頁切換「註冊／登入」；開場選 Apple、Google 或 Email。
+    ///   訪客登入（「先逛逛，不登入」）2026-12-10 拿掉，照新手導覽規格「訪客登入拿掉」（使用者確認）。
     /// - Email 註冊：暱稱、Email、密碼（至少 8 個字）、同意條款，都填好按鈕才會亮。
     /// - Email 登入：密碼錯誤時紅框抖動＋提示；「忘記密碼？」寄重設信。
-    /// - Apple／Google／訪客登入後還沒有暱稱 → 顯示「取個暱稱」（可略過）。
+    /// - Apple／Google 登入後還沒有暱稱 → 顯示「取個暱稱」（可略過）。
     /// 完成後呼叫 <see cref="LoginUIHandler.StartGameFlow"/> 進入選擇空間，與舊的 LoginScreenController 相同。
     /// 介面在執行時以 390×772 設計座標建立：主視覺置中在上方空間，操作區貼齊畫面底部，依螢幕寬度等比縮放。
     /// 由「BlockPet/Build Auth Screen」掛到舊登入頁的物件上，並關掉舊的 UI Toolkit 登入頁。
@@ -65,6 +66,23 @@ namespace BlockPet.UI.Auth
             if (auth == null) { Debug.LogWarning("[AuthScreen] 場景裡沒有登入頁"); back?.Invoke(); return; }
             _onboardingEmail = true;
             _onboardingBack = back;
+            var login = auth.loginUIHandler != null ? auth.loginUIHandler : FindObjectOfType<LoginUIHandler>(true);
+            if (login != null) login.SetLoginPanelActive(true);
+            auth.gameObject.SetActive(true);
+            if (auth.isActiveAndEnabled) auth.OnEnable(); // 已經開著：重新套用模式
+        }
+
+        /// <summary>
+        /// 登出過的人：登出後、或之後再打開 App 沒登入時，打開這頁（2026-12-10 使用者決定，不走新手導覽的「先登入」）。
+        /// 登出過的人已經有帳號，先停在「登入」分頁。
+        /// </summary>
+        public static void OpenAfterSignOut()
+        {
+            var auth = FindObjectOfType<AuthScreenController>(true);
+            if (auth == null) { Debug.LogWarning("[AuthScreen] 場景裡沒有登入頁"); return; }
+            _onboardingEmail = false;
+            _onboardingBack = null;
+            auth._signup = false;
             var login = auth.loginUIHandler != null ? auth.loginUIHandler : FindObjectOfType<LoginUIHandler>(true);
             if (login != null) login.SetLoginPanelActive(true);
             auth.gameObject.SetActive(true);
@@ -312,15 +330,6 @@ namespace BlockPet.UI.Auth
             SetBusy(true);
             if (loginUIHandler != null) loginUIHandler.OnClickGoogle();
             else fb.SignInWithGoogle();
-        }
-
-        void OnGuest()
-        {
-            if (_busy) return;
-            var fb = FirebaseManager.Instance;
-            if (fb == null) { ShowMethodsError("系統還沒準備好，請稍後再試"); return; }
-            SetBusy(true);
-            fb.SignInAnonymously();
         }
 
         void OnSubmit()
@@ -741,30 +750,12 @@ namespace BlockPet.UI.Auth
 
         void BuildMethods()
         {
-            _methods = Place(_panel, "Methods", 0, 0, PanelW, 260);
+            _methods = Place(_panel, "Methods", 0, 0, PanelW, 176); // 三顆按鈕；訪客登入和「或」分隔線 2026-12-10 拿掉
             _methodButtons.Add(PillButton(_methods, 0, "用 Apple 帳號繼續", Hex(0x1C1C1C), Color.white, false, OnApple));
             _methodButtons.Add(GoogleButton(_methods, 62, OnGoogle));
             var email = PillButton(_methods, 124, "用 Email 註冊", Yellow, Ink, true, ToEmail);
             _emailCta = email.GetComponentInChildren<TMP_Text>();
             _methodButtons.Add(email);
-
-            var div = Place(_methods, "Divider", 0, 186, PanelW, 20);
-            float half = (PanelW - 30f) / 2f;
-            var l = Place(div, "L", 0, 9.5f, half, 1).gameObject.AddComponent<Image>();
-            var r = Place(div, "R", PanelW - half, 9.5f, half, 1).gameObject.AddComponent<Image>();
-            l.color = r.color = new Color(1, 1, 1, 0.5f);
-            l.raycastTarget = r.raycastTarget = false;
-            Label(div, half, 0, 30, 20, "或", 11, Color.white, TextAlignmentOptions.Center, onScene: true);
-
-            var guest = Place(_methods, "Guest", PanelW / 2f - 80f, 216, 160, 44);
-            var hit = guest.gameObject.AddComponent<Image>();
-            hit.color = new Color(1, 1, 1, 0);
-            Label(guest, 0, 0, 160, 44, "<u>先逛逛，不登入</u>", 13, Color.white, TextAlignmentOptions.Center, onScene: true);
-            var gb = guest.gameObject.AddComponent<Button>();
-            gb.targetGraphic = hit;
-            gb.transition = Selectable.Transition.None;
-            gb.onClick.AddListener(OnGuest);
-            _methodButtons.Add(gb);
         }
 
         Button PillButton(RectTransform parent, float y, string text, Color bg, Color fg, bool edge, UnityEngine.Events.UnityAction onClick)

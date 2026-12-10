@@ -19,7 +19,7 @@ namespace BlockPet.EditorTools.Pets
         const string BackgroundPath = "Assets/Art/Background/bg_aquarium.png";
         const string FishFolder = "Assets/Art/Background/AquariumFish/";
         const string GridPath = "Assets/Resources/Camp/CampGrid_aquarium.asset";
-        const string ForestGridPath = "Assets/Resources/Camp/CampGrid_forest.asset";
+        const string ForestGridPath = "Assets/Resources/Camp/CampGrid_meadow.asset"; // 對齊用：森林 2026-12-10 拿掉，大草地的對齊值和森林一樣
         static readonly string[] FishColors = { "blue", "orange", "pink", "purple", "red", "yellow" };
 
         /// <summary>

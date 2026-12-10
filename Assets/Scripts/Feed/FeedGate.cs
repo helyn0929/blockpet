@@ -23,7 +23,7 @@ namespace BlockPet.Feed
             var health = Object.FindObjectOfType<PetHealthManager>();
             if (health == null || EconomyRules.CanFeed(health.Hearts)) return true;
             var top = Object.FindObjectOfType<TopBarView>();
-            if (top != null && top.IsDead) top.ClickWantChip();
+            if (top != null && top.IsDead) top.RequestRevive();
             else ReviveDialog.Show(null, "寵物");
             return false;
         }

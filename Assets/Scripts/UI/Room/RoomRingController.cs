@@ -696,7 +696,7 @@ namespace BlockPet.UI.Room
                 if (!ok)
                 {
                     Debug.LogWarning("[RoomRing] JoinRoom failed: " + err);
-                    Toast("加入失敗，請再試一次");
+                    Toast(BlockPet.Onboarding.OnboardingRules.JoinErrorText(err));
                     return;
                 }
                 _joinPreview = null;
@@ -768,6 +768,18 @@ namespace BlockPet.UI.Room
                 _busy = false;
                 if (this == null) return;
                 if (meta == null) { JoinHint("找不到這個邀請碼", true); return; }
+                // 主角還是蛋的營地不能加入，停在輸入邀請碼（2026-12-10 新手導覽第三版定案，所有入口一樣）
+                if (meta.ownerUserId != fb.GetUserId() && !BlockPet.Onboarding.OnboardingRules.JoinAllowed(meta.egg))
+                {
+                    _busy = true;
+                    fb.GetNickname(meta.ownerUserId, owner =>
+                    {
+                        _busy = false;
+                        if (this == null) return;
+                        JoinHint(BlockPet.Onboarding.OnboardingRules.EggNotHatched(owner), true);
+                    });
+                    return;
+                }
                 _joinPreview = new Item
                 {
                     kind = Kind.Join,

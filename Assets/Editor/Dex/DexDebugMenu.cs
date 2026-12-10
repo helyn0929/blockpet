@@ -25,6 +25,9 @@ namespace BlockPet.EditorTools.Dex
         [MenuItem(Root + "記一筆：黑白牧羊犬（一般型）")]
         static void BowBowEvolved() => Record("bowbow", DexRules.Evolved);
 
+        [MenuItem(Root + "記一筆：小丑魚（隨機型）")]
+        static void FishRandom() => Record(DexRules.FishSeries, DexRules.Forms[Random.Range(0, DexRules.Forms.Length)].key);
+
         [MenuItem(Root + "記一筆：隨機系列、隨機型")]
         static void AnyRandom() => Record(DexRules.Series[Random.Range(0, DexRules.Series.Length)].id, DexRules.Forms[Random.Range(0, DexRules.Forms.Length)].key);
 
@@ -32,6 +35,7 @@ namespace BlockPet.EditorTools.Dex
         [MenuItem(Root + "記一筆：茶色牧羊犬（極致型）", true)]
         [MenuItem(Root + "記一筆：隕石牧羊犬（彩虹型）", true)]
         [MenuItem(Root + "記一筆：黑白牧羊犬（一般型）", true)]
+        [MenuItem(Root + "記一筆：小丑魚（隨機型）", true)]
         [MenuItem(Root + "記一筆：隨機系列、隨機型", true)]
         static bool CanRun() => Application.isPlaying && FirebaseManager.Instance != null && !string.IsNullOrEmpty(FirebaseManager.Instance.RoomId);
 

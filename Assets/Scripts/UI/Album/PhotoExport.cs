@@ -16,7 +16,7 @@ namespace BlockPet.UI.Album
     /// </summary>
     public static class PhotoExport
     {
-        const string Album = "BlockPet";
+        const string Album = "PicPals"; // 2026-12-10 改名；舊的「BlockPet」相簿 BlockPetPhotoLibrary.mm 照樣排除在手牌外
 
 #if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")]

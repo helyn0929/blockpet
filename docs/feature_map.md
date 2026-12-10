@@ -24,6 +24,20 @@
 - Scene：Feed.unity（LoginPanel）
 - 主要 Prefab：無（`AuthScreenController` 執行時建立；`LoginScreenController` 用 `Art/UI/Login_UI/LoginScreen.uxml`）
 - 主要腳本：`Scripts/FirebaseManager.cs`（Google／Apple／訪客登入）、`Scripts/LoginUIHandler.cs`（登入後流程、自動回上次的空間；開 App 自動登入時 LoginPanel 是關著的，由 `Scripts/UI/Navigation/PageManager.cs` 收登入事件後呼叫 `ResumeLastRoomOnLaunch`）、`Scripts/UI/Auth/AuthScreenController.cs`、`Scripts/LoginScreenController.cs`
+- 用 Apple 登入（iOS，2026-12-10 修）：AppleAuth 外掛拿 ID token（`FirebaseManager.RequestAppleToken`）→ 原生 `Plugins/iOS/BlockPetAppleFirebase.mm` 用 Firebase iOS SDK 的 Apple 專用憑證 `appleCredentialWithIDToken:rawNonce:fullName:` 登入（`Scripts/FirebaseManager.AppleSignIn.cs`）。不用 C# `OAuthProvider.GetCredential("apple.com", …, null)`：Firebase C++ SDK 把 null access token 送成空字串，伺服器回「Invalid OAuth response from apple.com」（firebase/firebase-cpp-sdk#1954，還沒修）
+- 用 Google 登入（iOS，2026-12-10）：官方 GoogleSignIn-iOS 10.1.0，跟 Firebase 一樣走 Swift Package（`Editor/Auth/GoogleSignInDependencies.xml`）；原生 `Plugins/iOS/BlockPetGoogleSignIn.mm`（帳號選擇、token、登入網址回呼走 Unity 的 AppDelegateListener）；C# `Scripts/FirebaseManager.GoogleSignIn.cs`（token → `GoogleAuthProvider` → Firebase 登入；同一個 Email 已有帳號且 Firebase 回 AccountExists 時，切到 Email 登入，原本方式登入成功後同一個 Email 就綁 Google；訪客綁 Google）；網址 scheme（`REVERSED_CLIENT_ID`）由 `Editor/iOSGoogleSignInPostBuild.cs` 每次 build 加進 Info.plist；按鈕 `AuthScreenController.GoogleButton`（Google 規範淺色版，標誌 `Resources/UI/Auth/google_g.png` 取自官方 signin-assets）。舊的 google-signin-unity 套件（`Assets/GoogleSignIn`、`Plugins/iOS/GoogleSignIn`、`GoogleSignInStub.mm`）iOS 已停用，只剩 Android 的 `GOOGLE_SIGN_IN` 路徑（沒開）
+
+### 新手導覽（2026-12-10，規格 `docs/design/blockpet-onboarding-spec.md` 第三版）
+- Scene：Feed.unity（執行時建立，不在場景裡；`OnboardingFlow` 自己的 Canvas，sortingOrder 30）
+- 主要 Prefab：無
+- 主要腳本：`Scripts/UI/Onboarding/OnboardingFlow.cs`（啟動、分流、存檔點、畫面容器和 UI 小工具）、`OnboardingFlow.Screens.cs`（① 開場 ② 綁帳號 ③ 名字頭像 ④ 開始方式 ⑤ 選蛋 ⑧ 寵物取名、J1 邀請碼、J2 營地預覽）、`OnboardingFlow.Tutorial.cs`（⑥ 拍照孵蛋 ⑦ 等孵化 ⑨⑩ 教學遮罩 ⑪ 撕示範拍立得 ⑫ 教學完成 ⑬ 邀請朋友）、`OnbAnim.cs`（小動畫、條款連結）、`OnboardingHooks.cs`（相機孵蛋照片的開關）
+- 純規則：`Scripts/Onboarding/OnboardingRules.cs`（`BlockPet.Onboarding` 組件；測試 `Tests/EditMode/OnboardingRulesTests.cs`）；進度資料層 `IOnboardingStore` ＋ `RtdbOnboardingStore`（`Users/{uid}/onboarding = { step, done, roomId }`，搬 Firestore 只換這個類別），讀寫在 `Scripts/FirebaseManager.Onboarding.cs`；做完的帳號在手機記 `PicPals.Onb.Done.{uid}`，之後開 App 不再讀
+- 登入串接：沒登入開 App → 開場（取代舊登入畫面）；登出 → 綁帳號（`LoginUIHandler.OnLoggedOut`），沒有訪客登入。登入後 `LoginUIHandler.RouteAfterLogin` → `OnboardingFlow.RouteAfterLogin`：做完導覽或沒紀錄但有營地 → 原本的路線（`RouteToRooms`）；其他 → 從存檔點繼續。Email 用 `AuthScreenController.OpenForOnboarding`（不問暱稱、返回回綁帳號）
+- 相機／孵化串接：⑥ 相機照片由 `CameraController.FeedPhoto` 問 `OnboardingHooks.TakeHatchPhoto()`：是孵蛋那張就存一份到相機膠卷（`FirebaseManager.SaveToCameraRoll` → `Plugins/iOS/BlockPetPhotoLibrary.mm` 的 `_BlockPet_SaveToCameraRoll`，不放 PicPals 相簿）、不啟動 `PhotoCooldown`（第三版定案，只有這一次）；不給相機 → 「從相簿選一張」（`FeedController.FeedWithPhoto`，同樣不啟動冷卻）；孵化照現有 `EggHatchFlow` → `HatchScreen`（`HatchScreen.OnboardingMode`：敲蛋提示 `OnboardingRules.TapHint`、按鈕「幫牠取名字」；`HatchScreen.OnClosed` → 寵物取名）
+- 教學遮罩：四塊暗色擋住洞以外的地方＋中間透明橢圓的洞，洞跟著 `HandController.Tutorial.cs` 的 `TutorialPetRect`（①）、`TutorialHandArea`／`TutorialRaisedRect`（②，舉起後指「餵給」）；① 等 `HandController.IsDealt`，② 等 `OnFeedRequested`
+- 範例照片（2026-12-10 使用者決定，規格沒寫）：`OnbDemoPhotos`（有美術放 `Resources/Onboarding/DemoPhotos/demo_0～4`，沒有就用程式畫的佔位圖）。⑥ 不給相機 → 「用範例照片孵蛋」或「從相簿選一張」，孵完先提醒開相機權限再取名；② 沒給相簿權限或相簿沒照片 → 手牌換成範例照片（`HandController.TutorialUseDemoPhotos`，教學結束收掉、不記成出過的牌），餵完沒給權限就提醒開相簿權限（`OnboardingRules.RemindPermission`）；提醒的「去設定打開」用 `PhotoLibrary.OpenSettings`
+- 通知權限：先不問，等之後一起做推播（2026-12-10 使用者決定）
+- 加入還是蛋的營地（第三版定案，所有入口）：`Rooms/{營地}/meta/egg`（建立時 true、開蛋時刪；舊營地由成員進營地時補，`FirebaseManager.SyncMetaEggFlag`）；`JoinRoom`、`GetRoomPreview`、轉盤「新增空間」輸入邀請碼都擋，顯示「這個營地的蛋還沒孵出來，等○○孵出來再加入吧」（建立的人自己不擋）
 
 ### 房間（空間）資料與選擇
 - Scene：Feed.unity（RoomPage）
@@ -183,7 +197,8 @@
 ### 圖鑑（設計文件 5.23）
 - Scene：無（執行時自動建立，sortingOrder 38）
 - 主要 Prefab：無；素材 `Assets/Resources/UI/DexSkin.asset`（由 `Assets/Editor/Dex/DexSkinBuilder.cs` 從 `Assets/Art/UI/Dex/Sprites/` 自動填）
-- 主要腳本：`Scripts/UI/Dex/DexScreen.cs`（主頁、詳細、還沒收到、圖鑑新增）、`Scripts/Economy/DexRules.cs`（系列與三種型目錄、牧羊犬系列三格名字 `FormName`／`FullName`、圖鑑規則、型的判斷 `TypeFor`）、`Scripts/FirebaseManager.cs`（`LoadRoomDex`、`RecordDex`：`Rooms/{room}/dex`）；入口 `Scripts/UI/TopBar/MenuToggle.cs` 的圖鑑按鈕
+- 主要腳本：`Scripts/UI/Dex/DexScreen.cs`（主頁、詳細、還沒收到、圖鑑新增）、`Scripts/Economy/DexRules.cs`（系列與三種型目錄、格子名字 `FormName`／`FullName`（2026-12-10 起牧羊犬也用型的名字：一般型、極致型、彩虹型，不寫茶色／隕石牧羊犬，保留驚喜）、圖鑑規則、型的判斷 `TypeFor`）
+- 系列（2026-12-10 使用者決定）：只有牧羊犬（`bowbow`）和小丑魚（`fish`，三格用型的名字，格子和剪影用魚的圖 `DexSeries.breed`）；貓咪、兔子、萬聖節先拿掉。孵出來／進化照品種記（`DexRules.SeriesForBreed`）；以前記在牧羊犬系列的魚，讀的時候照那隻寵物的品種歸到小丑魚（`DexRules.ShownSeries`，`FirebaseManager.ParseDex` 帶 `DexBreedMap`，資料不搬；沒記 pet 的舊紀錄留在牧羊犬）；魚進化時從牧羊犬系列那筆移到小丑魚系列（`RecordDex` 找所有系列）、`Scripts/FirebaseManager.cs`（`LoadRoomDex`、`RecordDex`：`Rooms/{room}/dex`）；入口 `Scripts/UI/TopBar/MenuToggle.cs` 的圖鑑按鈕
 - 測試用：Editor 選單 BlockPet/Debug/圖鑑（`Assets/Editor/Dex/DexDebugMenu.cs`）
 - 待接：進化系統（進化那一刻呼叫 `RecordDex`＋`DexScreen.ShowNew`）、收滿送蛋（抽蛋系統）、其他成員補看「圖鑑新增」；各外型寵物圖待美術（暫用 shiba.png 上色）
 

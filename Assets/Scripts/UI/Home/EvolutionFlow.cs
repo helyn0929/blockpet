@@ -51,6 +51,7 @@ namespace BlockPet.UI.Home
         // 畫面 B（圖鑑新增）等畫面 A 按「好」之後才顯示（設計文件 5.17 ④-2 第 4 點：一次只顯示一個畫面）
         FirebaseManager.DexRecordResult? _pendingDex;
         string _pendingDexType;
+        string _pendingDexSeries;
         string _pendingDexKey; // 營地＋進化時間：敲到一半換營地也留著，回來看完再跳（2026-12-06）
         EvoBarView _hookedBar;
         PageManager _pages;
@@ -189,11 +190,13 @@ namespace BlockPet.UI.Home
                 Play(rec);
                 if (!mine) return;
                 var entry = new DexEntry { evolvedAt = rec.at, days = days, palette = (int[])rec.palette.Clone() };
-                fb.RecordDex(DexRules.DefaultSeries, rec.type, entry, fb.MainPetId, r =>
+                var main = fb.PetView(fb.MainPetId);
+                string series = DexRules.SeriesForBreed(main != null ? main.breed : 0); // 狗記牧羊犬、魚記小丑魚（2026-12-10）
+                fb.RecordDex(series, rec.type, entry, fb.MainPetId, r =>
                 {
                     if (!r.isNewCell) return;
-                    if (_playing || FirebaseManager.Instance?.RoomId != room) { _pendingDex = r; _pendingDexType = rec.type; _pendingDexKey = room + "@" + rec.at; } // 等「好」
-                    else BlockPet.UI.Dex.DexScreen.ShowNew(DexRules.DefaultSeries, rec.type, r);
+                    if (_playing || FirebaseManager.Instance?.RoomId != room) { _pendingDex = r; _pendingDexType = rec.type; _pendingDexSeries = series; _pendingDexKey = room + "@" + rec.at; } // 等「好」
+                    else BlockPet.UI.Dex.DexScreen.ShowNew(series, rec.type, r);
                 });
             });
         }
@@ -290,9 +293,10 @@ namespace BlockPet.UI.Home
             // 圖鑑新增：同一個營地、同一次進化看完才跳；敲到一半離開就留著等回來
             if (seen && _pendingDex.HasValue && _rec != null && _pendingDexKey == _playRoom + "@" + _rec.at)
             {
-                BlockPet.UI.Dex.DexScreen.ShowNew(DexRules.DefaultSeries, _pendingDexType, _pendingDex.Value);
+                BlockPet.UI.Dex.DexScreen.ShowNew(_pendingDexSeries ?? DexRules.DefaultSeries, _pendingDexType, _pendingDex.Value);
                 _pendingDex = null;
                 _pendingDexType = null;
+                _pendingDexSeries = null;
                 _pendingDexKey = null;
             }
             if (seen && AIController.Instance != null) PetHop.Play(AIController.Instance.gameObject, 2);

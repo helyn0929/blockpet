@@ -31,10 +31,11 @@ extern "C" void _BlockPet_FetchRecentPhotos(const char* gameObjectName, int limi
         NSString* dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"blockpet_hand"];
         [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
 
-        // 遊戲自己存出去的圖（拍立得下載、收到的明信片下載，都放在「BlockPet」相簿）不能當手牌（明信片不能拿來餵寵物，5.21）
+        // 遊戲自己存出去的圖（拍立得下載、收到的明信片下載，放在「PicPals」相簿；2026-12-10 改名前是「BlockPet」相簿）不能當手牌（明信片不能拿來餵寵物，5.21）
+        // 新舊兩個相簿都排除，玩家改名前匯出的照片才不會變成手牌
         NSMutableSet* ownExports = [NSMutableSet set];
         PHFetchOptions* albumOpts = [[PHFetchOptions alloc] init];
-        albumOpts.predicate = [NSPredicate predicateWithFormat:@"title = %@", @"BlockPet"];
+        albumOpts.predicate = [NSPredicate predicateWithFormat:@"title IN %@", @[@"PicPals", @"BlockPet"]];
         PHFetchResult<PHAssetCollection*>* albums = [PHAssetCollection fetchAssetCollectionsWithType:PHAssetCollectionTypeAlbum subtype:PHAssetCollectionSubtypeAny options:albumOpts];
         for (PHAssetCollection* album in albums)
             for (PHAsset* a in [PHAsset fetchAssetsInAssetCollection:album options:nil]) [ownExports addObject:a.localIdentifier];
@@ -117,4 +118,19 @@ extern "C" void _BlockPet_RequestPhotoAuth(const char* gameObjectName)
         [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite handler:reply];
     else
         [PHPhotoLibrary requestAuthorization:reply];
+}
+
+// 新手導覽孵蛋那張照片存到相機膠卷（不放任何相簿：PicPals／BlockPet 相簿的照片不會變成手牌）。
+// 2026-12-10。App 自己存的照片在「部分照片」權限下也看得到，教學① 的手牌才有剛拍的這張。
+extern "C" void _BlockPet_SaveToCameraRoll(const char* path)
+{
+    NSString* file = [NSString stringWithUTF8String:path ?: ""];
+    if (file.length == 0) return;
+    NSURL* url = [NSURL fileURLWithPath:file];
+    [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
+        [PHAssetChangeRequest creationRequestForAssetFromImageAtFileURL:url];
+    } completionHandler:^(BOOL success, NSError* error) {
+        if (!success) NSLog(@"[Onboarding] 存相機膠卷失敗：%@", error);
+        [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
+    }];
 }

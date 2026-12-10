@@ -252,6 +252,7 @@ namespace BlockPet.Hand
                 _loadedOnce = true;
                 if (this == null) return;
                 Access = access;
+                if (KeepDemoHand(photos.Count)) return; // 新手導覽的範例照片：相簿還是沒照片就留著
 
                 var hand = new List<HandPhoto>();
                 foreach (var p in photos)
@@ -593,7 +594,7 @@ namespace BlockPet.Hand
             // 牌從手牌中間往上飛給寵物（寵物先留在原地等，吃完才放開）
             StartFlight(card.photo, card.texture);
 
-            MarkPlayed(card.photo.id);
+            if (!BlockPet.Onboarding.OnboardingRules.IsDemoPhoto(card.photo.id)) MarkPlayed(card.photo.id);
             _photoCards.Remove(card);
             card.texture = null;
             Destroy(card.rt.gameObject);
@@ -685,8 +686,11 @@ namespace BlockPet.Hand
 
             // 存進相簿：用較大的原圖（縮圖只有 thumbnailMaxSize）；SavePhoto 也會自動分享到營地
             Texture2D full = null;
-            try { full = NativeGallery.LoadImageAtPath(photo.path, AlbumPhotoMaxSize, false, false); }
-            catch (Exception e) { Debug.LogWarning("[HandController] 讀取原圖失敗，改存縮圖: " + e.Message); }
+            if (!string.IsNullOrEmpty(photo.path)) // 新手導覽的範例照片沒有檔案，直接存縮圖
+            {
+                try { full = NativeGallery.LoadImageAtPath(photo.path, AlbumPhotoMaxSize, false, false); }
+                catch (Exception e) { Debug.LogWarning("[HandController] 讀取原圖失敗，改存縮圖: " + e.Message); }
+            }
             if (SaveManager.Instance != null) SaveManager.Instance.SavePhoto(full != null ? full : thumb, vision.category, vision.confidence);
             if (full != null) Destroy(full);
 
@@ -841,6 +845,7 @@ namespace BlockPet.Hand
             backBtn.onClick.AddListener(PutBack);
 
             var feed = Place(_popup, "Feed", 98.8f, 187, 121.2f, 44);
+            _tutFeedButton = feed;
             Image feedImg;
             var yellow = Skin(s => s.buttonYellow);
             if (yellow != null)

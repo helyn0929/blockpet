@@ -27,6 +27,12 @@ namespace BlockPet.UI.Home
         /// <summary>開蛋畫面開著（首頁的餵食泡泡先不要冒出來）。</summary>
         public static bool IsOpen => _instance != null && _instance._open;
 
+        /// <summary>新手導覽：敲蛋提示「點蛋 20 下，把牠敲出來！還剩 N 下」、按鈕「幫牠取名字」（2026-12-10）。</summary>
+        public static bool OnboardingMode;
+
+        /// <summary>按下按鈕看完了（新手導覽接著去寵物取名）。</summary>
+        public static event System.Action OnClosed;
+
         public static void Show(int breed)
         {
             if (_instance == null)
@@ -41,7 +47,7 @@ namespace BlockPet.UI.Home
         RectTransform _root, _design, _eggRt, _petRt, _okRt, _shardL, _shardR;
         Image _egg, _pet, _flash;
         CanvasGroup _titleGroup, _nameGroup, _okGroup;
-        TMP_Text _name;
+        TMP_Text _name, _okText;
         TMP_FontAsset _font;
         bool _open;
         float _t;
@@ -90,6 +96,8 @@ namespace BlockPet.UI.Home
             _reveal.Shell.sprite = PetBreedArt.Egg();
             _reveal.Shell.enabled = _reveal.Shell.sprite != null;
             _name.text = PetBreeds.Name(breed);
+            _okText.text = OnboardingMode ? "幫牠取名字" : "好";
+            _reveal.HintFor = OnboardingMode ? BlockPet.Onboarding.OnboardingRules.TapHint : (System.Func<int, string>)null;
             _room = FirebaseManager.Instance != null ? FirebaseManager.Instance.RoomId : null;
             if (!string.IsNullOrEmpty(_room)) { PlayerPrefs.SetInt(PrefsPending + _room, breed); PlayerPrefs.Save(); }
             _t = 0f;
@@ -106,6 +114,7 @@ namespace BlockPet.UI.Home
         {
             if (!string.IsNullOrEmpty(_room)) { PlayerPrefs.DeleteKey(PrefsPending + _room); PlayerPrefs.Save(); }
             Hide();
+            OnClosed?.Invoke();
         }
 
         /// <summary>關掉但不算看過（換營地）：待開記錄留著，回到那個營地再出現。</summary>
@@ -236,7 +245,7 @@ namespace BlockPet.UI.Home
             UIShapes.AddRounded(Place(_okRt, "Edge", 0, 3, 200, 50).gameObject, YellowEdge, 15).raycastTarget = false;
             var fill = UIShapes.AddRounded(Place(_okRt, "Fill", 0, 0, 200, 50).gameObject, Yellow, 15);
             var okLabel = Place(_okRt, "Label", 0, 0, 200, 50);
-            Label(okLabel, "好", 16, Ink);
+            _okText = Label(okLabel, "好", 16, Ink);
             var b = _okRt.gameObject.AddComponent<Button>();
             b.targetGraphic = fill;
             b.onClick.AddListener(Close);

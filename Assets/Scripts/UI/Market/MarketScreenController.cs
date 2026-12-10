@@ -711,6 +711,13 @@ namespace BlockPet.UI.Market
 
         Sprite SpriteOf(MarketEntry e) => e == null ? null : SpriteByName(e.sprite);
 
+        /// <summary>商店圖（Art/UI/Market/Sprites 的檔名，例如 egg_forest）；場景裡沒有商店或沒這張回 null。新手導覽選蛋用。</summary>
+        public static Sprite FindSprite(string n)
+        {
+            var m = FindObjectOfType<MarketScreenController>(true);
+            return m != null ? m.SpriteByName(n) : null;
+        }
+
         Sprite SpriteByName(string n)
         {
             foreach (var s in sprites) if (s != null && s.name == n) return s;

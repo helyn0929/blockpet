@@ -10,7 +10,8 @@
         "BlockPet.Polaroid",
         "BlockPet.Outfit",
         "BlockPet.CampGrid",
-        "BlockPet.Data"
+        "BlockPet.Data",
+        "BlockPet.Onboarding"
     ],
     "includePlatforms": [
         "Editor"

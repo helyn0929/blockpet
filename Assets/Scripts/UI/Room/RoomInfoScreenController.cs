@@ -254,7 +254,7 @@ namespace BlockPet.UI.Room
         {
             if (string.IsNullOrEmpty(_roomId)) return;
             string pet = string.IsNullOrEmpty(_petName) ? "寵物" : _petName;
-            string text = $"來 BlockPet 和我一起養 {pet}！打開 App 到「新增空間」，輸入邀請碼：{_roomId}";
+            string text = $"來 PicPals 和我一起養 {pet}！打開 App 到「新增空間」，輸入邀請碼：{_roomId}";
             if (!ShareText.Send(text)) Toast("已複製邀請訊息，貼給朋友吧");
         }
 

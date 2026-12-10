@@ -39,6 +39,10 @@ namespace BlockPet.UI.Home
         /// <summary>敲了幾下。</summary>
         public int TapCount => _taps;
 
+        /// <summary>提示字跟著敲的次數變（新手導覽「點蛋 20 下…還剩 N 下」）；null＝固定的提示。</summary>
+        public Func<int, string> HintFor;
+        string _fixedHint;
+
         /// <summary>
         /// 建立。screen＝全螢幕那一層（收點擊）；design＝設計座標那一層（390 寬、上方中間為原點，y 往下是負的）；
         /// center／size＝殼的中心與大小；hint 在殼下方，再下面是 20 個進度小點。
@@ -94,6 +98,7 @@ namespace BlockPet.UI.Home
             _hint = hintRt.gameObject.AddComponent<TextMeshProUGUI>();
             if (font != null) _hint.font = font;
             _hint.text = hint;
+            _fixedHint = hint;
             _hint.fontSize = 15f;
             _hint.color = HintColor;
             _hint.alignment = TextAlignmentOptions.Center;
@@ -189,6 +194,7 @@ namespace BlockPet.UI.Home
             }
             for (int i = 0; i < _dots.Length; i++)
                 _dots[i].color = new Color(1f, 1f, 1f, i < _taps ? 1f : 0.3f);
+            _hint.text = HintFor != null ? HintFor(_taps) : _fixedHint;
         }
 
         void OnDestroy()

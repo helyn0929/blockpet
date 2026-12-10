@@ -29,6 +29,8 @@ namespace BlockPet.Feed
         public string seasonNote;
         /// <summary>這個系列三格自己的名字（照 DexRules.Forms 的順序：一般、極致、彩虹）；沒設就用型的名字。</summary>
         public string[] formNames;
+        /// <summary>格子上的寵物圖用哪個品種（PetBreeds；牧羊犬 0、小丑魚 2）。</summary>
+        public int breed;
     }
 
     /// <summary>圖鑑裡的一筆紀錄＝營地的一代寵物（進化那一刻記下）。</summary>
@@ -50,7 +52,7 @@ namespace BlockPet.Feed
 
     /// <summary>
     /// 圖鑑規則（設計文件 5.23；docs/dex/dex_spec.json）：營地共用一本、分系列、每系列 3 格（一般型、極致型、彩虹型，沒有稀有）、進化那一刻記。
-    /// 系列目前照設計稿先放 BowBow、貓咪、兔子、萬聖節（2026-11-05 定）；之後有正式品種時改這裡的清單。
+    /// 系列（2026-12-10 使用者決定）：只放現在有的品種——牧羊犬、小丑魚；貓咪、兔子、萬聖節先拿掉，之後有新品種再加。
     /// 獎勵數字在 <see cref="EconomyRules"/>。
     /// </summary>
     public static class DexRules
@@ -58,10 +60,22 @@ namespace BlockPet.Feed
         public const int CellsPerSeries = 3;
 
         /// <summary>
-        /// 現在的寵物都記在牧羊犬系列（id 還是 bowbow，舊紀錄不用搬；2026-12-06 改名），每個營地一開始就有這個系列。
-        /// 之後有品種系統時改成看營地養過哪些品種。
+        /// 牧羊犬系列（id 還是 bowbow，舊紀錄不用搬；2026-12-06 改名），每個營地一開始就有這個系列。
         /// </summary>
         public const string DefaultSeries = "bowbow";
+
+        /// <summary>小丑魚系列（2026-12-10）。以前魚也記在牧羊犬系列，讀的時候用 <see cref="ShownSeries"/> 歸到這裡（資料不搬）。</summary>
+        public const string FishSeries = "fish";
+
+        /// <summary>這個品種（PetBreeds）記在哪個系列：魚＝小丑魚系列，其他＝牧羊犬系列。</summary>
+        public static string SeriesForBreed(int breed) => PetBreeds.Kind(breed) == PetBreeds.Fish ? FishSeries : DefaultSeries;
+
+        /// <summary>
+        /// 一筆紀錄要顯示在哪個系列（2026-12-10 使用者決定）：存在牧羊犬系列、而且知道是哪個品種的寵物，就照品種放（舊的魚歸到小丑魚）；
+        /// 其他照存的系列。breed 傳 null＝不知道（舊紀錄沒有 pet、或那隻寵物不在了）。
+        /// </summary>
+        public static string ShownSeries(string storedSeries, int? breed) =>
+            storedSeries == DefaultSeries && breed.HasValue ? SeriesForBreed(breed.Value) : storedSeries;
 
         /// <summary>
         /// 每個系列都放 7 格剪影（2026-11-05 使用者決定，和設計文件 5.23 ②「還沒有的品種只放一格去商店抽蛋」不同）。
@@ -103,11 +117,10 @@ namespace BlockPet.Feed
 
         public static readonly DexSeries[] Series =
         {
-            new DexSeries { id = "bowbow",    name = "牧羊犬系列",  shortName = "牧羊犬", eggName = "小狗蛋", iconBg = "#FCE7A6", eggLine = "#F29A3A",
-                              formNames = new[] { "黑白牧羊犬", "茶色牧羊犬", "隕石牧羊犬" } }, // 2026-12-06 使用者決定
-            new DexSeries { id = "cat",       name = "貓咪系列",    shortName = "貓咪",   eggName = "貓咪蛋",    iconBg = "#F6E2F4", eggLine = "#D78AD0" },
-            new DexSeries { id = "rabbit",    name = "兔子系列",    shortName = "兔子",   eggName = "兔子蛋",    iconBg = "#E3EED9", eggLine = "#6FA45F" },
-            new DexSeries { id = "halloween", name = "萬聖節系列",  shortName = "萬聖節", eggName = "萬聖節蛋",  iconBg = "#FFE3C7", eggLine = "#E86B4F", seasonal = true, seasonNote = "10/15～11/15 才抽得到萬聖節蛋" },
+            // 2026-12-10 使用者決定：三格先用型的名字（一般型、極致型、彩虹型），不寫黑白／茶色／隕石牧羊犬，點剪影才不會先知道長相（之後再想）
+            new DexSeries { id = DefaultSeries, name = "牧羊犬系列", shortName = "牧羊犬", eggName = "小狗蛋", iconBg = "#FCE7A6", eggLine = "#F29A3A", breed = 0 },
+            // 2026-12-10 使用者決定：三格用型的名字（一般型、極致型、彩虹型）；剪影用魚的圖
+            new DexSeries { id = FishSeries,    name = "小丑魚系列", shortName = "小丑魚", eggName = "星空蛋", iconBg = "#DDEFF7", eggLine = "#4A9CC9", breed = 2 },
         };
 
         /// <summary>孵出來記在哪一格（2026-12-07：沒有幼年，沒進化的就是一般型）。</summary>
@@ -133,7 +146,7 @@ namespace BlockPet.Feed
             return Forms[i].name;
         }
 
-        /// <summary>詳細的標題：有自己名字的系列只寫名字（「黑白牧羊犬」），其他是「型 系列」（「彩虹型 貓咪」）。</summary>
+        /// <summary>詳細的標題：有自己名字的系列只寫名字，其他是「型 系列」（「彩虹型 牧羊犬」）。</summary>
         public static string FullName(DexSeries s, string key)
         {
             int i = FormIndex(key);

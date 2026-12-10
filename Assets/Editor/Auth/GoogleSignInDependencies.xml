@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<dependencies>
+  <!-- 用 Google 登入（iOS，2026-12-10）：Google 官方 GoogleSignIn-iOS SDK，由 External Dependency Manager 加進 Xcode。
+       跟 Firebase 一樣走 Swift Package Manager（Firebase 12.14.0 也是），共用的 GTMSessionFetcher、GoogleUtilities、AppCheckCore
+       只會有一份；以前用 CocoaPods 裝舊版 GoogleSignIn 5.x 會跟 Firebase 衝突（見 Assets/GoogleSignIn/Editor/GoogleSignInDependencies.xml）。
+       原生橋接：Assets/Plugins/iOS/BlockPetGoogleSignIn.mm。
+       10.1.0 需要 iOS 15（專案最低版本 15.0），相依版本範圍和 Firebase 12.14.0 重疊（2026-12-10 對過兩邊的 Package.swift）。 -->
+  <remoteSwiftPackage url="https://github.com/google/GoogleSignIn-iOS.git" version="10.1.0">
+    <swiftPackage name="GoogleSignIn" replacesPod="GoogleSignIn"/>
+  </remoteSwiftPackage>
+  <iosPods>
+    <iosPod name="GoogleSignIn" version="10.1.0" minTargetSdk="15.0">
+    </iosPod>
+  </iosPods>
+</dependencies>

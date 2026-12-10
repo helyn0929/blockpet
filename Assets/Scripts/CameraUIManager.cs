@@ -241,6 +241,12 @@ public class CameraUIManager : MonoBehaviour
         UpdateCameraSwitchSprite();
     }
 
+    /// <summary>新手導覽「從相簿選一張」時先關掉相機。</summary>
+    public void CloseCamera()
+    {
+        if (mode != UIMode.Home) ExitCameraMode();
+    }
+
     void ExitCameraMode()
     {
         if (cameraController != null)

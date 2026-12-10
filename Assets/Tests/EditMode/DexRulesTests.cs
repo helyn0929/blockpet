@@ -102,22 +102,50 @@ namespace BlockPet.Tests
         public void 收滿三格()
         {
             var book = new DexBook();
-            for (int i = 0; i < DexRules.Forms.Length; i++) book.Add("cat", DexRules.Forms[i].key, E(i + 1));
-            Assert.IsTrue(book.IsComplete("cat"));
+            for (int i = 0; i < DexRules.Forms.Length; i++) book.Add("fish", DexRules.Forms[i].key, E(i + 1));
+            Assert.IsTrue(book.IsComplete("fish"));
             Assert.AreEqual(3, book.TotalGot());
             Assert.IsFalse(book.IsComplete("bowbow"));
         }
 
         [Test]
-        public void 營地有的品種排前面_其他照目錄順序()
+        public void 圖鑑只有牧羊犬和小丑魚()
         {
-            var book = new DexBook();
-            book.Add("rabbit", DexRules.Extreme, E(1));
-            var order = book.OrderedSeries();
+            var order = new DexBook().OrderedSeries();
+            Assert.AreEqual(2, order.Count);
             Assert.AreEqual("bowbow", order[0].id);
-            Assert.AreEqual("rabbit", order[1].id);
-            Assert.AreEqual("cat", order[2].id);
-            Assert.AreEqual("halloween", order[3].id);
+            Assert.AreEqual("fish", order[1].id);
+            Assert.IsNull(DexRules.FindSeries("cat"));
+            Assert.IsNull(DexRules.FindSeries("rabbit"));
+            Assert.IsNull(DexRules.FindSeries("halloween"));
+        }
+
+        [Test]
+        public void 小丑魚系列_用型的名字_用魚的圖()
+        {
+            var fish = DexRules.FindSeries(DexRules.FishSeries);
+            Assert.AreEqual("小丑魚系列", fish.name);
+            Assert.AreEqual("一般型", DexRules.FormName(fish, DexRules.Evolved));
+            Assert.AreEqual("彩虹型 小丑魚", DexRules.FullName(fish, DexRules.Rainbow));
+            Assert.AreEqual(PetBreeds.Fish, PetBreeds.Kind(fish.breed));
+            Assert.AreEqual(PetBreeds.Dog, PetBreeds.Kind(DexRules.FindSeries(DexRules.DefaultSeries).breed));
+        }
+
+        [Test]
+        public void 品種記在哪個系列()
+        {
+            Assert.AreEqual("bowbow", DexRules.SeriesForBreed(0));
+            Assert.AreEqual("bowbow", DexRules.SeriesForBreed(1));
+            Assert.AreEqual("fish", DexRules.SeriesForBreed(2));
+        }
+
+        [Test]
+        public void 舊的魚紀錄顯示在小丑魚系列()
+        {
+            Assert.AreEqual("fish", DexRules.ShownSeries("bowbow", 2), "記在牧羊犬的魚");
+            Assert.AreEqual("bowbow", DexRules.ShownSeries("bowbow", 0));
+            Assert.AreEqual("bowbow", DexRules.ShownSeries("bowbow", null), "不知道是哪隻就照存的");
+            Assert.AreEqual("fish", DexRules.ShownSeries("fish", null));
         }
 
         [Test]
@@ -127,37 +155,38 @@ namespace BlockPet.Tests
             var book = new DexBook();
             Assert.IsTrue(book.Owns("bowbow"));
             Assert.AreEqual(0, book.Got("bowbow"));
-            Assert.IsFalse(book.Owns("cat"));
-            book.Add("cat", DexRules.Evolved, E(1));
-            Assert.IsTrue(book.Owns("cat"));
+            Assert.IsFalse(book.Owns("fish"));
+            book.Add("fish", DexRules.Evolved, E(1));
+            Assert.IsTrue(book.Owns("fish"));
         }
 
         [Test]
-        public void 牧羊犬系列三格的名字()
+        public void 牧羊犬系列三格用型的名字()
         {
             var dog = DexRules.FindSeries(DexRules.DefaultSeries);
             Assert.AreEqual("牧羊犬系列", dog.name);
             Assert.AreEqual("小狗蛋", dog.eggName);
-            Assert.AreEqual("黑白牧羊犬", DexRules.FormName(dog, DexRules.Evolved));
-            Assert.AreEqual("茶色牧羊犬", DexRules.FormName(dog, DexRules.Extreme));
-            Assert.AreEqual("隕石牧羊犬", DexRules.FormName(dog, DexRules.Rainbow));
-            Assert.AreEqual("彩虹型", DexRules.FormName(DexRules.FindSeries("cat"), DexRules.Rainbow), "沒有自己名字的系列用型的名字");
+            Assert.AreEqual("一般型", DexRules.FormName(dog, DexRules.Evolved));
+            Assert.AreEqual("極致型", DexRules.FormName(dog, DexRules.Extreme));
+            Assert.AreEqual("彩虹型", DexRules.FormName(dog, DexRules.Rainbow));
             Assert.AreEqual("", DexRules.FormName(dog, "unknown"));
-            Assert.AreEqual("黑白牧羊犬", DexRules.FullName(dog, DexRules.Evolved), "詳細標題不再接系列名");
-            Assert.AreEqual("彩虹型 貓咪", DexRules.FullName(DexRules.FindSeries("cat"), DexRules.Rainbow));
+            Assert.AreEqual("極致型 牧羊犬", DexRules.FullName(dog, DexRules.Extreme));
+            var named = new DexSeries { shortName = "X", formNames = new[] { "甲", "乙", "丙" } };
+            Assert.AreEqual("乙", DexRules.FormName(named, DexRules.Extreme), "有自己名字的系列還是用自己的名字");
+            Assert.AreEqual("乙", DexRules.FullName(named, DexRules.Extreme));
         }
 
         [Test]
         public void 系列說明()
         {
             var bow = DexRules.FindSeries("bowbow");
-            var rabbit = DexRules.FindSeries("rabbit");
-            var halloween = DexRules.FindSeries("halloween");
+            var fish = DexRules.FindSeries("fish");
+            var halloween = new DexSeries { shortName = "萬聖節", eggName = "萬聖節蛋", seasonal = true, seasonNote = "10/15～11/15 才抽得到萬聖節蛋" };
             Assert.AreEqual("收滿 3 格送免費抽一次寵物蛋", DexRules.Note(bow, true, false));
             Assert.AreEqual("收滿了！已經送過免費抽一次寵物蛋", DexRules.Note(bow, true, true));
-            Assert.AreEqual("還沒有兔子：抽寵物蛋有機會抽到", DexRules.Note(rabbit, false, false));
+            Assert.AreEqual("還沒有小丑魚：抽寵物蛋有機會抽到", DexRules.Note(fish, false, false));
             Assert.AreEqual("10/15～11/15 才抽得到萬聖節蛋", DexRules.Note(halloween, false, false));
-            Assert.AreEqual("去商店抽寵物蛋", DexRules.ShopCta(rabbit));
+            Assert.AreEqual("去商店抽寵物蛋", DexRules.ShopCta(fish));
             Assert.AreEqual("去商店抽萬聖節蛋", DexRules.ShopCta(halloween));
         }
 

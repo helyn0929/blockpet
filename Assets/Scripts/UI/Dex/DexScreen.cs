@@ -418,7 +418,7 @@ namespace BlockPet.UI.Dex
 
         float BuildSeriesCard(DexSeries s, float top)
         {
-            bool owned = _book.Owns(s.id); // 營地有這個品種（現在的寵物都算 BowBow）：系列說明用
+            bool owned = _book.Owns(s.id); // 營地有這個品種：系列說明用
             bool hasAny = owned || DexRules.ShowCellsForAllSeries; // 放 7 格（目前每個系列都放）
             int got = _book.Got(s.id);
             int rows = (DexRules.Forms.Length + Cols - 1) / Cols;
@@ -505,7 +505,7 @@ namespace BlockPet.UI.Dex
             // 寵物 66 × 57、名字在下方（沒收到時位置一樣，只是不寫名字，格子才對得齊）
             const float nameTop = 84f;
             var pet = Place(rt, "Pet", (CellW - 66f) / 2f, nameTop - 4f - 57f, 66, 57);
-            PetImage(pet, f.key, !has);
+            PetImage(pet, s, f.key, !has);
 
             if (has)
             {
@@ -563,13 +563,13 @@ namespace BlockPet.UI.Dex
             });
         }
 
-        void PetImage(RectTransform rt, string formKey, bool silhouette)
+        void PetImage(RectTransform rt, DexSeries s, string formKey, bool silhouette)
         {
             var img = rt.gameObject.AddComponent<Image>();
             img.raycastTarget = false;
             img.preserveAspect = true;
-            // 每格用牧羊犬那一型的圖（一般＝黑、極致＝茶、彩虹＝花，2026-12-06）；缺圖才用舊做法（同一張圖改色）
-            var look = BlockPet.UI.PetBreedArt.ForLook(0, formKey);
+            // 每格用這個系列品種那一型的圖（牧羊犬：一般＝黑、極致＝茶、彩虹＝花，2026-12-06；小丑魚用魚的圖和剪影，2026-12-10）；缺圖才用舊做法（同一張圖改色）
+            var look = BlockPet.UI.PetBreedArt.ForLook(s != null ? s.breed : 0, formKey);
             img.sprite = look != null ? look : BlockPet.UI.PetBreedArt.Or(_skin != null ? _skin.petPlaceholder : null);
             if (img.sprite == null) { img.enabled = false; return; }
             if (look != null) { img.color = silhouette ? Silhouette : Color.white; return; }
@@ -659,7 +659,7 @@ namespace BlockPet.UI.Dex
             }
             // 寵物腳下的陰影 2026-12-07 使用者決定全部拿掉
             _detailPet = Place(hero, "Pet", 97, 26, 160, 148);
-            PetImage(_detailPet, f.key, false);
+            PetImage(_detailPet, s, f.key, false);
 
             if (multi)
             {
@@ -1016,7 +1016,7 @@ namespace BlockPet.UI.Dex
 
             float y = 20f;
             var pet = Place(_popCard, "Pet", (W - 120f) / 2f, y, 120, 104);
-            PetImage(pet, f.key, true);
+            PetImage(pet, s, f.key, true);
             y += 104f + 4f;
             Label(_popCard, 18, y, Inner, 17, "還沒收到", 12, Brown, TextAlignmentOptions.Center);
             y += 17f + 2f;
@@ -1111,7 +1111,7 @@ namespace BlockPet.UI.Dex
             pop.Add(tag);
 
             var pet = Centered(_newDesign, "Pet", 192, 220, 196);
-            PetImage(pet, f.key, false);
+            PetImage(pet, s, f.key, false);
             pop.Add(pet);
 
             Label(_newDesign, 0, 422, DesignW, 18, $"{s.name}・第 {r.got} 格", 13, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.Center);

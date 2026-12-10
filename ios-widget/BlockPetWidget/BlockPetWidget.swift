@@ -523,7 +523,7 @@ struct BlockPetWidget: Widget {
         StaticConfiguration(kind: kind, provider: PetProvider()) { entry in
             BlockPetWidgetView(entry: entry)
         }
-        .configurationDisplayName("BlockPet")
+        .configurationDisplayName("PicPals")
         .description("在桌面看看你的寵物和營地。")
         .supportedFamilies(BlockPetWidget.families)
     }
@@ -538,7 +538,7 @@ struct BlockPetRoomWidget: Widget {
         AppIntentConfiguration(kind: kind, intent: SelectRoomIntent.self, provider: RoomPetProvider()) { entry in
             BlockPetWidgetView(entry: entry)
         }
-        .configurationDisplayName("BlockPet")
+        .configurationDisplayName("PicPals")
         .description("在桌面看看你的寵物和營地。長按「編輯小工具」可以選營地。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }

@@ -6,8 +6,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-#if (UNITY_ANDROID || UNITY_IOS) && GOOGLE_SIGN_IN
-using Google;
+#if UNITY_ANDROID && GOOGLE_SIGN_IN
+using Google; // 舊的 google-signin-unity 套件，只剩 Android 用（iOS 改用 FirebaseManager.GoogleSignIn.cs）
 #endif
 #if UNITY_IOS
 using AppleAuth;
@@ -247,6 +247,7 @@ public partial class FirebaseManager : MonoBehaviour
         PlayerPrefs.SetInt(PrefsUserSignedOut, 1);
         PlayerPrefs.Save();
         auth?.SignOut();
+        SignOutGoogleNative(); // 下次 Google 登入再讓玩家選帳號
         _loginNotified = false;
         lock (_mainThreadQueue) { _mainThreadQueue.Enqueue(() => OnLogout?.Invoke()); }
     }
@@ -317,7 +318,9 @@ public partial class FirebaseManager : MonoBehaviour
 
     public void SignInWithGoogle()
     {
-#if (UNITY_ANDROID || UNITY_IOS) && GOOGLE_SIGN_IN
+#if UNITY_IOS && !UNITY_EDITOR
+        SignInWithGoogleNative(); // 2026-12-10：iOS 用官方 GoogleSignIn-iOS SDK（FirebaseManager.GoogleSignIn.cs）
+#elif UNITY_ANDROID && GOOGLE_SIGN_IN
         if (auth == null)
         {
             lock (_mainThreadQueue) { _mainThreadQueue.Enqueue(() => OnLoginSuccess?.Invoke(false)); }
@@ -336,7 +339,7 @@ public partial class FirebaseManager : MonoBehaviour
 #endif
     }
 
-#if (UNITY_ANDROID || UNITY_IOS) && GOOGLE_SIGN_IN
+#if UNITY_ANDROID && GOOGLE_SIGN_IN
     void OnGoogleSignInFinished(Task<GoogleSignInUser> task)
     {
         if ((task.IsCanceled || task.IsFaulted) && _googleLinkDone != null)
@@ -395,30 +398,33 @@ public partial class FirebaseManager : MonoBehaviour
 
     public void SignInWithApple()
     {
-        RequestAppleCredential(
-            firebaseCredential =>
+        RequestAppleToken(
+            (idToken, rawNonce) => AppleToFirebase(idToken, rawNonce, false, (ok, err) =>
             {
-                auth.SignInWithCredentialAsync(firebaseCredential).ContinueWith(task =>
-                {
-                    lock (_mainThreadQueue)
-                    {
-                        _mainThreadQueue.Enqueue(() =>
-                        {
-                            bool success = task.IsCompleted && !task.IsFaulted && !task.IsCanceled;
-                            OnLoginSuccess?.Invoke(success);
-                        });
-                    }
-                });
-            },
+                if (ok) Debug.Log("[Apple/Firebase] Sign-in completed successfully.");
+                else Debug.LogError("[Apple/Firebase] Sign-in failed: " + err);
+                if (ok) LinkPendingGoogle(); // 用 Google 登入時說這個 Email 已經有帳號：同一個 Email 就把 Google 綁上去
+                OnLoginSuccess?.Invoke(ok);
+            }),
             () => { lock (_mainThreadQueue) { _mainThreadQueue.Enqueue(() => OnLoginSuccess?.Invoke(false)); } });
     }
 
-    /// <summary>跑一次「用 Apple 登入」取得 Firebase 憑證（登入與訪客綁定共用）。失敗時 onFail 在背景執行緒。</summary>
-    void RequestAppleCredential(Action<Credential> onCredential, Action onFail)
+    /// <summary>
+    /// 跑一次「用 Apple 登入」，拿 Apple 的 ID token 和原始 nonce（登入與綁定共用；換成 Firebase 登入在 FirebaseManager.AppleSignIn.cs）。
+    /// 傳給 Apple 的是 nonce 的 SHA-256，Firebase 要原始的。onFail 可能在背景執行緒。
+    /// </summary>
+    void RequestAppleToken(Action<string, string> onToken, Action onFail)
     {
 #if UNITY_IOS
-        if (_appleAuthManager == null || auth == null)
+        if (_appleAuthManager == null)
         {
+            Debug.LogError("[Apple] Apple Auth manager is unavailable on this device.");
+            onFail();
+            return;
+        }
+        if (auth == null)
+        {
+            Debug.LogError("[Apple/Firebase] Firebase Auth is not initialized.");
             onFail();
             return;
         }
@@ -435,12 +441,19 @@ public partial class FirebaseManager : MonoBehaviour
                 var appleCredential = credential as IAppleIDCredential;
                 if (appleCredential == null)
                 {
+                    Debug.LogError("[Apple] Authorization returned an unsupported credential.");
+                    onFail();
+                    return;
+                }
+                if (appleCredential.IdentityToken == null || appleCredential.IdentityToken.Length == 0)
+                {
+                    Debug.LogError("[Apple] Authorization returned an empty identity token.");
                     onFail();
                     return;
                 }
 
                 string identityToken = System.Text.Encoding.UTF8.GetString(appleCredential.IdentityToken);
-                onCredential(OAuthProvider.GetCredential("apple.com", identityToken, rawNonce, null));
+                onToken(identityToken, rawNonce);
             },
             error =>
             {
@@ -485,6 +498,7 @@ public partial class FirebaseManager : MonoBehaviour
             {
                 _mainThreadQueue.Enqueue(() => {
                     bool success = task.IsCompleted && !task.IsFaulted && !task.IsCanceled;
+                    if (success) LinkPendingGoogle(); // 剛剛用 Google 登入時說這個 Email 已經有帳號：同一個 Email 就把 Google 綁上去
                     OnLoginSuccess?.Invoke(success);
                     if (success)
                     {
@@ -594,15 +608,17 @@ public partial class FirebaseManager : MonoBehaviour
     /// <summary>訪客綁定 Apple 帳號。callback 在主執行緒。</summary>
     public void LinkWithApple(Action<bool, string> done)
     {
-        RequestAppleCredential(
-            cred => LinkCredential(cred, done),
+        RequestAppleToken(
+            (idToken, rawNonce) => AppleToFirebase(idToken, rawNonce, true, done),
             () => { lock (_mainThreadQueue) { _mainThreadQueue.Enqueue(() => done?.Invoke(false, "Apple 登入沒有完成")); } });
     }
 
     /// <summary>訪客綁定 Google 帳號（這個版本沒有 Google 登入時直接回傳失敗）。callback 在主執行緒。</summary>
     public void LinkWithGoogle(Action<bool, string> done)
     {
-#if (UNITY_ANDROID || UNITY_IOS) && GOOGLE_SIGN_IN
+#if UNITY_IOS && !UNITY_EDITOR
+        LinkWithGoogleNative(done);
+#elif UNITY_ANDROID && GOOGLE_SIGN_IN
         if (auth == null) { done?.Invoke(false, "系統還沒準備好"); return; }
         _googleLinkDone = done;
         GoogleSignIn.Configuration = new GoogleSignInConfiguration { WebClientId = GoogleWebClientId, RequestIdToken = true };
@@ -612,7 +628,7 @@ public partial class FirebaseManager : MonoBehaviour
 #endif
     }
 
-#if (UNITY_ANDROID || UNITY_IOS) && GOOGLE_SIGN_IN
+#if UNITY_ANDROID && GOOGLE_SIGN_IN
     Action<bool, string> _googleLinkDone;
 #endif
 
@@ -664,9 +680,11 @@ public partial class FirebaseManager : MonoBehaviour
         });
     }
 
-    /// <summary>這個版本有沒有 Google 登入（iOS 目前因與 Firebase 12 衝突而關閉，見 GOOGLE_SIGN_IN）。</summary>
+    /// <summary>這個版本有沒有 Google 登入（iOS 實機：官方 SDK，2026-12-10；Android 要開 GOOGLE_SIGN_IN；Editor 沒有）。</summary>
     public static bool GoogleSignInAvailable =>
-#if (UNITY_ANDROID || UNITY_IOS) && GOOGLE_SIGN_IN
+#if UNITY_IOS && !UNITY_EDITOR
+        NativeGoogleAvailable;
+#elif UNITY_ANDROID && GOOGLE_SIGN_IN
         true;
 #else
         false;
@@ -747,6 +765,8 @@ public partial class FirebaseManager : MonoBehaviour
         public string lastActiveAt;
         /// <summary>營地代碼（藍色 6 碼，設計文件 5.15 ③-2）：只用來加營地好友、當旅行地圖的種子；和邀請碼（空間 id）分開。舊空間沒有，進空間時補上。</summary>
         public string campCode;
+        /// <summary>主角還是蛋（新空間寫 true、開蛋後刪掉；還不是成員的人只讀得到 meta，用來擋加入，2026-12-10 新手導覽第三版）。</summary>
+        public bool egg;
     }
 
     [Serializable]
@@ -832,6 +852,7 @@ public partial class FirebaseManager : MonoBehaviour
             ownerUserId = auth.CurrentUser.UserId,
             createdAt = DateTime.UtcNow.ToString("o"),
             lastActiveAt = DateTime.UtcNow.ToString("o"),
+            egg = true,
         };
 
         var initPet = new RoomPetState
@@ -912,7 +933,17 @@ public partial class FirebaseManager : MonoBehaviour
         {
             if (t.IsFaulted || t.IsCanceled || t.Result == null || !t.Result.Exists)
             {
-                lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => done?.Invoke(false, "room not found"));
+                lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => done?.Invoke(false, BlockPet.Onboarding.OnboardingRules.JoinErrNotFound));
+                return;
+            }
+            // 主角還是蛋的營地不能加入（所有加入的入口都走這裡；2026-12-10 新手導覽第三版定案）
+            RoomMeta joinMeta = null;
+            try { joinMeta = JsonUtility.FromJson<RoomMeta>(t.Result.GetRawJsonValue()); } catch { }
+            if (joinMeta != null && joinMeta.ownerUserId != auth.CurrentUser?.UserId
+                && !BlockPet.Onboarding.OnboardingRules.JoinAllowed(joinMeta.egg))
+            {
+                OnMain(() => GetNickname(joinMeta.ownerUserId, owner =>
+                    done?.Invoke(false, BlockPet.Onboarding.OnboardingRules.JoinEggError(owner))));
                 return;
             }
             var roomRoot = dbRef.Child("Rooms").Child(id);
@@ -1344,9 +1375,10 @@ public partial class FirebaseManager : MonoBehaviour
     public void LoadRoomDex(Action<BlockPet.Feed.DexBook> done)
     {
         if (dbRef == null || auth?.CurrentUser == null || string.IsNullOrEmpty(_roomId)) { done?.Invoke(new BlockPet.Feed.DexBook()); return; }
+        var breeds = DexBreedMap();
         RoomRoot().Child("dex").GetOnceAsync().ContinueWith(t =>
         {
-            var book = t.IsCompleted && !t.IsFaulted && !t.IsCanceled && t.Result != null ? ParseDex(t.Result.Value) : new BlockPet.Feed.DexBook();
+            var book = t.IsCompleted && !t.IsFaulted && !t.IsCanceled && t.Result != null ? ParseDex(t.Result.Value, breeds) : new BlockPet.Feed.DexBook();
             if (t.IsFaulted) Debug.LogWarning("[FirebaseManager] LoadRoomDex failed: " + t.Exception?.GetBaseException()?.Message);
             lock (_mainThreadQueue) _mainThreadQueue.Enqueue(() => done?.Invoke(book));
         });
@@ -1373,30 +1405,38 @@ public partial class FirebaseManager : MonoBehaviour
             return;
         }
         var result = new DexRecordResult();
+        var breeds = DexBreedMap();
         RoomRoot().Child("dex").RunTransaction(mutable =>
         {
             var root = mutable.Value as Dictionary<string, object> ?? new Dictionary<string, object>();
-            var book = ParseDex(root);
+            var book = ParseDex(root, breeds);
             var r = new DexRecordResult { ok = true, isNewCell = book.IsNewCell(seriesId, formKey) };
             r.gen = entry.gen > 0 ? entry.gen : book.TotalEntries() + 1;
 
             if (!(root.TryGetValue(seriesId, out var so) && so is Dictionary<string, object> series)) root[seriesId] = series = new Dictionary<string, object>();
-            // 這隻寵物孵化時記的那筆（2026-12-07）：拿掉（移格子）或在原格更新
-            string oldForm = null, oldKey = null;
+            // 這隻寵物孵化時記的那筆（2026-12-07）：拿掉（移格子）或在原格更新。
+            // 每個系列都找（2026-12-10：以前的魚記在牧羊犬系列，現在進化記到小丑魚系列，要從舊的系列移過來）
+            string oldSeries = null, oldForm = null, oldKey = null;
             if (!string.IsNullOrEmpty(petId))
-                foreach (var f in series)
-                    if (f.Value is Dictionary<string, object> fd)
-                        foreach (var e in fd)
-                            if (e.Value is Dictionary<string, object> ed && ed.TryGetValue("pet", out var pv) && pv?.ToString() == petId)
-                            {
-                                oldForm = f.Key; oldKey = e.Key;
-                                r.gen = Math.Max(1, (int)ReadLong(ed, "gen"));
-                            }
-            if (oldForm != null && series[oldForm] is Dictionary<string, object> oldDict)
+                foreach (var sv in root)
+                    if (sv.Value is Dictionary<string, object> sd)
+                        foreach (var f in sd)
+                            if (f.Value is Dictionary<string, object> fd)
+                                foreach (var e in fd)
+                                    if (e.Value is Dictionary<string, object> ed && ed.TryGetValue("pet", out var pv) && pv?.ToString() == petId)
+                                    {
+                                        oldSeries = sv.Key; oldForm = f.Key; oldKey = e.Key;
+                                        r.gen = Math.Max(1, (int)ReadLong(ed, "gen"));
+                                    }
+            bool sameCell = false;
+            if (oldForm != null && root[oldSeries] is Dictionary<string, object> oldSd && oldSd[oldForm] is Dictionary<string, object> oldDict)
             {
                 oldDict.Remove(oldKey);
-                if (BlockPet.Feed.DexRules.EvolveMovesRecord(oldForm, formKey)) { if (oldDict.Count == 0) series.Remove(oldForm); }
-                else r.isNewCell = false; // 留在原格：不是新的一格
+                if (oldDict.Count == 0) oldSd.Remove(oldForm);
+                if (oldSd.Count == 0 && oldSeries != seriesId) root.Remove(oldSeries);
+                // 留在原格（同一型）：不是新的一格，key 不變
+                sameCell = !BlockPet.Feed.DexRules.EvolveMovesRecord(oldForm, formKey);
+                if (sameCell) r.isNewCell = false;
             }
             if (!(series.TryGetValue(formKey, out var fo) && fo is Dictionary<string, object> form)) series[formKey] = form = new Dictionary<string, object>();
             long at = entry.evolvedAt > 0 ? entry.evolvedAt : ServerNowMs;
@@ -1408,8 +1448,8 @@ public partial class FirebaseManager : MonoBehaviour
                 { "pal", string.Join(",", entry.palette ?? new int[5]) },
             };
             if (!string.IsNullOrEmpty(petId)) rec["pet"] = petId;
-            form[oldKey != null && !BlockPet.Feed.DexRules.EvolveMovesRecord(oldForm, formKey) ? oldKey : "g" + r.gen + "_" + at] = rec;
-            book = ParseDex(root);
+            form[sameCell ? oldKey : "g" + r.gen + "_" + at] = rec;
+            book = ParseDex(root, breeds);
             r.got = book.Got(seriesId);
             r.seriesComplete = r.isNewCell && book.IsComplete(seriesId);
             result = r;
@@ -1437,7 +1477,7 @@ public partial class FirebaseManager : MonoBehaviour
     public void RecordDexHatch(string petId, int breed, long bornAt)
     {
         if (dbRef == null || string.IsNullOrEmpty(_roomId) || string.IsNullOrEmpty(petId)) return;
-        string seriesId = BlockPet.Feed.DexRules.DefaultSeries; // 品種系列還沒做，全部算牧羊犬系列（同進化）
+        string seriesId = BlockPet.Feed.DexRules.SeriesForBreed(breed); // 狗記牧羊犬系列、魚記小丑魚系列（2026-12-10）
         RoomRoot().Child("dex").RunTransaction(mutable =>
         {
             var root = mutable.Value as Dictionary<string, object> ?? new Dictionary<string, object>();
@@ -1462,7 +1502,17 @@ public partial class FirebaseManager : MonoBehaviour
     }
 
     /// <summary>把 Rooms/{room}/dex 的資料轉成圖鑑（DataSnapshot.Value 或交易裡的 Dictionary 都可以）。</summary>
-    static BlockPet.Feed.DexBook ParseDex(object value)
+    /// <summary>
+    /// 寵物 id → 品種（主執行緒先拿好，交易和背景執行緒才用）。圖鑑讀的時候用來把舊的魚紀錄歸到小丑魚系列（DexRules.ShownSeries）。
+    /// </summary>
+    Dictionary<string, int> DexBreedMap()
+    {
+        var map = new Dictionary<string, int>();
+        foreach (var p in AllPets()) if (p != null && !string.IsNullOrEmpty(p.id)) map[p.id] = p.breed;
+        return map;
+    }
+
+    static BlockPet.Feed.DexBook ParseDex(object value, Dictionary<string, int> breeds = null)
     {
         var book = new BlockPet.Feed.DexBook();
         if (!(value is Dictionary<string, object> root)) return book;
@@ -1482,7 +1532,8 @@ public partial class FirebaseManager : MonoBehaviour
                         var parts = pal.ToString().Split(',');
                         for (int i = 0; i < entry.palette.Length && i < parts.Length; i++) int.TryParse(parts[i], out entry.palette[i]);
                     }
-                    book.Add(s.Key, f.Key, entry);
+                    int? breed = entry.pet != null && breeds != null && breeds.TryGetValue(entry.pet, out var b) ? b : (int?)null;
+                    book.Add(BlockPet.Feed.DexRules.ShownSeries(s.Key, breed), f.Key, entry);
                 }
             }
         }
@@ -3294,6 +3345,7 @@ public partial class FirebaseManager : MonoBehaviour
             [$"{root}/egg"] = null,
             [$"{root}/eggFrom"] = null,
             [$"{root}/eggBreed"] = null,
+            [$"Rooms/{room}/meta/egg"] = null, // 孵了：別人可以加入了
         }).ContinueWith(t =>
         {
             bool ok = t.IsCompleted && !t.IsFaulted && !t.IsCanceled;

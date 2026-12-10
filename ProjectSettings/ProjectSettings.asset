@@ -146,7 +146,6 @@ PlayerSettings:
   - {fileID: 0}
   - {fileID: 0}
   - {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
-  - {fileID: 1224619753067190845, guid: 5ef18d7e94b26490996b5f8cadf1c4db, type: 2}
   metroInputSource: 0
   wsaTransparentSwapchain: 0
   m_HolographicPauseOnTrackingLoss: 1
@@ -565,7 +564,7 @@ PlayerSettings:
   enableCrashReportAPI: 0
   cameraUsageDescription: PicPals uses your camera to take photos and create virtual
     pets.
-  locationUsageDescription: "BlockPet \u7528\u4F60\u7684\u5927\u6982\u4F4D\u7F6E\u67E5\u7576\u5730\u5929\u6C23\uFF0C\u8B93\u71DF\u5730\u8DDF\u8457\u4E0B\u96E8\u4E0B\u96EA\u3002\u4F4D\u7F6E\u53EA\u7559\u5728\u624B\u6A5F\u4E0A\uFF0C\u4E0D\u6703\u4E0A\u50B3\u6216\u7D66\u5176\u4ED6\u6210\u54E1\u770B\u3002"
+  locationUsageDescription: "PicPals \u7528\u4F60\u7684\u5927\u6982\u4F4D\u7F6E\u67E5\u7576\u5730\u5929\u6C23\uFF0C\u8B93\u71DF\u5730\u8DDF\u8457\u4E0B\u96E8\u4E0B\u96EA\u3002\u4F4D\u7F6E\u53EA\u7559\u5728\u624B\u6A5F\u4E0A\uFF0C\u4E0D\u6703\u4E0A\u50B3\u6216\u7D66\u5176\u4ED6\u6210\u54E1\u770B\u3002"
   microphoneUsageDescription: 
   bluetoothUsageDescription: 
   macOSTargetOSVersion: 11.0

@@ -45,6 +45,16 @@ public class LoginUIHandler : MonoBehaviour
         ShowLoginScreen();
     }
 
+    /// <summary>
+    /// LoginPanel（這個元件和 AuthScreenController 都在底下）開關。新手導覽的登入頁不在這裡：
+    /// 平常關著，登入後由 PageManager 的自動登入路線分流；只有「用 Email 開始」時打開（2026-12-10）。
+    /// </summary>
+    public void SetLoginPanelActive(bool on)
+    {
+        var panel = loginPanel != null ? loginPanel.gameObject : gameObject;
+        if (panel.activeSelf != on) panel.SetActive(on);
+    }
+
     /// <summary>打開登入頁：新版 AuthScreenController（設計稿「帳號登入／註冊」），沒有的話用舊的 UI Toolkit 登入頁。</summary>
     void ShowLoginScreen()
     {
@@ -197,6 +207,15 @@ public class LoginUIHandler : MonoBehaviour
         var pageManager = FindObjectOfType<PageManager>(true);
         if (pageManager != null) pageManager.HideAllPages();
 
+        // 2026-12-10 新手導覽：登出後回「先登入」畫面（沒有訪客登入），不開舊的登入頁
+        var onboarding = BlockPet.UI.Onboarding.OnboardingFlow.Instance;
+        if (onboarding != null)
+        {
+            onboarding.ShowLogin();
+            SetLoginPanelActive(false);
+            return;
+        }
+
         // loginPanel was deactivated after login — re-enable it so its child LoginUIDocument can show.
         if (loginPanel != null) loginPanel.gameObject.SetActive(true);
 
@@ -280,8 +299,28 @@ public class LoginUIHandler : MonoBehaviour
         RouteAfterLogin(pageManager);
     }
 
-    /// <summary>上次待的空間還在 → 直接進去（不要每次都從選空間頁進，會錯過拍照時機）；沒有就留在選空間頁。</summary>
+    /// <summary>
+    /// 登入後分流（2026-12-10 新手導覽）：新帳號、導覽做到一半 → 新手導覽；舊玩家、做完導覽 → 下面原本的路線。
+    /// </summary>
     void RouteAfterLogin(PageManager pageManager)
+    {
+        if (mainGameUI != null && !mainGameUI.activeSelf)
+        {
+            // 登出後再登入走 PageManager 的路線，沒經過 FadeOutAndStartGame：頁面容器要打開
+            if (pageManager != null) pageManager.HideAllPages();
+            mainGameUI.SetActive(true);
+        }
+        var onboarding = BlockPet.UI.Onboarding.OnboardingFlow.Instance;
+        if (onboarding != null)
+        {
+            onboarding.RouteAfterLogin(pageManager, () => RouteToRooms(pageManager));
+            return;
+        }
+        RouteToRooms(pageManager);
+    }
+
+    /// <summary>上次待的空間還在 → 直接進去（不要每次都從選空間頁進，會錯過拍照時機）；沒有就留在選空間頁。</summary>
+    void RouteToRooms(PageManager pageManager)
     {
         var fb = FirebaseManager.Instance;
         string lastRoom = fb != null ? fb.RoomId : "";

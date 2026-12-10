@@ -317,10 +317,14 @@ public class CameraController : MonoBehaviour
 
     public void FeedPhoto()
     {
+        // 新手導覽 ⑥ 孵蛋那張：也存一份到相機膠卷（教學① 手牌要有它），而且不啟動冷卻（2026-12-10 第三版定案）
+        bool onboardingHatch = BlockPet.UI.Onboarding.OnboardingHooks.TakeHatchPhoto();
+        if (onboardingHatch) FirebaseManager.SaveToCameraRoll(capturedPhoto);
+
         if (feedController != null)
             feedController.FeedWithPhoto(capturedPhoto, _fisheye);
 
-        PhotoCooldown.Start();
+        if (BlockPet.Onboarding.OnboardingRules.HatchStartsCooldown(onboardingHatch)) PhotoCooldown.Start();
         // 回心、金幣在照片存好時由 FeedSettlement 結算
 
         if (cameraPreview != null && cameraPreview.gameObject != null)

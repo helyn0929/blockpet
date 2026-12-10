@@ -27,8 +27,8 @@ namespace BlockPet.UI.Settings
         const int NameMax = 12;
         const int MinPassword = 8;
 
-        const string PrivacyPolicyUrl = "https://blockpet.app/privacy";
-        const string TermsUrl = "https://blockpet.app/terms";
+        public const string PrivacyPolicyUrl = "https://blockpet.app/privacy";
+        public const string TermsUrl = "https://blockpet.app/terms";
         const string PrefsNotify = "BlockPet.Notify.";
 
         static readonly Color Ink = Hex(0x3A2E22);

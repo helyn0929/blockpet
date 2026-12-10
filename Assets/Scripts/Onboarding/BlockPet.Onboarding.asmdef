@@ -1,0 +1,16 @@
+{
+    "name": "BlockPet.Onboarding",
+    "rootNamespace": "BlockPet.Onboarding",
+    "references": [
+        "BlockPet.Economy"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

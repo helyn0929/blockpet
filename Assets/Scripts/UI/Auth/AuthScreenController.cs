@@ -54,10 +54,39 @@ namespace BlockPet.UI.Auth
 
         enum Mode { Methods, Email, Nickname }
 
+        // 新手導覽 ②「用 Email 開始」（2026-12-10）：直接開 Email 表單、不問暱稱（③ 取代）、返回鍵回新手導覽的登入頁
+        static bool _onboardingEmail;
+        static System.Action _onboardingBack;
+
+        /// <summary>新手導覽打開 Email 註冊／登入。back＝按「其他登入方式」回新手導覽。</summary>
+        public static void OpenForOnboarding(System.Action back)
+        {
+            var auth = FindObjectOfType<AuthScreenController>(true);
+            if (auth == null) { Debug.LogWarning("[AuthScreen] 場景裡沒有登入頁"); back?.Invoke(); return; }
+            _onboardingEmail = true;
+            _onboardingBack = back;
+            var login = auth.loginUIHandler != null ? auth.loginUIHandler : FindObjectOfType<LoginUIHandler>(true);
+            if (login != null) login.SetLoginPanelActive(true);
+            auth.gameObject.SetActive(true);
+            if (auth.isActiveAndEnabled) auth.OnEnable(); // 已經開著：重新套用模式
+        }
+
+        /// <summary>新手導覽模式（Email 表單）收起來。</summary>
+        void LeaveOnboarding()
+        {
+            _onboardingEmail = false;
+            var back = _onboardingBack;
+            _onboardingBack = null;
+            gameObject.SetActive(false);
+            if (loginUIHandler != null) loginUIHandler.SetLoginPanelActive(false);
+            back?.Invoke();
+        }
+
         // 狀態
         bool _signup = true;
         Mode _mode = Mode.Methods;
         bool _busy;
+        bool _quietFail; // 這次失敗是玩家自己取消的，不顯示錯誤
         bool _done;
         bool _agree;
         bool _showPw;
@@ -128,14 +157,23 @@ namespace BlockPet.UI.Auth
             MakeBackground();
             _done = false;
             _busy = false;
+            _quietFail = false;
             _pendingNick = null;
-            SetMode(Mode.Methods);
+            if (_onboardingEmail) { _signup = true; SetMode(Mode.Email); }
+            else SetMode(Mode.Methods);
+            FirebaseManager.OnLoginSuccess -= OnLoginResult;
+            FirebaseManager.OnLoginCanceled -= OnLoginCanceled;
+            FirebaseManager.OnGoogleNeedsExistingLogin -= OnGoogleNeedsExistingLogin;
             FirebaseManager.OnLoginSuccess += OnLoginResult;
+            FirebaseManager.OnLoginCanceled += OnLoginCanceled;
+            FirebaseManager.OnGoogleNeedsExistingLogin += OnGoogleNeedsExistingLogin;
         }
 
         void OnDisable()
         {
             FirebaseManager.OnLoginSuccess -= OnLoginResult;
+            FirebaseManager.OnLoginCanceled -= OnLoginCanceled;
+            FirebaseManager.OnGoogleNeedsExistingLogin -= OnGoogleNeedsExistingLogin;
             if (_canvas != null) _canvas.gameObject.SetActive(false);
         }
 
@@ -217,7 +255,7 @@ namespace BlockPet.UI.Auth
 
             _form.gameObject.SetActive(!methods);
             _backRow.gameObject.SetActive(email);
-            _nickRow.gameObject.SetActive(nick || (email && _signup));
+            _nickRow.gameObject.SetActive(nick || (email && _signup && !_onboardingEmail));
             _emailRow.gameObject.SetActive(email);
             _pwRow.gameObject.SetActive(email);
             _forgotRow.gameObject.SetActive(email && !_signup);
@@ -240,7 +278,13 @@ namespace BlockPet.UI.Auth
         }
 
         void ToEmail() { if (!_busy) { HideErrors(); SetMode(Mode.Email); } }
-        void BackToMethods() { if (!_busy) { HideErrors(); SetMode(Mode.Methods); } }
+        void BackToMethods()
+        {
+            if (_busy) return;
+            HideErrors();
+            if (_onboardingEmail) { LeaveOnboarding(); return; }
+            SetMode(Mode.Methods);
+        }
 
         // ─── 登入動作 ──────────────────────────────────────────────────
 
@@ -264,6 +308,7 @@ namespace BlockPet.UI.Auth
             }
             var fb = FirebaseManager.Instance;
             if (fb == null) { ShowMethodsError("系統還沒準備好，請稍後再試"); return; }
+            _quietFail = false;
             SetBusy(true);
             if (loginUIHandler != null) loginUIHandler.OnClickGoogle();
             else fb.SignInWithGoogle();
@@ -292,7 +337,7 @@ namespace BlockPet.UI.Auth
             SetBusy(true);
             if (_signup)
             {
-                _pendingNick = _nick.text.Trim();
+                _pendingNick = _onboardingEmail ? null : _nick.text.Trim();
                 fb.CreateUserWithEmail(email, pw);
             }
             else fb.SignInWithEmail(email, pw);
@@ -315,6 +360,25 @@ namespace BlockPet.UI.Auth
             });
         }
 
+        /// <summary>玩家自己關掉 Google 登入頁：接著的 OnLoginSuccess(false) 不顯示錯誤。</summary>
+        void OnLoginCanceled() => _quietFail = true;
+
+        /// <summary>
+        /// 用 Google 登入時，這個 Email 已經有 PicPals 帳號（用 Email 或 Apple 註冊的）：
+        /// 切到 Email 登入、填好 Email，玩家用原本的密碼登入後 FirebaseManager 會把 Google 綁上去（同一個 Email 才綁）。
+        /// </summary>
+        void OnGoogleNeedsExistingLogin(string email)
+        {
+            if (_done) return;
+            SetBusy(false);
+            _pendingNick = null;
+            _signup = false;
+            SetMode(Mode.Email);
+            if (!string.IsNullOrEmpty(email)) _email.text = email;
+            _pw.text = "";
+            ShowFormInfo("這個 Email 已經有 PicPals 帳號了。用原本的密碼登入一次，就會把 Google 綁在一起，之後可以直接用 Google 登入。（當初是用 Apple 註冊的話，請回「其他登入方式」按 Apple。）");
+        }
+
         void OnLoginResult(bool success)
         {
             if (_done) return;
@@ -323,6 +387,7 @@ namespace BlockPet.UI.Auth
                 bool wasBusy = _busy;
                 SetBusy(false);
                 _pendingNick = null;
+                if (_quietFail) { _quietFail = false; HideErrors(); return; } // 玩家自己取消 Google 登入
                 if (!wasBusy) return; // 不是這個畫面發起的（例如自動登入失敗）
                 if (_mode == Mode.Email)
                 {
@@ -354,10 +419,11 @@ namespace BlockPet.UI.Auth
                 return;
             }
             if (fb == null) { EnterGame(); return; }
+            if (_onboardingEmail) { EnterGame(); return; } // 新手導覽：名字在 ③ 取，這裡不問
             fb.CheckHasNickname(has =>
             {
                 if (this == null) return;
-                if (has) EnterGame();
+                if (!BlockPet.Onboarding.OnboardingRules.AskNicknameAfterLogin(false, has)) EnterGame();
                 else AskNickname(null);
             });
         }
@@ -388,6 +454,8 @@ namespace BlockPet.UI.Auth
         void EnterGame()
         {
             _done = true;
+            _onboardingEmail = false;
+            _onboardingBack = null;
             if (loginUIHandler != null) loginUIHandler.StartGameFlow();
             else Debug.LogWarning("[AuthScreen] loginUIHandler not assigned.");
             gameObject.SetActive(false);
@@ -404,7 +472,7 @@ namespace BlockPet.UI.Auth
             if (_mode == Mode.Nickname) return _nick.text.Trim().Length > 0;
             if (_mode != Mode.Email) return false;
             bool email = _email.text.Trim().Length > 0;
-            if (_signup) return _nick.text.Trim().Length > 0 && email && _pw.text.Length >= MinPassword && _agree;
+            if (_signup) return (_onboardingEmail || _nick.text.Trim().Length > 0) && email && _pw.text.Length >= MinPassword && _agree;
             return email && _pw.text.Length > 0;
         }
 
@@ -573,7 +641,7 @@ namespace BlockPet.UI.Auth
         {
             _hero = Place(_top, "Hero", 0, 0, DesignW, 300);
 
-            _logo = Label(_hero, 0, 0, DesignW, 46, "BlockPet", 42, Color.white, TextAlignmentOptions.Center, onScene: true);
+            _logo = Label(_hero, 0, 0, DesignW, 46, "PicPals", 42, Color.white, TextAlignmentOptions.Center, onScene: true);
             _tagline = Label(_hero, 0, 0, DesignW, 18, "拍照餵寵物，和家人朋友一起養", 13, Color.white, TextAlignmentOptions.Center, onScene: true);
 
             _pet = Place(_hero, "Pet", 0, 0, 140, 124);
@@ -675,7 +743,7 @@ namespace BlockPet.UI.Auth
         {
             _methods = Place(_panel, "Methods", 0, 0, PanelW, 260);
             _methodButtons.Add(PillButton(_methods, 0, "用 Apple 帳號繼續", Hex(0x1C1C1C), Color.white, false, OnApple));
-            _methodButtons.Add(PillButton(_methods, 62, "用 Google 帳號繼續", Field, Ink, false, OnGoogle));
+            _methodButtons.Add(GoogleButton(_methods, 62, OnGoogle));
             var email = PillButton(_methods, 124, "用 Email 註冊", Yellow, Ink, true, ToEmail);
             _emailCta = email.GetComponentInChildren<TMP_Text>();
             _methodButtons.Add(email);
@@ -706,6 +774,43 @@ namespace BlockPet.UI.Auth
             else UIShapes.AddShadow(rt, new Color(30f / 255f, 40f / 255f, 20f / 255f, 0.22f), 16, 12, 4);
             var fill = UIShapes.AddRounded(Place(rt, "Fill", 0, 0, PanelW, 52).gameObject, bg, 16);
             Label(rt, 0, 0, PanelW, 52, text, 15, fg, TextAlignmentOptions.Center);
+            var b = rt.gameObject.AddComponent<Button>();
+            b.targetGraphic = fill;
+            rt.gameObject.AddComponent<ButtonScalePress>();
+            b.onClick.AddListener(onClick);
+            return b;
+        }
+
+        /// <summary>
+        /// 「使用 Google 帳戶登入」（2026-12-10）：照 Google 登入按鈕規範的淺色版——白底、1 px #747775 邊、字 #1F1F1F、
+        /// 左邊官方彩色 G 標誌（Resources/UI/Auth/google_g，從 Google 官方 signin-assets 裁出來，不能改顏色或變形）、不加陰影。
+        /// 高度、圓角跟旁邊的 Apple、Email 按鈕一樣（52、16），標誌和字一起置中；字型沿用這個畫面的字型（規範的 Roboto 沒有中文）。
+        /// </summary>
+        Button GoogleButton(RectTransform parent, float y, UnityEngine.Events.UnityAction onClick)
+        {
+            const float H = 52f, Radius = 16f, Logo = 22f, Gap = 12f;
+            const string Text = "使用 Google 帳戶登入";
+            var rt = Place(parent, "GoogleButton", 0, y, PanelW, H);
+            UIShapes.AddRounded(Place(rt, "Stroke", 0, 0, PanelW, H).gameObject, Hex(0x747775), Radius).raycastTarget = false;
+            var fill = UIShapes.AddRounded(Place(rt, "Fill", 1, 1, PanelW - 2f, H - 2f).gameObject, Color.white, Radius - 1f);
+
+            var label = Label(rt, 0, 0, PanelW, H, Text, 15, Hex(0x1F1F1F), TextAlignmentOptions.Left);
+            label.enableWordWrapping = false;
+            float textW = Mathf.Ceil(label.GetPreferredValues(Text).x);
+            float groupW = Logo + Gap + textW;
+            float x = Mathf.Max(16f, (PanelW - groupW) / 2f);
+            var tex = Resources.Load<Sprite>("UI/Auth/google_g");
+            if (tex != null)
+            {
+                var g = Place(rt, "Logo", x, (H - Logo) / 2f, Logo, Logo).gameObject.AddComponent<Image>();
+                g.sprite = tex;
+                g.preserveAspect = true;
+                g.raycastTarget = false;
+            }
+            else Debug.LogWarning("[AuthScreen] 找不到 Resources/UI/Auth/google_g（Google 標誌）");
+            label.rectTransform.anchoredPosition = new Vector2(x + Logo + Gap, 0f);
+            label.rectTransform.sizeDelta = new Vector2(textW + 4f, H);
+
             var b = rt.gameObject.AddComponent<Button>();
             b.targetGraphic = fill;
             rt.gameObject.AddComponent<ButtonScalePress>();

@@ -50,6 +50,10 @@ namespace BlockPet.EditorTools.Home
             changed |= Set(ref skin.iconAlbum, "icon_album_line");
             changed |= Set(ref skin.iconChat, "icon_chat_line");
             changed |= Set(ref skin.badgeRed, "badge_red");
+            changed |= Set(ref skin.iconFlip, "icon_flip_line");
+            changed |= Set(ref skin.iconClose, "icon_close_line");
+            changed |= Set(ref skin.iconRetake, "icon_retake_line");
+            changed |= Set(ref skin.buttonFeed, "cam_btn_feed");
             changed |= Set(ref skin.stickerFrame, "sticker_frame");
             changed |= Set(ref skin.stickerPhotoMask, "sticker_photo_mask");
             changed |= Set(ref skin.stickerLatestFrame, "sticker_latest_frame");

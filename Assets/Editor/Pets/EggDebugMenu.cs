@@ -27,11 +27,14 @@ namespace BlockPet.EditorTools.Pets
             FirebaseManager.Instance.DebugCleanupPets(true, msg => Debug.Log("[EggDebug] 整理\n" + msg));
         }
 
-        [MenuItem("BlockPet/Debug/蛋/蛋籃 +1 小狗蛋（不扣金幣）")]
+        [MenuItem("BlockPet/Debug/蛋/蛋籃 +1 狗蛋（不扣金幣）")]
         static void AddDogEgg() => AddEgg("egg_forest");
 
-        [MenuItem("BlockPet/Debug/蛋/蛋籃 +1 星空蛋（不扣金幣）")]
+        [MenuItem("BlockPet/Debug/蛋/蛋籃 +1 魚蛋（不扣金幣）")]
         static void AddStarEgg() => AddEgg("egg_star");
+
+        [MenuItem("BlockPet/Debug/蛋/蛋籃 +1 貓蛋（不扣金幣）")]
+        static void AddCatEgg() => AddEgg("egg_cat");
 
         [MenuItem("BlockPet/Debug/蛋/孵蛋籃第一顆蛋")]
         static void HatchFirst()

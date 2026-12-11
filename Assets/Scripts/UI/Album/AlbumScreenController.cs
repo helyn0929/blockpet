@@ -15,7 +15,8 @@ namespace BlockPet.UI.Album
     /// - 照日期分組（今天／昨天／M/D（週）＋張數），兩欄照片卡：誰拍的、時間、說明、emoji 與留言數。
     /// - 上次打開之後的新照片有黃框與「新」。
     /// - 右上「篩選」：類別（照片辨識的結果）、誰拍的；「看 N 張」才套用，有篩選時按鈕變深色並顯示項目數。
-    /// - 點照片打開拍立得分割畫面（PolaroidScreen，5.26）。右上聊天鈕 2026-12-07 拿掉。
+    /// - 右上聊天鈕顯示未讀數（2026-12-07 拿掉，12-11 使用者決定加回：聊天室右上是相簿鈕、相簿右上是聊天鈕，可以互相切換）；
+    ///   點照片打開拍立得分割畫面（PolaroidScreen，5.26）。
     /// emoji 與留言數取自聊天室裡同一張照片的那則餵食訊息（FirebaseManager.ChatEntries）。
     /// 介面在執行時以 390 寬設計座標建立，依螢幕寬度等比縮放；照片縮圖逐張載入。
     /// 由「BlockPet/Build Chat And Album」掛到 AlbumPage，並關掉舊的相簿面板。
@@ -317,7 +318,7 @@ namespace BlockPet.UI.Album
 
             // 說明
             string caption = s.meta.caption ?? ""; // 沒寫說明就空著（不再放「我餵的照片」）
-            var cap = Label(card, 8, 5 + PhotoH + 6f, CardW - 16f, 17, caption, 12, Ink, TextAlignmentOptions.Left);
+            var cap = Label(card, 8, 5 + PhotoH + 5.5f, CardW - 16f, 18, caption, 12, Ink, TextAlignmentOptions.Left);
             cap.enableWordWrapping = false;
             cap.overflowMode = TextOverflowModes.Ellipsis;
 
@@ -425,6 +426,19 @@ namespace BlockPet.UI.Album
             foreach (var bar in _filterIcon) bar.color = filtered ? Color.white : Ink;
             _filterBadge.gameObject.SetActive(filtered);
             _filterBadgeText.text = count.ToString();
+
+            int unread = ChatScreenController.UnreadCount();
+            _chatBadge.gameObject.SetActive(unread > 0);
+            _chatBadgeText.text = unread > 99 ? "99+" : unread.ToString();
+        }
+
+        RectTransform _chatBadge;
+        TMP_Text _chatBadgeText;
+
+        void OpenChat()
+        {
+            if (pageManager == null) pageManager = FindObjectOfType<PageManager>(true);
+            pageManager?.ShowChatPage();
         }
 
         void Back()
@@ -497,7 +511,7 @@ namespace BlockPet.UI.Album
                 UIShapes.AddRounded(chipFill.gameObject, c, 20).raycastTarget = false;
                 Label(chip, 2, 0, 46, 46, id == null ? "全" : ChatScreenController.Initial(name, mine), 14, Color.white, TextAlignmentOptions.Center);
                 if (id != null) AvatarPhoto.Attach(chipFill, id);
-                var n = Label(chip, -5, 50, 60, 16, name, 11, Ink, TextAlignmentOptions.Center);
+                var n = Label(chip, -5, 49.5f, 60, 17, name, 11, Ink, TextAlignmentOptions.Center);
                 n.enableWordWrapping = false;
                 n.overflowMode = TextOverflowModes.Ellipsis;
                 var b = chip.gameObject.AddComponent<Button>();
@@ -595,10 +609,25 @@ namespace BlockPet.UI.Album
             bb.targetGraphic = bbg;
             bb.onClick.AddListener(Back);
 
-            // 右上聊天鈕 2026-12-07 使用者決定拿掉（相簿和聊天室不再互相跳）
+            // 右上聊天鈕（未讀數）：2026-12-07 拿掉，12-11 使用者決定加回（和聊天室右上的相簿鈕互相切換）。
+            // 米色圓角底同「篩選」；圖示用首頁 v9 底部聊天的「兩個對話框」線條圖示 26（#3A2E22）
+            var chat = Place(bar, "Chat", DesignW - 12f - 44f, 10, 44, 44);
+            UIShapes.AddShadow(chat, new Color(30f / 255f, 30f / 255f, 20f / 255f, 0.18f), 14, 10, 3);
+            var cbg = UIShapes.AddRounded(Place(chat, "Fill", 0, 0, 44, 44).gameObject, Glass, 14);
+            var chatIcon = Place(chat, "Icon", 9, 9, 26, 26).gameObject.AddComponent<Image>();
+            chatIcon.sprite = BlockPet.UI.Home.Home9Skin.Load()?.iconChat;
+            chatIcon.color = Color.white; // 圖示本身就是 #3A2E22（上色是乘上去的，用白色保持原色）
+            chatIcon.preserveAspect = true;
+            chatIcon.raycastTarget = false;
+            if (chatIcon.sprite == null) { chatIcon.enabled = false; ChatIcon(chat, 11f, 12f, 22f, Ink); } // 找不到素材時用畫的
+            _chatBadge = Badge(chat, out _chatBadgeText);
+            _chatBadge.anchoredPosition = new Vector2(9f + 26f - 10f, -(9f - 10f)); // 紅點中心在圖示右上角
+            var cb = chat.gameObject.AddComponent<Button>();
+            cb.targetGraphic = cbg;
+            cb.onClick.AddListener(OpenChat);
 
-            // 篩選
-            _filterBtn = Place(bar, "Filter", DesignW - 12f - 84f, 10, 84, 44); // 聊天鈕拿掉後靠右
+            // 篩選（聊天鈕左邊 10）
+            _filterBtn = Place(bar, "Filter", DesignW - 12f - 44f - 10f - 84f, 10, 84, 44);
             UIShapes.AddShadow(_filterBtn, new Color(30f / 255f, 30f / 255f, 20f / 255f, 0.18f), 14, 10, 3);
             _filterBg = UIShapes.AddRounded(Place(_filterBtn, "Fill", 0, 0, 84, 44).gameObject, Glass, 14);
             float[] lens = { 16f, 10f, 4f };

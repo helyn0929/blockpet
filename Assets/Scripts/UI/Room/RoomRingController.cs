@@ -192,6 +192,13 @@ namespace BlockPet.UI.Room
             _spinPending = true; // 一打開轉一圈多（5.8）
             Reload();
             if (!string.IsNullOrEmpty(PendingToast)) { Toast(PendingToast, 4f); PendingToast = null; }
+            if (!string.IsNullOrEmpty(PendingInviteCode))
+            {
+                string code = PendingInviteCode;
+                PendingInviteCode = null;
+                OpenSheet(); // 查不到時原因寫在面板上
+                LookupInvite(code);
+            }
         }
 
         void OnDisable()
@@ -752,6 +759,20 @@ namespace BlockPet.UI.Room
             if (fb == null || _busy) return;
             string code = (_codeInput.text ?? "").Trim().ToUpperInvariant();
             if (code.Length == 0) { JoinHint("請輸入邀請碼", true); return; }
+            LookupInvite(code);
+        }
+
+        /// <summary>
+        /// 點邀請網址（picpals://invite?code=，設計文件 5.30 ⑥）：下次打開轉盤時照「輸入邀請碼」一樣查，
+        /// 查到就把那個營地放進轉盤當營地預覽；已經是成員就轉到那一格。由 DeepLinkRouter 設。
+        /// </summary>
+        public static string PendingInviteCode;
+
+        /// <summary>查邀請碼：自己的營地 → 轉到那一格；查到 → 營地預覽（加入的那一格）；查不到、蛋還沒開 → 面板顯示原因。</summary>
+        void LookupInvite(string code)
+        {
+            var fb = FirebaseManager.Instance;
+            if (fb == null || _busy) return;
 
             int mine = _items.FindIndex(i => i.kind == Kind.Room && i.roomId == code);
             if (mine >= 0)

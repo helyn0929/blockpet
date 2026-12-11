@@ -23,6 +23,25 @@ namespace BlockPet.Tests
         }
 
         [Test]
+        public void 照片上的留言_疊到照片三分之二高_最多6則()
+        {
+            Assert.AreEqual(6, PolaroidRules.CommentsFit());
+            int n = PolaroidRules.CommentsFit();
+            Assert.LessOrEqual(PolaroidRules.CommentY(n - 1) + PolaroidRules.CommentPillH, 212f);       // 不超過照片 2/3
+            Assert.Greater(PolaroidRules.CommentY(n) + PolaroidRules.CommentPillH, 212f);               // 再多一則就超過
+            Assert.AreEqual(10f, PolaroidRules.CommentY(0));                                            // 最新的離照片底 10
+            Assert.AreEqual(42f, PolaroidRules.CommentY(1));                                            // 26 高＋間距 6
+
+            Assert.AreEqual(0, PolaroidRules.CommentsShown(0));
+            Assert.AreEqual(2, PolaroidRules.CommentsShown(2));
+            Assert.AreEqual(6, PolaroidRules.CommentsShown(10));
+            Assert.IsFalse(PolaroidRules.CommentsOverflow(2));
+            Assert.IsFalse(PolaroidRules.CommentsOverflow(6));
+            Assert.IsTrue(PolaroidRules.CommentsOverflow(7));
+            Assert.IsTrue(PolaroidRules.CommentsOverflow(10));
+        }
+
+        [Test]
         public void 每人每張最多3個貼紙_只算自己的()
         {
             var list = new List<PolaroidSticker> { S("me"), S("me"), S("amy"), S("amy"), S("amy") };

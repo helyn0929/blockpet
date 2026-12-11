@@ -28,6 +28,12 @@ emit('topbar_btn_shop', 32, 32, "<circle cx='16' cy='16' r='15.25' fill='#FFFFFF
 emit('home_btn_round', 50, 50, "<circle cx='25' cy='25' r='24.25' fill='#FFF8EC' fill-opacity='0.72' stroke='#FFFFFF' stroke-opacity='0.85' stroke-width='1.5'/>", use='相簿／聊天的圓底 50（陰影 0 3 8 另加）')
 # 相機按鈕
 emit('home_btn_camera', 72, 72, "<circle cx='36' cy='36' r='34' fill='#FFFCF4'/><circle cx='36' cy='36' r='30' fill='#E86B4F'/><path d='M6 36a30 30 0 0 0 60 0a30 30 0 0 1-60 3Z' fill='#000' fill-opacity='0.08'/><g transform='translate(20 20) scale(0.8)'><rect x='4' y='11' width='32' height='23' rx='6' fill='#FFFFFF'/><path d='M14 11l3-5h6l3 5' fill='#FFFFFF'/><circle cx='20' cy='22' r='6.5' fill='#E86B4F'/><circle cx='20' cy='22' r='3.6' fill='#FFFFFF'/></g>", use='底部相機 72（陰影 0 6 14 另加）')
+# 相機畫面底部（設計文件 5.27「12-11」，2026-12-11）：和首頁同一套。翻轉 28 粗 2.2、退出叉叉 26 粗 2.4、重拍 28 粗 2.2（放在 home_btn_round 上）
+emit('icon_flip_line', 28, 28, icon('flip', 28), use='相機左下翻轉鏡頭；#3A2E22 粗 2.2')
+emit('icon_close_line', 26, 26, icon('close', 26, sw=2.4), use='相機右下退出；#3A2E22 粗 2.4')
+emit('icon_retake_line', 28, 28, icon('retake', 28), use='相機拍完後右下重拍；#3A2E22 粗 2.2')
+# 拍完後中間「餵給寵物」：同相機按鈕的紅圓，圖示換成白色刀叉 32
+emit('cam_btn_feed', 72, 72, "<circle cx='36' cy='36' r='34' fill='#FFFCF4'/><circle cx='36' cy='36' r='30' fill='#E86B4F'/><path d='M6 36a30 30 0 0 0 60 0a30 30 0 0 1-60 3Z' fill='#000' fill-opacity='0.08'/><g transform='translate(20 20) scale(0.8)' stroke='#FFFFFF' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'><path d='M11 7v7a3 3 0 0 0 6 0V7M14 7v26'/><path d='M27 21c-2.5 0-4-1.5-4-4.5C23 12 24.5 8.5 27 7v26' fill='#FFFFFF'/></g>", use='相機拍完後中間「餵給寵物」72（陰影 0 6 14 另加）')
 emit('badge_red', 18, 18, "<circle cx='9' cy='9' r='9' fill='#FFFFFF'/><circle cx='9' cy='9' r='7' fill='#E86B4F'/>", use='未讀數字／新照片紅點（數字 TMP 10 Black 白）')
 # 貼紙
 def shape(x, y, S, rad, cut):

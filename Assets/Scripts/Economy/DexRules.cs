@@ -123,11 +123,11 @@ namespace BlockPet.Feed
         public static readonly DexSeries[] Series =
         {
             // 2026-12-10 使用者決定：三格先用型的名字（一般型、極致型、彩虹型），不寫黑白／茶色／隕石牧羊犬，點剪影才不會先知道長相（之後再想）
-            new DexSeries { id = DefaultSeries, name = "牧羊犬系列", shortName = "牧羊犬", eggName = "小狗蛋", iconBg = "#FCE7A6", eggLine = "#F29A3A", breed = 0 },
+            new DexSeries { id = DefaultSeries, name = "牧羊犬系列", shortName = "牧羊犬", eggName = "狗蛋", iconBg = "#FCE7A6", eggLine = "#F29A3A", breed = 0 },
             // 2026-12-10 使用者決定：三格用型的名字（一般型、極致型、彩虹型）；剪影用魚的圖
-            new DexSeries { id = FishSeries,    name = "小丑魚系列", shortName = "小丑魚", eggName = "星空蛋", iconBg = "#DDEFF7", eggLine = "#4A9CC9", breed = 2 },
+            new DexSeries { id = FishSeries,    name = "小丑魚系列", shortName = "小丑魚", eggName = "魚蛋", iconBg = "#DDEFF7", eggLine = "#4A9CC9", breed = 2 },
             // 2026-12-10 使用者決定：貓咪系列、蛋名小貓蛋、三格用型的名字；底色照設計 5.23（#F6E2F4），鋸齒線設計沒寫，暫用粉紫 #D58BC6
-            new DexSeries { id = CatSeries,     name = "貓咪系列",   shortName = "貓咪",   eggName = "小貓蛋", iconBg = "#F6E2F4", eggLine = "#D58BC6", breed = PetBreeds.Cat },
+            new DexSeries { id = CatSeries,     name = "貓咪系列",   shortName = "貓咪",   eggName = "貓蛋", iconBg = "#F6E2F4", eggLine = "#D58BC6", breed = PetBreeds.Cat },
         };
 
         /// <summary>孵出來記在哪一格（2026-12-07：沒有幼年，沒進化的就是一般型）。</summary>

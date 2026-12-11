@@ -164,7 +164,7 @@ public partial class FirebaseManager
         });
     }
 
-    /// <summary>蛋的名字（只說蛋，不說品種）。城市蛋商店不賣了（2026-12-06 狗的蛋都叫小狗蛋），已經放在蛋籃裡的用小狗蛋的名字。</summary>
+    /// <summary>蛋的名字（照商店：狗蛋、魚蛋、貓蛋，2026-12-11）。城市蛋商店不賣了，已經放在蛋籃裡的用狗蛋的名字。</summary>
     public static string EggName(string eggType) => BlockPet.UI.Market.MarketCatalog.Get(eggType == "egg_city" ? "egg_forest" : eggType)?.name ?? "蛋";
 
     // ─── 聊天室系統訊息 ──────────────────────────────────────────

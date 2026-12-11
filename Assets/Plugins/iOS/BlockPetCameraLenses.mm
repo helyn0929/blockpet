@@ -61,3 +61,9 @@ extern "C" char* _BlockPet_CameraLenses()
     if (uname(&sys) == 0) [out appendFormat:@"m\t%s\n", sys.machine];
     return BlockPetCopyString(out);
 }
+
+// 相機權限（點小工具進相機時用，設計文件 5.30 ⑥）：0＝還沒問、1＝家長控制擋住、2＝拒絕、3＝允許
+extern "C" int _BlockPet_CameraAuthStatus()
+{
+    return (int)[AVCaptureDevice authorizationStatusForMediaType: AVMediaTypeVideo];
+}

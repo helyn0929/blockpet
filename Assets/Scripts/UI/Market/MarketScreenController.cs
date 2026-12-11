@@ -13,23 +13,29 @@ namespace BlockPet.UI.Market
 {
     /// <summary>
     /// 商店（設計文件 5.11；設計稿「商店 A 營地試擺」MarketA.dc.html、A-2 寵物蛋）：
-    /// - 上方 330：營地預覽。家具／環境放進虛線框「試擺」（可拖曳），寵物在旁邊說喜不喜歡；寵物蛋放在窩裡搖。
-    /// - 頂部：返回、「商店」、空間金幣（全空間共用）。
-    /// - 下方面板：家具／環境／穿搭／寵物蛋四個分頁（2026-11-06：「裝飾」「道具」刪除；復活改成在復活視窗直接付金幣；
+    /// - 2026-12-11 改成圖鑑式版面（設計文件 5.11 ①）：米色底，頂部同圖鑑（距安全區域頂端 12、高 48：返回、「商店」、
+    ///   「金幣是營地共用的」、金幣膠囊），營地試擺是頂部下面的一張卡（14, 68）362 × 236、圓角 18。
+    /// - 試擺卡：營地預覽。家具／環境放進虛線框「試擺」（可拖曳），寵物在旁邊說喜不喜歡；寵物蛋放在窩裡搖。
+    ///   卡裡沿用原本 390 × 330 預覽的座標，整塊往左上移 (−14, −50) 再裁成卡片（設計稿 MarketA 也是這樣做）。
+    /// - 下方（沒有底板）：家具／環境／穿搭／寵物蛋四個分頁（2026-11-06：「裝飾」「道具」刪除；復活改成在復活視窗直接付金幣；
     ///   11-07 新增「穿搭」：寵物穿戴的東西，只是打扮、不影響數值，見 OutfitRules），三欄商品卡；最下方購買列。
     /// - 全部用空間金幣買（FirebaseManager.SpendRoomCoins），買過的記在 Rooms/{roomId}/shop。
     ///   家具買過後「去擺放」→ 回首頁進佈置模式直接開始擺。
-    /// 介面在執行時以 390×772 設計座標建立：預覽與頂部貼齊上方，面板延伸到底部，依螢幕寬度等比縮放。
+    /// 介面在執行時以 390×772 設計座標建立：從安全區域頂端開始（不會被動態島擋到），下方延伸到底部，依螢幕寬度等比縮放。
     /// 由「BlockPet/Build Market Screen」掛到 MarketPage，並關掉舊的商店頁。
     /// </summary>
     public class MarketScreenController : MonoBehaviour
     {
         const float DesignW = 390f;
-        const float PreviewH = 330f;
-        const float PanelTop = 300f;
+        const float PreviewH = 330f;           // 卡片裡預覽層的高度（沿用原本座標）
+        const float PreviewCardX = 14f, PreviewCardY = 68f, PreviewCardW = 362f, PreviewCardH = 236f;
+        const float PreviewShiftX = -14f, PreviewShiftY = -50f; // 預覽層在卡片裡的位置（設計稿 MarketA）
+        const float HeaderTop = 12f, HeaderH = 48f; // 頂部：距安全區域頂端 12、高 48（同圖鑑）
+        const float PanelTop = PreviewCardY + PreviewCardH + 12f; // 316：分頁列從卡片下方 12 開始
+        const float ListTop = 44f + 10f;       // 分頁列 44＋下方 10 之後是商品清單
         const float BuyBarH = 88f;
         const float GridGap = 10f;
-        const float PadX = 16f;
+        const float PadX = 14f;
         const float CardW = (DesignW - PadX * 2f - GridGap * 2f) / 3f;
         // 穿搭試穿：寵物放大置中（設計稿還沒畫，先放在預覽中間）
         const float OutfitPetW = 168f, OutfitPetH = 145f;
@@ -38,7 +44,6 @@ namespace BlockPet.UI.Market
         static readonly Color Ink = Hex(0x3A2E22);
         static readonly Color Paper = Hex(0xFFF8EC);
         static readonly Color Card = Hex(0xFFFCF4);
-        static readonly Color Beige = Hex(0xF2E9D8);
         static readonly Color Line = Hex(0xE2D6C0);
         static readonly Color Divider = Hex(0xEFE6D4);
         static readonly Color Muted = Hex(0x6B5D4E);
@@ -50,6 +55,9 @@ namespace BlockPet.UI.Market
         static readonly Color Coral = Hex(0xE86B4F);
         static readonly Color CoralEdge = Hex(0xB44A33);
         static readonly Color Grass = Hex(0x8FA868);
+        static readonly Color PageBg = Hex(0xF3EBDD);
+        static readonly Color TabTrack = Hex(0xE9DFCC);
+        static readonly Color NoteText = Hex(0x8A7A66);
 
         [Header("Style")]
         [SerializeField] HandSkin skin;
@@ -202,6 +210,7 @@ namespace BlockPet.UI.Market
                     float w = _coinText.GetPreferredValues(_coinText.text).x + 6f + 16f + 5f + 10f;
                     _coinPill.sizeDelta = new Vector2(w, 30f);
                     _coinPill.anchoredPosition = new Vector2(DesignW - 12f - w, _coinPill.anchoredPosition.y);
+                    LayoutSharedNote();
                 }
             }
 
@@ -237,14 +246,8 @@ namespace BlockPet.UI.Market
 
         void RefreshSharedNote()
         {
-            var fb = FirebaseManager.Instance;
-            _sharedNote.text = "金幣是這個空間共用的";
-            if (fb == null || string.IsNullOrEmpty(fb.RoomId)) return;
-            fb.GetRoomMeta(fb.RoomId, meta =>
-            {
-                if (this == null || meta == null || string.IsNullOrEmpty(meta.name)) return;
-                _sharedNote.text = "金幣是「" + meta.name + "」共用的";
-            });
+            // 2026-12-11 固定文字（設計 5.11 ①）：放營地名字會太長、撞到金幣膠囊
+            _sharedNote.text = "金幣是營地共用的";
         }
 
         static bool IsLandEntry(MarketEntry e) => e != null && e.id == FirebaseManager.LandItemId;
@@ -721,7 +724,8 @@ namespace BlockPet.UI.Market
         Sprite SpriteByName(string n)
         {
             foreach (var s in sprites) if (s != null && s.name == n) return s;
-            return null;
+            // 場景清單裡沒有的新圖放 Resources/Shop/（例：貓蛋 egg_cat，2026-12-11），不用改場景
+            return string.IsNullOrEmpty(n) ? null : Resources.Load<Sprite>("Shop/" + n);
         }
 
         /// <summary>目前寵物的種類：家具、環境照寵物分（2026-11-15）。</summary>
@@ -770,22 +774,18 @@ namespace BlockPet.UI.Market
             float px = scale > 0f ? 1f / scale : 1f;
             float topInset = (Screen.height - safe.yMax) * px / _k;
             float bottomInset = safe.yMin * px / _k;
-            float screenH = h / _k;
+            // 2026-12-11 圖鑑式版面：整頁從安全區域頂端開始（取代 12-08「頂部對齊動態島」），米色底延伸到瀏海後面
+            float screenH = h / _k - topInset;
 
             _top.localScale = Vector3.one * _k;
             _top.sizeDelta = new Vector2(DesignW, screenH);
+            _top.anchoredPosition = new Vector2(0f, -topInset * _k); // 位移是畫布單位
 
-            // 頂部返回、標題、金幣放在動態島（瀏海）左右，中心對齊它的高度（2026-12-08 使用者：原本放在安全區域下面，整排往下掉、壓到泡泡）；
-            // 沒有瀏海的螢幕中心至少在 30；預覽圖本身貼齊螢幕上緣
-            const float HeaderCenter = 36f; // 返回鍵（14 + 44/2）、標題、金幣的中心在 Header 裡的高度
-            float islandCenter = Mathf.Max(topInset * 0.5f, 30f);
-            ((RectTransform)_top.Find("Header")).anchoredPosition = new Vector2(0f, -(islandCenter - HeaderCenter));
-
-            float panelH = screenH - PanelTop;
+            float panelH = Mathf.Max(ListTop + BuyBarH, screenH - PanelTop);
             _panel.sizeDelta = new Vector2(DesignW, panelH);
             float bar = BuyBarH + bottomInset;
             _buyBar.sizeDelta = new Vector2(DesignW, bar);
-            _viewport.sizeDelta = new Vector2(DesignW, panelH - 76f);
+            _viewport.sizeDelta = new Vector2(DesignW, panelH - ListTop);
 
             // 商品格：三欄、間距 10；最後留出購買列的高度
             const float rowH = 128f;
@@ -823,7 +823,7 @@ namespace BlockPet.UI.Market
             go.AddComponent<GraphicRaycaster>();
             _root = (RectTransform)go.transform;
 
-            Stretch(_root, "Background").gameObject.AddComponent<Image>().color = Grass;
+            Stretch(_root, "Background").gameObject.AddComponent<Image>().color = PageBg; // 2026-12-11 滿版米色（拿掉滿版營地圖）
 
             _top = new GameObject("Design", typeof(RectTransform)).GetComponent<RectTransform>();
             _top.SetParent(_root, false);
@@ -840,8 +840,13 @@ namespace BlockPet.UI.Market
 
         void BuildPreview()
         {
-            var pv = Place(_top, "Preview", 0, 0, DesignW, PreviewH);
-            pv.gameObject.AddComponent<RectMask2D>();
+            // 試擺卡（2026-12-11）：圓角 18、陰影 0 2 8 rgba(90,70,40,0.08)；圓角用 Mask 裁，卡片底色同營地草地
+            var card = Place(_top, "PreviewCard", PreviewCardX, PreviewCardY, PreviewCardW, PreviewCardH);
+            UIShapes.AddShadow(card, new Color(90f / 255f, 70f / 255f, 40f / 255f, 0.08f), 18, 8, 2);
+            var clip = Place(card, "Clip", 0, 0, PreviewCardW, PreviewCardH);
+            UIShapes.AddRounded(clip.gameObject, Grass, 18).raycastTarget = false;
+            clip.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            var pv = Place(clip, "Preview", PreviewShiftX, -PreviewShiftY, DesignW, PreviewH);
             // 營地圖：等比填滿 390×772，往上移 250（設計稿 top:-250）
             var img = Place(pv, "Camp", 0, -250, DesignW, 772).gameObject.AddComponent<RawImage>();
             img.texture = background;
@@ -851,9 +856,7 @@ namespace BlockPet.UI.Market
             var follow = img.gameObject.AddComponent<BlockPet.Decoration.CampTextureFollower>();
             follow.fallback = background;
             follow.uv = tex => AspectFill(tex.width, tex.height, DesignW, 772f);
-            var shade = Place(pv, "TopShade", 0, 0, DesignW, 110).gameObject.AddComponent<RawImage>();
-            shade.texture = Gradient(new Color(30f / 255f, 40f / 255f, 20f / 255f, 0.45f), new Color(30f / 255f, 40f / 255f, 20f / 255f, 0f));
-            shade.raycastTarget = false;
+            // 上方的暗色漸層 2026-12-11 拿掉（頂部不再壓在營地圖上）
 
             // 家具／環境：寵物在左邊、試擺的東西在右邊虛線框（可拖曳）
             _placeLayer = Place(pv, "Place", 0, 0, DesignW, PreviewH);
@@ -942,49 +945,68 @@ namespace BlockPet.UI.Market
 
         void BuildHeader()
         {
-            var header = Place(_top, "Header", 0, 0, DesignW, 80);
-            var back = Place(header, "Back", 12, 14, 44, 44);
-            UIShapes.AddShadow(back, new Color(30f / 255f, 40f / 255f, 20f / 255f, 0.22f), 22, 8, 3);
-            UIShapes.AddRounded(Place(back, "Border", 0, 0, 44, 44).gameObject, new Color(1f, 1f, 1f, 0.8f), 22).raycastTarget = false;
-            var bg = UIShapes.AddRounded(Place(back, "Fill", 1.5f, 1.5f, 41, 41).gameObject, new Color(1f, 0.973f, 0.925f, 0.72f), 20.5f);
-            var chev = AddGraphic<UIPolygon>(Place(back, "Chevron", 0, 0, 44, 44));
-            chev.color = Ink;
-            chev.raycastTarget = false;
-            chev.SetPoints(new Vector2(25f, 14.5f), new Vector2(25f, 29.5f), new Vector2(17.5f, 22f));
+            // 2026-12-11 照圖鑑（設計 5.11 ①）：距安全區域頂端 12、高 48；左起 ‹ 返回 → 「商店」→ 說明，右邊金幣膠囊
+            var header = Place(_top, "Header", 0, HeaderTop, DesignW, HeaderH);
+            var back = Place(header, "Back", 6, (HeaderH - 40f) / 2f, 40, 40);
+            var hit = back.gameObject.AddComponent<Image>();
+            hit.color = new Color(1f, 1f, 1f, 0f); // 透明底，只當點擊範圍
+            var icon = Place(back, "Icon", 9, 9, 22, 22).gameObject.AddComponent<Image>();
+            var pl = BlockPet.UI.Polaroid.PolaroidSkin.Load();
+            icon.sprite = pl != null ? pl.iconBack : null; // 線條 ‹（#3A2E22），和拍立得返回同一張
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            if (icon.sprite == null) { icon.enabled = false; Label(back, 0, 0, 40, 40, "‹", 22, Ink, TextAlignmentOptions.Center); }
             var bb = back.gameObject.AddComponent<Button>();
-            bb.targetGraphic = bg;
+            bb.targetGraphic = hit;
             bb.onClick.AddListener(Back);
 
-            Label(header, 66, 21, 160, 30, "商店", 22, Color.white, TextAlignmentOptions.Left, onScene: true);
+            // 設計是 Huninn 26；專案沒有 Huninn，照其他頁先用 Noto Sans Black
+            _title = Label(header, 46, 0, 80, HeaderH, "商店", 26, Ink, TextAlignmentOptions.Left);
+            _title.enableWordWrapping = false;
+            _title.rectTransform.sizeDelta = new Vector2(Mathf.Ceil(_title.GetPreferredValues("商店").x), HeaderH);
+            _sharedNote = Label(header, 0, 0, 160, HeaderH, "", 12, NoteText, TextAlignmentOptions.Left);
+            _sharedNote.enableWordWrapping = false;
+            _sharedNote.overflowMode = TextOverflowModes.Ellipsis;
 
-            _coinPill = Place(header, "Coins", DesignW - 12f - 90f, 21, 90, 30);
-            var pillBg = UIShapes.AddRounded(_coinPill.gameObject, new Color(1f, 1f, 1f, 0.9f), 15);
-            // 12-10 設計 5.11 補充：點整顆金幣膠囊打開「買金幣」（5.29）；按下的樣子照其他按鈕（Button 預設）
+            // 金幣膠囊：白底、邊 1.5 #EFE6D4、陰影 0 2 6 rgba(90,70,40,0.1)；點整顆開買金幣（5.11 補充）；右邊留 12
+            _coinPill = Place(header, "Coins", DesignW - 12f - 90f, (HeaderH - 30f) / 2f, 90, 30);
+            UIShapes.AddShadow(_coinPill, new Color(90f / 255f, 70f / 255f, 40f / 255f, 0.1f), 15, 6, 2);
+            var pillBg = UIShapes.AddRounded(Place(_coinPill, "Border", 0, 0, 0, 0).gameObject, Divider, 15);
+            StretchIn(pillBg.rectTransform);
             var pillBtn = _coinPill.gameObject.AddComponent<Button>();
             pillBtn.targetGraphic = pillBg;
             pillBtn.onClick.AddListener(() => BlockPet.UI.CoinShop.CoinShopScreen.Open(skin != null ? skin.font : null));
-            StretchIn(UIShapes.AddRounded(Place(_coinPill, "Fill", 0, 0, 0, 0).gameObject, new Color(1f, 1f, 1f, 0.78f), 13.5f).rectTransform, 1.5f, 1.5f, 1.5f, 1.5f);
+            var pillFill = UIShapes.AddRounded(Place(_coinPill, "Fill", 0, 0, 0, 0).gameObject, Color.white, 13.5f);
+            StretchIn(pillFill.rectTransform, 1.5f, 1.5f, 1.5f, 1.5f);
+            pillFill.raycastTarget = false;
             var coin = Place(_coinPill, "Icon", 6, 7, 16, 16).gameObject.AddComponent<Image>();
             coin.sprite = SpriteByName("ui_coin");
             coin.raycastTarget = false;
             _coinText = Label(_coinPill, 27, 0, 80, 30, "", 13, Ink, TextAlignmentOptions.Left);
             _coinText.enableWordWrapping = false;
+            LayoutSharedNote();
+        }
 
-            _sharedNote = Label(header, 0, 62, DesignW - 16f, 14, "", 10, Color.white, TextAlignmentOptions.Right, onScene: true);
-            _sharedNote.enableWordWrapping = false;
+        TMP_Text _title;
+
+        /// <summary>「金幣是營地共用的」緊接在「商店」右邊 10；金幣數字變長時讓出空間（放不下用「…」）。</summary>
+        void LayoutSharedNote()
+        {
+            if (_sharedNote == null || _title == null || _coinPill == null) return;
+            float x = _title.rectTransform.anchoredPosition.x + _title.rectTransform.sizeDelta.x + 10f;
+            float w = Mathf.Max(0f, _coinPill.anchoredPosition.x - 8f - x);
+            _sharedNote.rectTransform.anchoredPosition = new Vector2(x, 0f);
+            _sharedNote.rectTransform.sizeDelta = new Vector2(w, HeaderH);
         }
 
         void BuildPanel()
         {
+            // 2026-12-11：拿掉白色底部面板、圓角和把手，分頁列直接放在米色底上（卡片下方 12）
             _panel = Place(_top, "Panel", 0, PanelTop, DesignW, 472);
-            UIShapes.AddShadow(_panel, new Color(0, 0, 0, 0.22f), 26, 24, -8);
-            var fill = UIShapes.AddRounded(Place(_panel, "Fill", 0, 0, 0, 0).gameObject, Paper, 26);
-            StretchIn(fill.rectTransform, 0, 0, 0, -30);
-            UIShapes.AddRounded(Place(_panel, "Handle", 175, 8, 40, 5).gameObject, Line, 2.5f).raycastTarget = false;
 
-            // 分頁：家具／環境／穿搭／寵物蛋（順序和 MarketTab 一樣），四個平分寬度
-            var tabs = Place(_panel, "Tabs", PadX, 22, DesignW - PadX * 2f, 44);
-            UIShapes.AddRounded(tabs.gameObject, Beige, 15).raycastTarget = false;
+            // 分頁：家具／環境／穿搭／寵物蛋（順序和 MarketTab 一樣），四個平分寬度；高 44、圓角 15、底 #E9DFCC，左右各留 14
+            var tabs = Place(_panel, "Tabs", PadX, 0, DesignW - PadX * 2f, 44);
+            UIShapes.AddRounded(tabs.gameObject, TabTrack, 15).raycastTarget = false;
             string[] labels = { "家具", "環境", "穿搭", "寵物蛋" };
             float tw = (DesignW - PadX * 2f - 8f - 4f * (labels.Length - 1)) / labels.Length;
             for (int i = 0; i < labels.Length; i++)
@@ -1005,7 +1027,7 @@ namespace BlockPet.UI.Market
             }
 
             // 可捲動的商品區
-            _viewport = Place(_panel, "Viewport", 0, 76, DesignW, 400);
+            _viewport = Place(_panel, "Viewport", 0, ListTop, DesignW, 400);
             _viewport.gameObject.AddComponent<RectMask2D>();
             var vpImg = _viewport.gameObject.AddComponent<Image>();
             vpImg.color = new Color(1, 1, 1, 0);
@@ -1058,7 +1080,11 @@ namespace BlockPet.UI.Market
             if (outfit) OutfitArt.Thumbnail(imgBox, e.id, 64f, 52f); // 正式美術還沒出：佔位圖
             else
             {
-                var img = Place(imgBox, "Image", (iw - 72f) / 2f, 6, 72, 58).gameObject.AddComponent<Image>();
+                var imgRt = Place(imgBox, "Image", (iw - 72f) / 2f, 6, 72, 58);
+                // 等比縮放的圖會貼著 pivot 那一邊：pivot 放中間，直的圖（熊熊）才會在框的正中間（2026-12-11）
+                imgRt.pivot = new Vector2(0.5f, 0.5f);
+                imgRt.anchoredPosition = new Vector2(iw / 2f, -6f - 29f);
+                var img = imgRt.gameObject.AddComponent<Image>();
                 img.sprite = SpriteOf(e);
                 img.preserveAspect = true;
                 img.raycastTarget = false;
@@ -1084,7 +1110,8 @@ namespace BlockPet.UI.Market
                 tip.gameObject.AddComponent<Image>().raycastTarget = false;
             }
 
-            var name = Label(rt, 7, 82, iw, 16, e.name, 13, Ink, TextAlignmentOptions.Left);
+            // 框要比一行字高：思源黑體一行約字級 × 1.48，框太矮時「…」截斷會把整行藏起來（2026-12-11 商品名字全不見）
+            var name = Label(rt, 7, 80, iw, 20, e.name, 13, Ink, TextAlignmentOptions.Left);
             name.enableWordWrapping = false;
             name.overflowMode = TextOverflowModes.Ellipsis;
 
@@ -1140,10 +1167,10 @@ namespace BlockPet.UI.Market
             line.color = Divider;
             line.raycastTarget = false;
 
-            _buyName = Label(_buyBar, PadX, 16, 200, 20, "", 15, Ink, TextAlignmentOptions.Left);
+            _buyName = Label(_buyBar, PadX, 14.5f, 200, 23, "", 15, Ink, TextAlignmentOptions.Left); // 15 號一行約 22.2（原本框 20 會整行不見）
             _buyName.enableWordWrapping = false;
             _buyName.overflowMode = TextOverflowModes.Ellipsis;
-            _buyDesc = Label(_buyBar, PadX, 39, 200, 16, "", 11, Muted, TextAlignmentOptions.Left);
+            _buyDesc = Label(_buyBar, PadX, 38.5f, 200, 17, "", 11, Muted, TextAlignmentOptions.Left); // 11 號一行約 16.3
             _buyDesc.enableWordWrapping = false;
             _buyDesc.overflowMode = TextOverflowModes.Ellipsis;
 
@@ -1291,20 +1318,6 @@ namespace BlockPet.UI.Market
             }
             float h = texAspect / boxAspect;
             return new Rect(0f, (1f - h) / 2f, 1f, h);
-        }
-
-        static Texture2D Gradient(Color top, Color bottom)
-        {
-            const int n = 16;
-            var tex = new Texture2D(1, n, TextureFormat.RGBA32, false)
-            {
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear,
-                hideFlags = HideFlags.DontSave,
-            };
-            for (int i = 0; i < n; i++) tex.SetPixel(0, i, Color.Lerp(bottom, top, i / (n - 1f)));
-            tex.Apply(false, true);
-            return tex;
         }
 
         static Color Hex(int rgb) =>

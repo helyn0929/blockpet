@@ -70,6 +70,28 @@ namespace BlockPet.Polaroid
     {
         public const float CardW = 354f, CardH = 431f;
         public const float PhotoX = 18f, PhotoY = 24f, PhotoSize = 318f;
+
+        // 照片上的留言（設計文件 5.26 ②，2026-12-11）：最新的在最下面（離照片底 10），往上疊到照片高度的 2/3 為止；
+        // 每則 26 高、間距 6 → 最多 6 則，放不下的舊留言不顯示；超過時最上面一則上緣 28 淡出
+        public const float CommentBottom = 10f, CommentPillH = 26f, CommentGap = 6f, CommentFade = 28f;
+        public const float CommentAreaTop = PhotoSize * 2f / 3f; // 212（離照片底）
+
+        /// <summary>照片上最多放得下幾則留言（6）。</summary>
+        public static int CommentsFit()
+        {
+            int n = 0;
+            while (CommentY(n) + CommentPillH <= CommentAreaTop) n++;
+            return n;
+        }
+
+        /// <summary>共有 total 則留言時顯示幾則（最新的那幾則）。</summary>
+        public static int CommentsShown(int total) => Mathf.Clamp(total, 0, CommentsFit());
+
+        /// <summary>留言比放得下的多：最上面一則加淡出。</summary>
+        public static bool CommentsOverflow(int total) => total > CommentsFit();
+
+        /// <summary>從下面數第 i 則（0＝最新）的下緣離照片底多少。</summary>
+        public static float CommentY(int i) => CommentBottom + i * (CommentPillH + CommentGap);
         public const int StickerLimit = 3;          // 每人每張照片（暫定，待決 35）
         public const int CaptionMax = 16;           // 標題字數（暫定，待決 35）
         public const float PetStickerSize = 92f, DrawStickerSize = 66f;

@@ -6,8 +6,10 @@ import AppIntents
 // 資料由 Unity App 寫進 App Group 共用資料夾的 widget/（Assets/Scripts/Widget/WidgetSync.cs）：
 // rooms.json（我所有的營地）＋ art/（寵物每一種樣子、每個背景）＋ photos/（每個營地的最新照片）。
 // 2026-12-08：iOS 17 以上長按「編輯小工具」可以選營地（預設最後進的營地）；寵物和背景用營地真的樣子。
-// 長方形 systemMedium（WidgetC）＝營地底圖＋寵物＋左上愛心＋進化條＋右邊營地最新照片（拍立得）；沒有照片時寵物回到正中間。
-// 正方形 systemSmall（WidgetS）＝滿版營地最新照片＋左下小小的寵物；沒有照片時改成營地底圖＋寵物置中。
+// 2026-12-11 改版（設計文件 5.22「12-11」）：
+// 長方形 systemMedium（WidgetC）＝營地底圖＋寵物 134×112＋左上愛心＋進化條＋右邊營地最新照片（拍立得只有照片）；沒有照片時寵物回到正中間。
+// 正方形 systemSmall（WidgetS）＝滿版營地最新照片（不放任何字）＋左下寵物 56×52；沒有照片時改成營地底圖，寵物一樣在左下。
+// 點了：iOS 17 以上點長方形的寵物＝跳一下冒愛心、不打開 App（PetTapIntent）；其他地方＝打開 App 進這個營地的相機（picpals://camera）。
 // 尺寸以設計稿的 pt 為準：長方形 338 × 158、正方形 158 × 158；實際大小依機型不同，位置照比例換算。
 
 // MARK: - 資料
@@ -16,7 +18,7 @@ import AppIntents
 let appGroupId = "group.com.linnTech.blockpet"
 
 struct PetEntry: TimelineEntry {
-    let date: Date
+    var date: Date
     /// 愛心 0～5（半顆為單位）
     let hearts: Double
     /// 進化條各色張數，順序：美食、自然、城市、生活人物、寵物
@@ -30,6 +32,10 @@ struct PetEntry: TimelineEntry {
     var backgroundAspect: CGFloat = 1364.0 / 690.0
     /// 素色底（新空間的蛋還沒開）
     var plain = false
+    /// 這個營地的 id（點了打開相機用；空字串＝App 還沒寫資料）
+    var roomId = ""
+    /// 剛被摸：換成跳起來＋冒愛心（約 3 秒）
+    var hopping = false
 
     /// 小工具選單裡的預覽、App 還沒寫過資料時的示意（設計稿的示範照片）
     static let sample = PetEntry(date: Date(), hearts: 4, evolution: [28, 14, 8, 12, 6],
@@ -115,7 +121,16 @@ extension Color {
 enum PetTimeline {
     static func timeline(room id: String?) -> Timeline<PetEntry> {
         let now = Date()
-        let list = entries(room: id, from: now, count: 8)
+        var list = entries(room: id, from: now, count: 8)
+        // 剛摸過寵物（3 秒內）：現在這筆是跳起來的樣子，摸的 3 秒後放一筆換回來
+        if let first = list.first, let tap = PetHop.tappedAt(room: first.roomId), now.timeIntervalSince(tap) < PetHop.seconds {
+            var hop = first
+            hop.hopping = true
+            var back = first
+            back.date = tap.addingTimeInterval(PetHop.seconds)
+            list[0] = hop
+            list.insert(back, at: 1)
+        }
         if list.isEmpty {
             // App 還沒寫過資料（還沒登入、還沒打開過）：營地＋寵物，沒有照片
             let empty = PetEntry(date: now, hearts: 5, evolution: [], photo: nil)
@@ -151,8 +166,46 @@ enum PetTimeline {
                 e.backgroundAspect = bg.size.height / bg.size.width
             }
             e.plain = room.bg.isEmpty
+            e.roomId = room.id
             return e
         }
+    }
+}
+
+/// 摸寵物（設計文件 5.22 ③）：只是好玩，記「最後摸的時間」在 App Group、讓小工具重畫；不加愛心、不算餵食、不寫資料庫。
+enum PetHop {
+    static let seconds: TimeInterval = 3
+    static func key(_ room: String) -> String { "petTap." + room }
+
+    static func markTapped(room: String) {
+        UserDefaults(suiteName: appGroupId)?.set(Date().timeIntervalSince1970, forKey: key(room))
+    }
+
+    static func tappedAt(room: String) -> Date? {
+        guard !room.isEmpty, let t = UserDefaults(suiteName: appGroupId)?.double(forKey: key(room)), t > 0 else { return nil }
+        return Date(timeIntervalSince1970: t)
+    }
+}
+
+/// 打開 App 進那個營地的相機（設計文件 5.30 ⑥）；沒有營地（App 還沒寫資料）就只打開 App
+func cameraURL(_ room: String) -> URL? {
+    guard !room.isEmpty, let q = room.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
+    return URL(string: "picpals://camera?room=" + q)
+}
+
+/// iOS 17 以上：長方形小工具的寵物按鈕（在小工具裡執行，不打開 App）
+@available(iOSApplicationExtension 17.0, *)
+struct PetTapIntent: AppIntent {
+    static var title: LocalizedStringResource = "摸摸寵物"
+    static var isDiscoverable = false
+    @Parameter(title: "營地") var room: String
+
+    init() {}
+    init(room: String) { self.room = room }
+
+    func perform() async throws -> some IntentResult {
+        PetHop.markTapped(room: room)
+        return .result() // 按完系統會重新要時間軸 → 跳起來那筆
     }
 }
 
@@ -206,7 +259,7 @@ enum Palette {
     static let evolution: [Color] = [
         Color(hex: 0xF29A3A), Color(hex: 0x6FA45F), Color(hex: 0x6F8FE0), Color(hex: 0xD78AD0), Color(hex: 0xE8C33A),
     ]
-    static let petShadow = Color(red: 30 / 255, green: 45 / 255, blue: 20 / 255).opacity(0.3)
+    static let petShadow = Color(red: 30 / 255, green: 45 / 255, blue: 20 / 255).opacity(0.28)
 }
 
 extension Color {
@@ -295,24 +348,57 @@ struct EvolutionBar: View {
     }
 }
 
-/// 寵物＋腳下半透明橢圓陰影
+/// 寵物＋腳下半透明橢圓陰影（陰影置中、底部往上 2）；hopping＝跳起來（往上 12、稍微壓扁）＋冒 4 顆粉紅愛心
 struct PetView: View {
     let size: CGSize
     let shadow: CGSize
     var image: Image? = nil
+    var hopping = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
             Ellipse()
                 .fill(Palette.petShadow)
                 .frame(width: shadow.width, height: shadow.height)
-                .offset(y: shadow.height / 2 - 2)
+                .padding(.bottom, 2)
             (image ?? Image("Pet"))
                 .resizable()
                 .scaledToFit()
                 .frame(width: size.width, height: size.height)
+                .hop(hopping)
+            if hopping { HopHearts(width: size.width) }
         }
         .frame(width: size.width, height: size.height)
+    }
+}
+
+extension View {
+    /// 跳起來的樣子（小工具、動態島共用）：底部為準稍微壓扁 1.04 × 0.97、往上 12
+    func hop(_ on: Bool) -> some View {
+        scaleEffect(x: on ? 1.04 : 1, y: on ? 0.97 : 1, anchor: .bottom)
+            .offset(y: on ? -12 : 0)
+    }
+}
+
+/// 冒出來的 4 顆粉紅愛心 #F06B8A、白邊 1.4（設計稿以 134 寬的寵物為準：x 40／62／84／52、大小 16／20／14／12；高度暫排在頭上）
+struct HopHearts: View {
+    let width: CGFloat
+    private static let hearts: [(x: CGFloat, y: CGFloat, size: CGFloat)] = [(40, 6, 16), (62, -4, 20), (84, 8, 14), (52, -14, 12)]
+
+    var body: some View {
+        let k = width / 134
+        GeometryReader { _ in
+            ForEach(0..<HopHearts.hearts.count, id: \.self) { i in
+                let h = HopHearts.hearts[i]
+                ZStack {
+                    HeartShape().fill(Color(hex: 0xF06B8A))
+                    HeartShape().stroke(Color.white, lineWidth: 1.4)
+                }
+                .frame(width: h.size * k, height: h.size * k * 13 / 14)
+                .position(x: h.x * k, y: h.y * k)
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -344,52 +430,34 @@ struct CampBackground: View {
     }
 }
 
-/// 長方形右邊的拍立得：寬 104、內距 6 6 7、圓角 4、陰影 0 4 12 rgba(0,0,0,0.3)、轉 4°；
-/// 照片 92 × 92（圓角 2）；下面「頭像 13 圓＋小美・3 分鐘前」9 Black #8A6A4E
+/// 長方形右邊的拍立得（12-11）：112 × 132、內距 6 6 26、圓角 3、陰影 0 3 8 rgba(0,0,0,0.25)、轉 4°；照片 100 × 100（圓角 2），只有照片
 struct PolaroidView: View {
     let photo: LatestPhoto
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            photo.image
-                .resizable()
-                .scaledToFill()
-                .frame(width: 92, height: 92)
-                .clipShape(RoundedRectangle(cornerRadius: 2))
-            HStack(spacing: 4) {
-                Circle()
-                    .fill(photo.color)
-                    .frame(width: 13, height: 13)
-                    .overlay(Text(photo.initial).font(.system(size: 8, weight: .black)).foregroundColor(.white))
-                Text(photo.ago.isEmpty ? photo.who : "\(photo.who)・\(photo.ago)")
-                    .font(.system(size: 9, weight: .black))
-                    .foregroundColor(Color(hex: 0x8A6A4E))
-                    .lineLimit(1)
-            }
-        }
-        .padding(EdgeInsets(top: 6, leading: 6, bottom: 7, trailing: 6))
-        .frame(width: 104, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0xFFFCF4)))
-        .shadow(color: Color.black.opacity(0.3), radius: 6, x: 0, y: 4)
-        .rotationEffect(.degrees(4))
+        photo.image
+            .resizable()
+            .scaledToFill()
+            .frame(width: 100, height: 100)
+            .clipShape(RoundedRectangle(cornerRadius: 2))
+            .padding(EdgeInsets(top: 6, leading: 6, bottom: 26, trailing: 6))
+            .background(RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0xFFFCF4)))
+            .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 3)
+            .rotationEffect(.degrees(4))
     }
 }
 
-/// 正方形：滿版最新照片＋下方 64 漸層變暗（讓寵物看得清楚）
+/// 正方形：滿版最新照片，上面不放任何東西（12-11 拿掉下緣漸層）
 struct PhotoBackground: View {
     let photo: LatestPhoto
 
     var body: some View {
         GeometryReader { g in
-            ZStack(alignment: .bottom) {
-                photo.image
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: g.size.width, height: g.size.height)
-                    .clipped()
-                LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.35)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 64 * g.size.height / 158)
-            }
+            photo.image
+                .resizable()
+                .scaledToFill()
+                .frame(width: g.size.width, height: g.size.height)
+                .clipped()
         }
     }
 }
@@ -401,40 +469,34 @@ struct BlockPetWidgetView: View {
     let entry: PetEntry
 
     var body: some View {
-        if family == .systemSmall, let photo = entry.photo {
-            smallWithPhoto(photo)
-        } else {
-            camp
+        Group {
+            if family == .systemSmall { small } else { medium }
         }
+        .widgetURL(cameraURL(entry.roomId)) // 點寵物以外的地方（正方形、iOS 15／16 點哪裡都是）：進相機
     }
 
-    /// 營地畫面：長方形（有照片時寵物在 (87, 62)、右邊拍立得；沒有照片寵物置中），或沒有照片的正方形
-    var camp: some View {
+    /// 長方形（338 × 158）：寵物 (66, 36) 134 × 112、右邊拍立得（右 14、上 14）；沒有照片寵物置中
+    var medium: some View {
         FullBleed {
             GeometryReader { g in
-                let medium = family == .systemMedium
-                let photo = medium ? entry.photo : nil
-                // 設計稿：長方形寵物 84 × 74、上緣 y 62、左 87（有照片時；338 × 158）；正方形 88 × 76、上緣 y 46、置中
-                let pet = medium ? CGSize(width: 84, height: 74) : CGSize(width: 88, height: 76)
-                let shadow = medium ? CGSize(width: 74, height: 11) : CGSize(width: 72, height: 11)
-                let sx = g.size.width / (medium ? 338 : 158)
+                let sx = g.size.width / 338
                 let sy = g.size.height / 158
-                let top = (medium ? 62 : 46) * sy
-                let petX = photo != nil ? (87 + pet.width / 2) * sx : g.size.width / 2
+                let pet = CGSize(width: 134, height: 112)
+                let left = entry.photo != nil ? 66 * sx : (g.size.width - pet.width) / 2
+                let top = 36 * sy
 
                 ZStack(alignment: .topLeading) {
-                    PetView(size: pet, shadow: shadow, image: entry.pet)
-                        .position(x: petX, y: top + pet.height / 2)
-
-                    if let photo = photo {
-                        // 拍立得左上 (218, 22)，寬 104；高度約 92 + 6 + 7 + 4 + 13 = 122
+                    if let photo = entry.photo {
                         PolaroidView(photo: photo)
-                            .position(x: (218 + 52) * sx, y: (22 + 61) * sy)
+                            .position(x: g.size.width - 14 * sx - 56, y: 14 * sy + 66)
                     }
+
+                    tappable(PetView(size: pet, shadow: CGSize(width: 90, height: 12), image: entry.pet, hopping: entry.hopping))
+                        .position(x: left + pet.width / 2, y: top + pet.height / 2)
 
                     VStack(alignment: .leading, spacing: 5) {
                         HeartsRow(hearts: entry.hearts)
-                        if medium { EvolutionBar(counts: entry.evolution) }
+                        EvolutionBar(counts: entry.evolution)
                     }
                     .padding(.leading, 12)
                     .padding(.top, 12)
@@ -445,29 +507,43 @@ struct BlockPetWidgetView: View {
         .widgetBackground { CampBackground(image: entry.background, aspect: entry.backgroundAspect, plain: entry.plain) }
     }
 
-    /// 正方形（WidgetS）：滿版營地最新照片＋左下小小的寵物（48 × 41，左 8、下 12；腳下陰影 40 × 7，左 12、下 9）
-    func smallWithPhoto(_ photo: LatestPhoto) -> some View {
+    /// iOS 17 以上：寵物是按鈕（可點範圍 134 × 118），按了跳一下、不打開 App
+    @ViewBuilder
+    func tappable<V: View>(_ pet: V) -> some View {
+        if #available(iOSApplicationExtension 17.0, *), !entry.roomId.isEmpty {
+            Button(intent: PetTapIntent(room: entry.roomId)) {
+                pet.frame(width: 134, height: 118, alignment: .bottom).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            pet
+        }
+    }
+
+    /// 正方形（WidgetS，12-11）：滿版最新照片（沒有照片＝營地底圖）＋左下寵物 56 × 52（左 6、下 4），陰影 0 2 3 rgba(0,0,0,0.35)
+    var small: some View {
         FullBleed {
             GeometryReader { g in
                 ZStack(alignment: .bottomLeading) {
                     Color.clear
-                    Ellipse()
-                        .fill(Color.black.opacity(0.3))
-                        .frame(width: 40, height: 7)
-                        .padding(.leading, 12)
-                        .padding(.bottom, 9)
                     (entry.pet ?? Image("Pet"))
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 48, height: 41)
-                        .shadow(color: Color.black.opacity(0.3), radius: 1, x: 0, y: 1)
-                        .padding(.leading, 8)
-                        .padding(.bottom, 12)
+                        .frame(width: 56, height: 52)
+                        .shadow(color: Color.black.opacity(0.35), radius: 1.5, x: 0, y: 2)
+                        .padding(.leading, 6)
+                        .padding(.bottom, 4)
                 }
                 .frame(width: g.size.width, height: g.size.height)
             }
         }
-        .widgetBackground { PhotoBackground(photo: photo) }
+        .widgetBackground {
+            if let photo = entry.photo {
+                PhotoBackground(photo: photo)
+            } else {
+                CampBackground(image: entry.background, aspect: entry.backgroundAspect, plain: entry.plain)
+            }
+        }
     }
 }
 
@@ -550,6 +626,9 @@ struct BlockPetWidgets: WidgetBundle {
         BlockPetWidget()
         if #available(iOSApplicationExtension 17.0, *) {
             BlockPetRoomWidget()
+        }
+        if #available(iOSApplicationExtension 16.1, *) {
+            PetIslandWidget() // 動態島、鎖定畫面（PetIsland.swift）
         }
     }
 }

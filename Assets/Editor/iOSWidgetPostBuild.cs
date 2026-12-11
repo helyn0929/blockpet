@@ -22,6 +22,10 @@ public class iOSWidgetPostBuild
     const string SwiftVersion = "5.0";
     /// <summary>App 和小工具共用資料的 App Group（同 WidgetSync.AppGroupId、BlockPetWidget.swift 的 appGroupId）</summary>
     const string AppGroup = "group.com.linnTech.blockpet";
+    /// <summary>動態島 App 這邊的檔案（ios-widget/MainApp/）在 Xcode 專案裡的資料夾</summary>
+    const string AppFolder = "BlockPetIsland";
+    /// <summary>點小工具、動態島、通知打開 App 的網址（設計文件 5.30 ⑥，DeepLinkRules.Scheme）</summary>
+    const string LinkScheme = "picpals";
 
     [PostProcessBuild(1000)]
     public static void OnPostProcessBuild(BuildTarget target, string buildPath)
@@ -39,6 +43,12 @@ public class iOSWidgetPostBuild
         string dst = Path.Combine(buildPath, TargetName);
         if (Directory.Exists(dst)) Directory.Delete(dst, true);
         CopyDirectory(src, dst);
+
+        // 動態島 App 這邊的 Swift 橋接（編進主 App，不是小工具）
+        string appSrc = Path.GetFullPath(Path.Combine(src, "..", "MainApp"));
+        string appDst = Path.Combine(buildPath, AppFolder);
+        if (Directory.Exists(appDst)) Directory.Delete(appDst, true);
+        if (Directory.Exists(appSrc)) CopyDirectory(appSrc, appDst);
 
         // 小工具的版本號要跟主 App 一樣（不一樣 Xcode 會警告、上架會被擋）
         SyncVersion(Path.Combine(buildPath, "Info.plist"), Path.Combine(dst, "Info.plist"));
@@ -74,6 +84,17 @@ public class iOSWidgetPostBuild
             Debug.Log("[iOSWidget] " + TargetName + " target 已存在（Append），只更新檔案和設定。");
         }
 
+        // ── 動態島（設計文件 5.30）：新檔案 Append 模式也要加進 target；已經在專案裡就不再加 ──
+        AddSource(proj, TargetName + "/PetIsland.swift", ext);
+        AddSource(proj, TargetName + "/PetIslandShared.swift", ext, mainTarget); // 兩邊都要：App 開即時動態、摸寵物在 App 裡執行
+        AddSource(proj, AppFolder + "/PetIslandApp.swift", mainTarget);
+        AddSource(proj, AppFolder + "/PetIslandLoader.m", mainTarget);
+        if (string.IsNullOrEmpty(proj.GetBuildPropertyForAnyConfig(mainTarget, "SWIFT_VERSION")))
+            proj.SetBuildProperty(mainTarget, "SWIFT_VERSION", SwiftVersion);
+        // ActivityKit 16.1、AppIntents 16 以上才有，最低版本 15 要弱連結
+        var appWeak = new[] { "-Wl,-weak_framework,ActivityKit", "-Wl,-weak_framework,AppIntents" };
+        proj.UpdateBuildProperty(mainTarget, "OTHER_LDFLAGS", appWeak, appWeak);
+
         // ── Build settings（每次都設，重複設不會出事）───────────────
         try { proj.SetTeamId(ext, TeamId); }
         catch (System.ArgumentException) { } // Append 模式已有 TargetAttributes 時會丟 duplicate key，DEVELOPMENT_TEAM 已足夠
@@ -94,7 +115,8 @@ public class iOSWidgetPostBuild
         proj.SetBuildProperty(ext, "CODE_SIGN_ENTITLEMENTS", TargetName + "/BlockPetWidget.entitlements");
         // 選營地用 AppIntents（iOS 16 以上才有），最低版本 15，要弱連結，iOS 15 才不會一開就閃退
         proj.UpdateBuildProperty(ext, "OTHER_LDFLAGS",
-            new[] { "-Wl,-weak_framework,AppIntents" }, new[] { "-Wl,-weak_framework,AppIntents" });
+            new[] { "-Wl,-weak_framework,AppIntents", "-Wl,-weak_framework,ActivityKit" },
+            new[] { "-Wl,-weak_framework,AppIntents", "-Wl,-weak_framework,ActivityKit" });
 
         // Unity 的 Swift 外掛（Assets/Plugins/iOS/BlockPetWidgetReload.swift）編在 UnityFramework
         string framework = proj.GetUnityFrameworkTargetGuid();
@@ -114,6 +136,41 @@ public class iOSWidgetPostBuild
 
         // 主 App 也要有同一個 App Group（iOSPostBuildSigning 已經建好 entitlements 檔，這裡只加這一項）
         AddAppGroup(Path.Combine(buildPath, "Unity-iPhone", "Unity-iPhone.entitlements"));
+
+        // 動態島要 NSSupportsLiveActivities；picpals:// 網址加在後面，不動 Google 登入的 scheme
+        UpdateAppPlist(Path.Combine(buildPath, "Info.plist"));
+    }
+
+    /// <summary>把檔案加進專案和 target；已經在專案裡（Append 模式重複 Build）就不動，避免重複加進 build。</summary>
+    static void AddSource(PBXProject proj, string path, params string[] targets)
+    {
+        if (!string.IsNullOrEmpty(proj.FindFileGuidByProjectPath(path))) return;
+        string guid = proj.AddFile(path, path);
+        foreach (var t in targets) proj.AddFileToBuild(t, guid);
+        Debug.Log("[iOSWidget] 已加入 " + path);
+    }
+
+    static void UpdateAppPlist(string plistPath)
+    {
+        if (!File.Exists(plistPath)) return;
+        var doc = new PlistDocument();
+        doc.ReadFromFile(plistPath);
+        doc.root.SetBoolean("NSSupportsLiveActivities", true);
+
+        var types = doc.root["CFBundleURLTypes"] as PlistElementArray ?? doc.root.CreateArray("CFBundleURLTypes");
+        bool has = false;
+        foreach (var v in types.values)
+            if (v is PlistElementDict d && d["CFBundleURLSchemes"] is PlistElementArray arr
+                && arr.values.Exists(x => x is PlistElementString str && str.value == LinkScheme))
+                has = true;
+        if (!has)
+        {
+            var entry = types.AddDict();
+            entry.SetString("CFBundleTypeRole", "Editor");
+            entry.SetString("CFBundleURLName", "com.linnTech.blockpet.picpals");
+            entry.CreateArray("CFBundleURLSchemes").AddString(LinkScheme);
+        }
+        doc.WriteToFile(plistPath);
     }
 
     static void AddAppGroup(string entitlementsPath)

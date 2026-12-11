@@ -31,6 +31,8 @@ public class PageManager : MonoBehaviour
 
     /// <summary>首頁目前是否顯示中（手牌只在首頁出現）。</summary>
     public bool IsHomePageActive => homePage != null && homePage.activeInHierarchy;
+    /// <summary>選空間轉盤開著（點小工具的網址要等開 App 的分流做完，DeepLinkRouter 用）。</summary>
+    public bool IsRoomPageActive => roomPage != null && roomPage.activeInHierarchy;
 
     // 開遊戲時的「回上次空間」（2026-11-08）：手機記得上次的空間、也沒有登出時，先不顯示選空間轉盤，
     // 等自動登入＋確認空間有結果再決定（進得去直接到首頁），不然轉盤會先閃一下。

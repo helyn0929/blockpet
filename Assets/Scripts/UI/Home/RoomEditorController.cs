@@ -823,6 +823,7 @@ namespace BlockPet.UI.Home
             foreach (var item in DM.Database.GetAll())
             {
                 if (item == null || item.category != DecorationCategory.Furniture || item.hangPoint) continue;
+                if (BlockPet.Feed.DelistRules.IsDelisted(item.itemId)) continue; // 2026-12-11 下架的不放進倉庫
                 // 照寵物分（2026-11-15）：狗的房間看不到海底家具，魚的房間看不到狗的家具
                 if (!BlockPet.Feed.PetBreeds.KindMatches(BlockPet.UI.Market.MarketCatalog.Get(item.itemId)?.petKind, DecorationManager.PetKind())) continue;
                 int placed = 0;
@@ -922,7 +923,7 @@ namespace BlockPet.UI.Home
                 var img = Img(box, sprite, 0, -th * 0.35f, tw, th);
                 img.preserveAspect = false;
             }
-            var name = Label(c, 4, 60, CardW - 8f, 16, g.displayName, 11, Ink, TextAlignmentOptions.Center);
+            var name = Label(c, 4, 59.5f, CardW - 8f, 17, g.displayName, 11, Ink, TextAlignmentOptions.Center);
             name.overflowMode = TextOverflowModes.Ellipsis;
             Label(c, 4, 74, CardW - 8f, 16, current ? "使用中" : "點一下換", 10, current ? GreenEdge : Sub, TextAlignmentOptions.Center);
             return c;
@@ -960,7 +961,7 @@ namespace BlockPet.UI.Home
             Fill(Place(c, "Bg", 0, 0, CardW, CardH), _skin?.card, false, Color.white, 14).raycastTarget = true;
             var pic = Img(c, item.icon != null ? item.icon : item.worldSprite, 10, 8, CardW - 20f, 50);
             pic.preserveAspect = true;
-            var name = Label(c, 4, 60, CardW - 8f, 16, item.displayName, 11, Ink, TextAlignmentOptions.Center);
+            var name = Label(c, 4, 59.5f, CardW - 8f, 17, item.displayName, 11, Ink, TextAlignmentOptions.Center);
             name.overflowMode = TextOverflowModes.Ellipsis;
             Label(c, 4, 74, CardW - 8f, 16, $"佔 {W(item) * D(item)} 格", 10, Sub, TextAlignmentOptions.Center);
             return (c, item, legacyId, ring);
@@ -1105,7 +1106,11 @@ namespace BlockPet.UI.Home
 
         static Image Img(RectTransform parent, Sprite sprite, float left, float top, float w, float h)
         {
-            var img = Place(parent, "Img", left, top, w, h).gameObject.AddComponent<Image>();
+            var rt = Place(parent, "Img", left, top, w, h);
+            // 等比縮放的圖會貼著 pivot：pivot 放中間，直的、橫的圖都在框的正中間（2026-12-11 熊熊歪一邊）
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(left + w / 2f, -top - h / 2f);
+            var img = rt.gameObject.AddComponent<Image>();
             img.sprite = sprite;
             img.preserveAspect = true;
             img.raycastTarget = false;

@@ -700,6 +700,13 @@ namespace BlockPet.UI.Settings
             ToggleRow(notify, "收到空間邀請", "邀", "invite");
             LayoutCard(notify);
 
+            // 動態島（設計文件 5.30 ①）：預設關閉、存在這支手機
+            Section("動態島", out var island);
+            var islandRow = ToggleRow(island, "在動態島顯示寵物", null, BlockPet.Widget.PetIslandSync.PrefsEnabled,
+                                      "最後進的營地的寵物；打開 App 時出現", false, BlockPet.Widget.PetIslandSync.SetEnabled, fullKey: true);
+            IslandIcon(islandRow);
+            LayoutCard(island);
+
             // 隱私與其他
             Section("隱私與其他", out var other);
             Row(other, Green, "相", "相簿權限", null, "", PhotoLibrary.OpenSettings, out _, out _photoValue);
@@ -776,7 +783,7 @@ namespace BlockPet.UI.Settings
             pb.onClick.AddListener(OnChangeAvatar);
 
             float x = 68 + 14;
-            _name = Label(row, x, 6, ContentW - 8f - x, 30, "", 24, Ink, TextAlignmentOptions.Left);
+            _name = Label(row, x, 3, ContentW - 8f - x, 36, "", 24, Ink, TextAlignmentOptions.Left);
             _name.enableWordWrapping = false;
             _name.overflowMode = TextOverflowModes.Ellipsis;
             var chip = Place(row, "Chip", x, 42, 60, 19);
@@ -924,11 +931,22 @@ namespace BlockPet.UI.Settings
             Label(tile, 0, 0, 34, 34, glyph, 15, Color.white, TextAlignmentOptions.Center);
         }
 
-        void ToggleRow(RectTransform card, string title, string glyph, string key)
+        /// <summary>開關列。key 是通知開關的短名（存在 PrefsNotify 底下）；prefsKey 給了就直接用那個 PlayerPrefs 鍵。</summary>
+        RectTransform ToggleRow(RectTransform card, string title, string glyph, string key,
+                                string sub = null, bool defaultOn = true, Action<bool> onChange = null, bool fullKey = false)
         {
+            string prefs = fullKey ? key : PrefsNotify + key;
             var row = Place(card, title, 0, 0, ContentW, 56);
-            Icon(row, Orange, glyph);
-            Label(row, 62, 0, ContentW - 62f - 80f, 56, title, 15, Ink, TextAlignmentOptions.Left).enableWordWrapping = false;
+            if (glyph != null) Icon(row, Orange, glyph);
+            float tw = ContentW - 62f - 80f;
+            var tl = Label(row, 62, sub != null ? 9 : 0, tw, sub != null ? 22 : 56, title, 15, Ink, TextAlignmentOptions.Left);
+            tl.enableWordWrapping = false;
+            if (sub != null)
+            {
+                var st = Label(row, 62, 31, tw, 16, sub, 11, Muted2, TextAlignmentOptions.Left);
+                st.enableWordWrapping = false;
+                st.enableAutoSizing = true; st.fontSizeMin = 9; st.fontSizeMax = 11;
+            }
 
             var sw = Place(row, "Switch", ContentW - 14f - 52f, 12, 52, 32);
             var track = UIShapes.AddRounded(sw.gameObject, Green, 16);
@@ -936,7 +954,7 @@ namespace BlockPet.UI.Settings
             UIShapes.AddShadow(knob, new Color(0, 0, 0, 0.2f), 13, 4, 2);
             UIShapes.AddRounded(Place(knob, "Fill", 0, 0, 26, 26).gameObject, Color.white, 13).raycastTarget = false;
 
-            var t = new NotifyToggle { key = key, track = track, knob = knob, on = PlayerPrefs.GetInt(PrefsNotify + key, 1) == 1 };
+            var t = new NotifyToggle { key = key, track = track, knob = knob, on = PlayerPrefs.GetInt(prefs, defaultOn ? 1 : 0) == 1 };
             knob.anchoredPosition = new Vector2(t.on ? 23f : 3f, -3f);
             track.color = t.on ? Green : Hex(0xD9CFBD);
             _toggles.Add(t);
@@ -946,9 +964,21 @@ namespace BlockPet.UI.Settings
             b.onClick.AddListener(() =>
             {
                 t.on = !t.on;
-                PlayerPrefs.SetInt(PrefsNotify + key, t.on ? 1 : 0);
+                PlayerPrefs.SetInt(prefs, t.on ? 1 : 0);
                 PlayerPrefs.Save();
+                onChange?.Invoke(t.on);
             });
+            return row;
+        }
+
+        /// <summary>動態島圖示：黑底方塊裡一條白色膠囊（19×8、圓角 4）＋深色小點。</summary>
+        void IslandIcon(RectTransform row)
+        {
+            var tile = Place(row, "Icon", 14, 11, 34, 34);
+            UIShapes.AddRounded(tile.gameObject, Hex(0x1C1C1C), 11).raycastTarget = false;
+            var pill = Place(tile, "Pill", 7.5f, 13, 19, 8);
+            UIShapes.AddRounded(pill.gameObject, Color.white, 4).raycastTarget = false;
+            UIShapes.AddRounded(Place(pill, "Dot", 12.5f, 1.5f, 5, 5).gameObject, Hex(0x1C1C1C), 2.5f).raycastTarget = false;
         }
 
         // ─── 下方面板 ──────────────────────────────────────────────────

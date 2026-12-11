@@ -10,7 +10,8 @@ namespace BlockPet.UI.Dex
 {
     /// <summary>
     /// 圖鑑（設計文件 5.23；設計稿「圖鑑」DexHome／DexDetail／DexLocked／DexNew；docs/dex/dex_spec.json）。
-    /// - 主頁：頂部（返回、標題、總進度；2026-11-05 拿掉系列分頁）＋系列卡（品種蛋圖示、進度、說明、一排 3 格：一般型、極致型、彩虹型）。
+    /// - 主頁：頂部（2026-12-11 照設計稿 Dex 改成和商店同一套：距安全區域頂端 12、高 48，‹ 返回、「圖鑑」、「家人營地・一起收集 N / M」、右邊蛋籃；
+    ///   米色底 #F3EBDD、沒有頂部底條；清單從 68 開始）＋系列卡（品種蛋圖示、進度、說明、一排 3 格：一般型、極致型、彩虹型）。
     /// - 點收到的格子：下方滑出詳細（大圖、第幾代、進化日期、養了幾天、調色盤；收過好幾代可左右切換）。
     /// - 點還沒收到的格子：中間跳出小卡（剪影、怎麼養、知道了）。
     /// - 收到新的一格：全畫面「圖鑑新增！」（光芒旋轉、+金幣、系列進度、看圖鑑）。
@@ -21,7 +22,8 @@ namespace BlockPet.UI.Dex
     {
         const float DesignW = 390f;
         const float DesignH = 772f;
-        const float HeaderH = 74f; // 設計文件 5.23 ②：拿掉分頁後頂部 0～74
+        const float HeaderH = 68f; // 2026-12-11：頂部（距頂 12、高 48）＋8，清單從 68 開始（原本 5.23 ② 的 0～74）
+        const float HeaderTop = 12f, HeaderRowH = 48f;
         const float Side = 14f;
         const float CardW = DesignW - Side * 2f;   // 362
         const float CardInnerW = CardW - 24f;      // 左右內距 12
@@ -30,8 +32,8 @@ namespace BlockPet.UI.Dex
         const int Cols = 3; // 一排 3 格（設計文件 5.23 ②，11-05）
         static readonly float CellW = (CardInnerW - CellGap * (Cols - 1)) / Cols;
 
-        static readonly Color Bg = Hex(0xF7F0E2);
-        static readonly Color HeaderFill = Hex(0xFFF8EC);
+        static readonly Color Bg = Hex(0xF3EBDD); // 2026-12-11 和商店同一個米色（原本 #F7F0E2）
+        static readonly Color NoteText = Hex(0x8A7A66);
         static readonly Color HeaderLine = Hex(0xEFE6D4);
         static readonly Color Ink = Hex(0x3A2E22);
         static readonly Color Brown = Hex(0x8A6A4E);
@@ -286,17 +288,8 @@ namespace BlockPet.UI.Dex
             _topImg = _topFill.gameObject.AddComponent<Image>();
             var topImg = _topImg;
             topImg.raycastTarget = false;
-            if (_skin != null && _skin.headerBg != null) { topImg.sprite = _skin.headerBg; topImg.type = Image.Type.Sliced; }
-            else
-            {
-                topImg.color = HeaderFill;
-                var line = new GameObject("Line", typeof(RectTransform)).GetComponent<RectTransform>();
-                line.SetParent(_topFill, false);
-                line.anchorMin = Vector2.zero; line.anchorMax = new Vector2(1f, 0f);
-                line.pivot = new Vector2(0.5f, 0f);
-                line.sizeDelta = new Vector2(0f, 1f);
-                line.gameObject.AddComponent<Image>().color = HeaderLine;
-            }
+            // 2026-12-11：頂部不再有奶油色底條和下緣線，直接是頁面的米色（物件留著，SetHomeVisible 照舊開關）
+            topImg.color = Bg;
 
             _design = DesignRoot("Design");
             BuildHeader();
@@ -319,26 +312,33 @@ namespace BlockPet.UI.Dex
 
         void BuildHeader()
         {
-            // 返回 (12, 14) 44 → 回營地
-            var back = Place(_design, "Back", 12, 14, 44, 44);
-            var backImg = Img(back, _skin?.back, false, Beige, 22);
-            if (_skin == null || _skin.back == null) Label(back, 0, 0, 44, 44, "‹", 22, Ink, TextAlignmentOptions.Center);
+            // 2026-12-11 照設計稿 Dex（和商店同一套）：距安全區域頂端 12、高 48；返回 40 透明底、‹ 22 #3A2E22 → 回營地
+            var back = Place(_design, "Back", 6, HeaderTop + (HeaderRowH - 40f) / 2f, 40, 40);
+            var backImg = back.gameObject.AddComponent<Image>();
+            backImg.color = new Color(1f, 1f, 1f, 0f); // 只當點擊範圍
+            var icon = Place(back, "Icon", 9, 9, 22, 22).gameObject.AddComponent<Image>();
+            var pl = BlockPet.UI.Polaroid.PolaroidSkin.Load();
+            icon.sprite = pl != null ? pl.iconBack : null; // 線條 ‹，和商店、拍立得同一張
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            if (icon.sprite == null) { icon.enabled = false; Label(back, 0, 0, 40, 40, "‹", 22, Ink, TextAlignmentOptions.Center); }
             var bb = back.gameObject.AddComponent<Button>();
             bb.targetGraphic = backImg;
-            backImg.raycastTarget = true; // Img() 預設不接點擊，按鈕的圖要打開
             bb.onClick.AddListener(Close);
 
-            Label(_design, 68, 12, 200, 30, "圖鑑", 24, Ink, TextAlignmentOptions.Left);
-            Label(_design, 68, 42, 220, 18, "家人營地・大家一起收集", 12, Brown, TextAlignmentOptions.Left);
+            // 設計是 Huninn 26；專案沒有 Huninn，先用現在的字型
+            _title = Label(_design, 46, HeaderTop, 80, HeaderRowH, "圖鑑", 26, Ink, TextAlignmentOptions.Left);
+            _title.enableWordWrapping = false;
+            _title.rectTransform.sizeDelta = new Vector2(Mathf.Ceil(TextWidth(_title, "圖鑑")), HeaderRowH);
 
-            // 右上總進度「4 / 28」＋「已收集」
-            _total = Label(_design, DesignW - Side - 140f, 14, 140, 28, "", 22, Ink, TextAlignmentOptions.Right);
-            _total.richText = true;
-            Label(_design, DesignW - Side - 140f, 42, 140, 14, "已收集", 10, Brown, TextAlignmentOptions.Right);
+            // 「家人營地・一起收集 N / M」12 Bold #8A7A66，緊接在標題右邊 10（取代右上大字總進度＋「已收集」）
+            _total = Label(_design, 0, HeaderTop, 160, HeaderRowH, "", 12, NoteText, TextAlignmentOptions.Left);
+            _total.enableWordWrapping = false;
+            _total.overflowMode = TextOverflowModes.Ellipsis;
 
             // 蛋籃（設計 5.24，2026-12-07）：總進度左邊，紅色數字是有幾顆
-            var basket = Place(_design, "Basket", DesignW - Side - 96f - 44f, 14, 44, 44);
-            _basket = basket; // 位置跟著總進度數字的寬度（PlaceBasket）
+            var basket = Place(_design, "Basket", DesignW - 12f - 44f, HeaderTop + (HeaderRowH - 44f) / 2f, 44, 44);
+            _basket = basket; // 2026-12-11 固定在右邊、右邊留 12（設計稿 Dex）
             var bImg = Img(basket, null, false, Beige, 22);
             bImg.raycastTarget = true;
             var egg = Place(basket, "Egg", 12, 9, 20, 24);
@@ -355,14 +355,17 @@ namespace BlockPet.UI.Dex
         }
 
         RectTransform _basketBadge, _basket;
+        TMP_Text _title;
         TMP_Text _basketBadgeText;
 
-        /// <summary>蛋籃緊靠總進度數字左邊（2026-12-08 使用者：原本中間空一大格）；數字多寬就往左讓多少。</summary>
+        /// <summary>總進度那行字緊接在標題右邊 10，寬度到蛋籃左邊 8 為止（2026-12-11；放不下用「…」）。</summary>
         void PlaceBasket()
         {
-            if (_basket == null || _total == null) return;
-            float w = Mathf.Max(Mathf.Ceil(TextWidth(_total, _total.text)), 34f); // 至少「已收集」那麼寬
-            _basket.anchoredPosition = new Vector2(DesignW - Side - w - 10f - 44f, _basket.anchoredPosition.y);
+            if (_basket == null || _total == null || _title == null) return;
+            float x = _title.rectTransform.anchoredPosition.x + _title.rectTransform.sizeDelta.x + 10f;
+            float w = Mathf.Max(0f, _basket.anchoredPosition.x - 8f - x);
+            _total.rectTransform.anchoredPosition = new Vector2(x, -HeaderTop);
+            _total.rectTransform.sizeDelta = new Vector2(w, HeaderRowH);
         }
         bool _basketOpen;
 
@@ -397,11 +400,11 @@ namespace BlockPet.UI.Dex
         void RebuildHome()
         {
             RefreshBasketBadge();
-            _total.text = $"{_book.TotalGot()}<size=14><color=#8A6A4E> / {DexBook.TotalMax}</color></size>";
+            _total.text = $"家人營地・一起收集 {_book.TotalGot()} / {DexBook.TotalMax}";
             PlaceBasket();
 
             Clear(_listContent);
-            float y = 14f;
+            float y = 4f; // 2026-12-11：清單上方留 4（設計稿 Dex）
             if (_loading && _book.TotalEntries() == 0)
             {
                 Label(_listContent, 0, 40, DesignW, 20, "讀取中…", 13, Brown, TextAlignmentOptions.Center);
@@ -971,7 +974,7 @@ namespace BlockPet.UI.Dex
                 float lx = (n % Cols) * colW;
                 var dot = Place(box, "Dot", 12f + lx, ly + 4f, 8, 8);
                 Img(dot, _skin?.dot, false, PaletteColors[i], 4).color = PaletteColors[i];
-                var text = Label(box, 12f + lx + 12f, ly, colW - 14f, 16, $"{PaletteNames[i]} {pal[i]}%", 11, Ink, TextAlignmentOptions.Left);
+                var text = Label(box, 12f + lx + 12f, ly - 0.5f, colW - 14f, 17, $"{PaletteNames[i]} {pal[i]}%", 11, Ink, TextAlignmentOptions.Left);
                 text.enableWordWrapping = false;
                 text.overflowMode = TextOverflowModes.Ellipsis;
             }

@@ -135,8 +135,14 @@ namespace BlockPet.Hand
             public HandPhoto photo;
             public Texture2D texture;
             public Vector2 from;
+            public float startScale = 1f;
+            public bool camera; // 相機拍照餵食：照片已經存好，飛到寵物身上就好
             public float time;
         }
+
+        // 相機餵食的照片：等回到首頁才飛（拍照時首頁藏著）
+        Texture2D _cameraFlight;
+        float _cameraFlightAt;
         readonly List<Flight> _flights = new List<Flight>();
 
         bool _wasCooling;
@@ -196,6 +202,7 @@ namespace BlockPet.Hand
                 if (c.texture != null) Destroy(c.texture);
             foreach (var f in _flights) if (f.texture != null) Destroy(f.texture);
             _flights.Clear();
+            if (_cameraFlight != null) Destroy(_cameraFlight);
             DestroyStickerTextures();
             if (_overlay != null) Destroy(_overlay.gameObject);
         }
@@ -230,6 +237,7 @@ namespace BlockPet.Hand
 
             UpdateBar(cooling);
             AnimateCards();
+            StartPendingCameraFlight();
             AnimateFlights();
             AnimatePopup();
             UpdatePet(cooling);
@@ -606,21 +614,70 @@ namespace BlockPet.Hand
 
         // ─── 出牌：牌飛向寵物、吃掉、存進相簿 ───────────────────────────
 
-        // 設計稿 hFlyUp：牌左上 (149, 610)，0.6 秒 ease-in 上移 250、轉 12°、縮到 0.3、淡出
-        static readonly Vector2 FlightFrom = new Vector2(149f + 46f, -(610f + 62f));
+        // 牌飛到寵物身上被吃掉（2026-12-11 使用者決定，設計文件 5.25 ②，取代 hFlyUp 的「上移 250」）：
+        // 0.6 秒從手牌中間飛到寵物身體中心、轉 12°、縮到 0.55 → 在寵物身上 0.3 秒縮到不見 → 寵物翻一個跟斗（PetSpin）。
+        // 座標都是 _design 本地座標（原點在設計框底部中間、y 向上），和 PetPointInDesign 同一套。
+        // 手牌中間那張的中心：設計稿左上 (149, 610)、92×124
+        static readonly Vector2 FlightFrom = new Vector2(149f + 46f - DesignW / 2f, DesignH - (610f + 62f));
+        const float FlightArriveScale = 0.55f; // 飛到寵物身上時的大小
+        const float ShrinkTime = 0.3f;         // 到了之後在寵物身上縮到不見的時間
 
-        void StartFlight(HandPhoto photo, Texture2D tex)
+        void StartFlight(HandPhoto photo, Texture2D tex) => StartFlight(photo, tex, FlightFrom, 1f, false);
+
+        void StartFlight(HandPhoto photo, Texture2D tex, Vector2 from, float startScale, bool camera)
         {
             var rt = Place(_design, "FeedFlight", 0, 0, 92, 124);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f); // 和 _design 的原點一樣
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = FlightFrom;
+            rt.anchoredPosition = from;
+            rt.localScale = Vector3.one * startScale;
             var group = rt.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
             ShadowLayer(rt, Skin(s => s.cardShadow), 24, CardShadow, 10, 12, 6);
             Fill(Stretch(rt, "Bg"), Skin(s => s.card), true, Cream, 10).raycastTarget = false;
             MaskedPhoto(rt, 5, 5, 82, 82, Skin(s => s.maskR6), 6, tex);
             rt.SetAsLastSibling();
-            _flights.Add(new Flight { rt = rt, group = group, photo = photo, texture = tex, from = FlightFrom });
+            _flights.Add(new Flight { rt = rt, group = group, photo = photo, texture = tex, from = from, startScale = startScale, camera = camera });
+        }
+
+        /// <summary>
+        /// 相機（或新手導覽從相簿選一張）餵食：照片已經存好，回到首頁時從畫面中間縮小飛到寵物身上（2026-12-11 使用者決定）。
+        /// 會複製一份小圖，呼叫的人可以照常處理原圖。
+        /// </summary>
+        public void PlayCameraFeed(Texture2D photo)
+        {
+            if (photo == null) return;
+            if (_cameraFlight != null) Destroy(_cameraFlight);
+            _cameraFlight = SmallCopy(photo, 256);
+            _cameraFlightAt = Time.unscaledTime;
+        }
+
+        void StartPendingCameraFlight()
+        {
+            if (_cameraFlight == null || !_home) return;
+            var tex = _cameraFlight;
+            _cameraFlight = null;
+            if (Time.unscaledTime - _cameraFlightAt > 5f) { Destroy(tex); return; } // 太久沒回首頁就不飛了
+            // 從畫面中間（相機取景框的位置）出發，一開始和取景框差不多大
+            float scale = _design.localScale.x > 0f ? _design.localScale.x : 1f;
+            float h = _overlay.rect.height / scale;
+            StartFlight(null, tex, new Vector2(0f, h / 2f), 3.2f, true);
+        }
+
+        static Texture2D SmallCopy(Texture2D src, int maxSize)
+        {
+            float k = Mathf.Min(1f, (float)maxSize / Mathf.Max(src.width, src.height));
+            int w = Mathf.Max(1, Mathf.RoundToInt(src.width * k)), h = Mathf.Max(1, Mathf.RoundToInt(src.height * k));
+            var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32);
+            Graphics.Blit(src, rt);
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var copy = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            copy.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            copy.Apply();
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(rt);
+            return copy;
         }
 
         void AnimateFlights()
@@ -629,20 +686,40 @@ namespace BlockPet.Hand
             {
                 var f = _flights[i];
                 f.time += Time.unscaledDeltaTime;
-                float t = Mathf.Clamp01(f.time / FlightTime);
-                float u = CubicBezier(0.42f, 0f, 1f, 1f, t); // ease-in
-                f.rt.anchoredPosition = f.from + new Vector2(0f, 250f * u);
+                // 兩段：先飛到寵物身上（稍微縮小），到了再在寵物身上縮到不見（像被吃進去）
+                float t = Mathf.Clamp01(f.time / (FlightTime + ShrinkTime));
+                float fly = Mathf.Clamp01(f.time / FlightTime);
+                float u = CubicBezier(0.42f, 0f, 0.58f, 1f, fly); // ease-in-out
+                float shrink = Mathf.Clamp01((f.time - FlightTime) / ShrinkTime);
+                // 寵物看不到（旅行中、在別塊地）就照舊往上飛 250
+                var target = BlockPet.UI.Home.LandSwitcher.ViewingMainLand ? PetPointInDesign() : null; // 在別塊地時主角不在畫面上
+                Vector2 to = target.HasValue ? (Vector2)target.Value : f.from + new Vector2(0f, 250f);
+                f.rt.anchoredPosition = Vector2.LerpUnclamped(f.from, to, u);
                 f.rt.localRotation = Quaternion.Euler(0f, 0f, -12f * u); // CSS 順時針 12°
-                f.rt.localScale = Vector3.one * Mathf.Lerp(1f, 0.3f, u);
-                f.group.alpha = 1f - u;
+                float arrive = Mathf.Lerp(f.startScale, FlightArriveScale, u);
+                f.rt.localScale = Vector3.one * Mathf.Lerp(arrive, 0f, CubicBezier(0.42f, 0f, 1f, 1f, shrink));
+                f.group.alpha = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.6f, 1f, shrink));
 
                 if (t >= 1f)
                 {
                     _flights.RemoveAt(i);
                     Destroy(f.rt.gameObject);
-                    CompleteFeed(f.photo, f.texture);
+                    PetAtePhoto();
+                    if (f.camera) Destroy(f.texture);
+                    else CompleteFeed(f.photo, f.texture);
                 }
             }
+        }
+
+        /// <summary>照片飛到寵物身上：寵物吃掉、開心翻一個跟斗（還是蛋時不翻）。命中跳、沒命中歪頭的反應等翻完再出現。</summary>
+        void PetAtePhoto()
+        {
+            if (feedController != null && feedController.petAnimator != null)
+                feedController.petAnimator.SetTrigger("Eat");
+            var fb = FirebaseManager.Instance;
+            bool egg = fb != null && fb.IsEgg;
+            if (!egg && AIController.Instance != null && BlockPet.UI.Home.LandSwitcher.ViewingMainLand)
+                BlockPet.Feed.PetSpin.Play(AIController.Instance.gameObject);
         }
 
         /// <summary>寵物身體中心（top：頭頂）在設計座標（_design 本地座標）的位置。</summary>
@@ -675,10 +752,7 @@ namespace BlockPet.Hand
 
         void CompleteFeed(HandPhoto photo, Texture2D thumb)
         {
-            // 寵物吃掉（同相機餵食的 Eat 動畫）
-            if (feedController != null && feedController.petAnimator != null)
-                feedController.petAnimator.SetTrigger("Eat");
-            ReleasePet();
+            ReleasePet(); // 吃掉的動畫在 PetAtePhoto
 
             // 照片辨識：縮圖就夠用，比原圖快
             var vision = BlockPet.Vision.PhotoClassifier.Instance != null ? BlockPet.Vision.PhotoClassifier.Instance.Classify(thumb) : default;

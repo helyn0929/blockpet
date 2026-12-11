@@ -9,7 +9,7 @@ namespace BlockPet.Feed
         public const string EggValue = "egg";
 
         /// <summary>
-        /// 蛋籃的蛋 → 品種（PetBreeds；2026-12-04：小狗蛋、城市蛋＝牧羊犬（2026-12-06 改），星空蛋＝小丑魚；畫面上不說）。
+        /// 蛋籃的蛋 → 品種（PetBreeds；2026-12-04：小狗蛋、城市蛋＝牧羊犬（2026-12-06 改），星空蛋＝小丑魚；2026-12-11 改名狗蛋、魚蛋，新增貓蛋＝貓咪，名字就說是什麼）。
         /// 2026-12-07 從 GraduationRules 搬過來（送寵物出發取消）。
         /// </summary>
         static readonly System.Collections.Generic.Dictionary<string, int> EggBreeds = new System.Collections.Generic.Dictionary<string, int>
@@ -17,6 +17,7 @@ namespace BlockPet.Feed
             ["egg_forest"] = 0,
             ["egg_city"] = 0, // 2026-12-06：茶色牧羊犬改成極致型的樣子，城市蛋也孵牧羊犬
             ["egg_star"] = 2,
+            ["egg_cat"] = PetBreeds.Cat, // 2026-12-11 貓蛋
         };
 
         public static bool IsBasketEgg(string eggType) => eggType != null && EggBreeds.ContainsKey(eggType);

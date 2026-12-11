@@ -75,6 +75,16 @@ namespace BlockPet.UI.Home
             float k = _canvas.scaleFactor > 0f ? 1f / _canvas.scaleFactor : 1f;
             float x0 = Mathf.Min(s0.x, s1.x) * k, x1 = Mathf.Max(s0.x, s1.x) * k;
             float y0 = Mathf.Min(s0.y, s1.y) * k, y1 = Mathf.Max(s0.y, s1.y) * k;
+            // 2026-12-11 帽子不要震動：待機動畫會一直把寵物上下壓扁（pet_idel 高度 1 → 0.86），
+            // 高度改用「寬度 × 圖的比例」算、從圖的支點往上下展開，壓扁時穿搭不跟著跳、也不會每格重畫。
+            if (sr.sprite != null && sr.sprite.bounds.size.x > 0f)
+            {
+                var lb = sr.sprite.bounds;
+                float h = (x1 - x0) * lb.size.y / lb.size.x;
+                float pivotY = cam.WorldToScreenPoint(sr.transform.position).y * k;
+                y0 = pivotY - h * (-lb.min.y / lb.size.y);
+                y1 = y0 + h;
+            }
             var size = new Vector2(x1 - x0, y1 - y0);
             _layer.anchoredPosition = new Vector2(x0, y1);
             _layer.sizeDelta = size;

@@ -409,6 +409,7 @@ namespace BlockPet.Decoration
             bool hasGrid = d.hasGrid;
             var anchor = d.anchor;
 
+            if (BlockPet.Feed.DelistRules.IsDelisted(itemId)) return; // 2026-12-11 下架的家具不畫（資料由 FirebaseManager.SettleDelisted 刪）
             DecorationItem item = database.GetById(itemId);
             if (item == null) { Debug.LogWarning($"[DecorationManager] Unknown itemId: {itemId}"); return; }
 

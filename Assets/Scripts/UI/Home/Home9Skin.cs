@@ -24,6 +24,9 @@ namespace BlockPet.UI.Home
         [Header("底部相簿／相機／聊天")]
         public Sprite buttonRound, buttonCamera, iconAlbum, iconChat, badgeRed;
 
+        [Header("相機畫面底部（設計 5.27 12-11）：圓底、相機鈕共用上面；翻轉、退出、重拍、餵給寵物")]
+        public Sprite iconFlip, iconClose, iconRetake, buttonFeed;
+
         [Header("照片貼紙")]
         public Sprite stickerFrame, stickerPhotoMask, stickerLatestFrame, stickerLatestMask, avatarRing, tagLatest, tagMore;
 

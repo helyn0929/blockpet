@@ -95,8 +95,8 @@ public class CameraController : MonoBehaviour
         if (cameraPreview == null) return;
         if (state == CameraState.Frozen || cameraPreview.texture != webcamTexture || webcamTexture == null)
         {
-            if (state == CameraState.Frozen) cameraPreview.uvRect = new Rect(0f, 0f, 1f, 1f);
-            return;
+            return; // 停格（拍好、切鏡頭中）：方向和裁切維持預覽那樣，畫面才不會跳
+
         }
         var uv = CameraLensRules.PreviewUv(webcamTexture.width, webcamTexture.height, CameraLensRules.Digital(LensSet, _lens, _zoom));
         cameraPreview.uvRect = new Rect(uv.x, uv.y, uv.w, uv.h);
@@ -309,16 +309,7 @@ public class CameraController : MonoBehaviour
         if (_pending != null || !_gate.TryBegin(Time.unscaledTime)) return;
 
         // 停在最後一格：把目前畫面拷一份顯示（方向、裁切照舊）
-        if (webcamTexture != null && webcamTexture.width > 16 && cameraPreview != null)
-        {
-            if (_freeze == null || _freeze.width != webcamTexture.width || _freeze.height != webcamTexture.height)
-            {
-                if (_freeze != null) _freeze.Release();
-                _freeze = new RenderTexture(webcamTexture.width, webcamTexture.height, 0);
-            }
-            Graphics.Blit(webcamTexture, _freeze);
-            cameraPreview.texture = _freeze;
-        }
+        if (webcamTexture != null && webcamTexture.width > 16 && cameraPreview != null) FreezeFrame();
 
         _lens = lens;
         _pending = Open(isFrontCamera, lens);
@@ -370,6 +361,18 @@ public class CameraController : MonoBehaviour
         _gate.Finish();
     }
 
+    /// <summary>把相機目前這一格拷進 _freeze 顯示；預覽的旋轉、翻轉、裁切都不動，所以停格看起來和預覽一模一樣。</summary>
+    void FreezeFrame()
+    {
+        if (_freeze == null || _freeze.width != webcamTexture.width || _freeze.height != webcamTexture.height)
+        {
+            if (_freeze != null) _freeze.Release();
+            _freeze = new RenderTexture(webcamTexture.width, webcamTexture.height, 0, RenderTextureFormat.ARGB32);
+        }
+        Graphics.Blit(webcamTexture, _freeze);
+        if (cameraPreview != null) cameraPreview.texture = _freeze;
+    }
+
     /// <summary>拍下；切鏡頭中（停格）不能拍，回 false。</summary>
     public bool TakePhoto()
     {
@@ -377,7 +380,17 @@ public class CameraController : MonoBehaviour
         // 拍下的照片＝取景框裡看到的正方形（含數字縮放），和預覽一樣旋轉／翻轉（魚眼不套進照片，存原圖）
         int w = webcamTexture.width, h = webcamTexture.height;
         CameraLensRules.SquareCrop(w, h, CameraLensRules.Digital(LensSet, _lens, _zoom), out int x0, out int y0, out int n);
-        var src = webcamTexture.GetPixels32();
+        // 2026-12-11：拍好後畫面不能翻轉。停格顯示拷下來的那一格（和預覽同一套方向、裁切），
+        // 照片也從同一格讀（顯卡上的方向和畫面一致），不直接用 webcamTexture.GetPixels32。
+        FreezeFrame();
+        var prevActive = RenderTexture.active;
+        RenderTexture.active = _freeze;
+        var frame = new Texture2D(w, h, TextureFormat.RGBA32, false);
+        frame.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
+        frame.Apply(false);
+        RenderTexture.active = prevActive;
+        var src = frame.GetPixels32();
+        Destroy(frame);
         var dst = new Color32[n * n];
         int angle = webcamTexture.videoRotationAngle;
         bool mirrored = webcamTexture.videoVerticallyMirrored;
@@ -390,13 +403,8 @@ public class CameraController : MonoBehaviour
         capturedPhoto = new Texture2D(n, n, TextureFormat.RGBA32, false);
         capturedPhoto.SetPixels32(dst);
         capturedPhoto.Apply();
-        if (cameraPreview != null)
-        {
-            cameraPreview.texture = capturedPhoto;
-            ResetPreviewOrientation(); // 照片已經轉正
-        }
-        state = CameraState.Frozen;
-        ApplyZoom();
+        state = CameraState.Frozen; // 畫面繼續顯示 _freeze（不換成 capturedPhoto），方向、裁切照預覽
+
         if (buttonText != null) buttonText.text = "Feed";
         return true;
     }

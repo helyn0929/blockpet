@@ -209,7 +209,7 @@ namespace BlockPet.UI.Room
 
         void BuildWrappingPaperBand(RectTransform paper)
         {
-            _wrapTitle = Label(paper, 18f, 5f, DesignW - 36f, 27f, "", 19f, Ink, TextAlignmentOptions.Center);
+            _wrapTitle = Label(paper, 18f, 4f, DesignW - 36f, 29f, "", 19f, Ink, TextAlignmentOptions.Center);
             _wrapTitle.enableWordWrapping = false;
             _wrapTitle.overflowMode = TextOverflowModes.Ellipsis;
             _wrapTitle.richText = false;

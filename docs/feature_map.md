@@ -78,7 +78,7 @@
 ### 餵食結算（辨識、命中、金幣、愛心）
 - Scene：無（純程式，由餵食流程呼叫）
 - 主要 Prefab：無
-- 主要腳本：`Scripts/Feed/FeedSettlement.cs`（結算流程）、`Scripts/Economy/EconomyRules.cs`（**經濟規則唯一定義處**：愛心乘數表、回復量、金幣計算、未定暫用值；依據 `docs/design/blockpet-economy-spec.md`）、`Scripts/Feed/FeedGate.cs`（昏倒時擋住餵食入口）、`Scripts/Feed/TodayWant.cs`（現在想吃：取目前空間、寵物、伺服器時間）、`Scripts/Economy/WantSchedule.cs`（現在想吃的時段與抽選：每 2 小時、台灣時間偶數整點）、`Scripts/Economy/PetPreferences.cs`（五大類別、寵物偏愛；2026-11-05 從 Feed 搬到 Economy）、`Scripts/Vision/PhotoClassifier.cs`（照片辨識）、`Scripts/Feed/PetHop.cs`
+- 主要腳本：`Scripts/Feed/FeedSettlement.cs`（結算流程）、`Scripts/Economy/EconomyRules.cs`（**經濟規則唯一定義處**：愛心乘數表、回復量、金幣計算、未定暫用值；依據 `docs/design/blockpet-economy-spec.md`）、`Scripts/Feed/FeedGate.cs`（昏倒時擋住餵食入口）、`Scripts/Feed/TodayWant.cs`（現在想吃：取目前空間、寵物、伺服器時間）、`Scripts/Economy/WantSchedule.cs`（現在想吃的時段與抽選：每 2 小時、台灣時間偶數整點）、`Scripts/Economy/PetPreferences.cs`（五大類別、寵物偏愛；2026-11-05 從 Feed 搬到 Economy）、`Scripts/Vision/PhotoClassifier.cs`（照片辨識）、`Scripts/Feed/PetHop.cs`、`Scripts/Feed/PetSpin.cs`（餵食特效 2026-12-11：照片飛到寵物身上被吃掉＝`HandController.AnimateFlights`，相機餵食由 `FeedController.FeedWithPhoto` 叫 `HandController.PlayCameraFeed`，回首頁才飛；吃掉後 `PetSpin` 繞身體中心翻一個跟斗 0.7 秒，翻完才冒反應泡泡）
 
 ### 愛心、死亡與復活
 - Scene：Feed.unity
@@ -106,12 +106,12 @@
 - 主要腳本：`Scripts/CameraController.cs`（WebCamTexture 拍照；2026-12-11 改版（設計文件 5.27 最前面）：倍率照手機實際的鏡頭，點按鈕／放開手指才切實體鏡頭、縮放中用目前鏡頭數字縮放；切鏡頭先停格、新鏡頭有畫面才換上再關舊的，切換中縮放鈕和快門不能按；拍下取景框的正方形，和預覽一樣旋轉／翻轉；魚眼開關暫時拿掉，期間一律當作關、PlayerPrefs 不動）、`Scripts/CameraViewfinder.cs`（取景框 340×340＋框裡底部的縮放鈕，執行時建立，相機預覽 RawImage 搬進框裡；取代已刪的 `CameraLensBar`）、`Scripts/CameraLenses.cs`（WebCamTexture.devices 對到超廣角／廣角／長焦／前鏡頭；iOS 用 `Plugins/iOS/BlockPetCameraLenses.mm` 的 `_BlockPet_CameraLenses`（AVFoundation 鏡頭種類、三鏡頭／雙鏡頭的切換點、機型代號），拿不到才看 WebCamDevice.kind）、`Scripts/HomeRules/CameraLensRules.cs`（純邏輯：按鈕、文字、範圍、倍率對到哪顆鏡頭、長焦倍率 AVFoundation → 機型表 → 2、正方形裁切、旋轉翻轉、切鏡頭的鎖；測試 `CameraLensRulesTests`）、`Scripts/CameraUIManager.cs`（首頁／相機／相簿／聊天模式切換）
 - 照片同步（2026-11-28 資料分工規格 2.2 A）：新照片圖片寫 `PhotoBlobs/{roomId}/{photoId}`（Base64 JPEG），紀錄 `Rooms/{roomId}/SharedPhotos/{photoId}` 只有文字（`CloudPhotoText`）；收到紀錄時手機上沒有才讀一次圖片，舊紀錄還帶 `imageBase64Jpg` 就直接用；照片監聽同一個營地只啟動一次。規則 `Scripts/Data/PhotoSync.cs`（測試 `Tests/EditMode/PhotoSyncTests.cs`），Firebase 實作 `Scripts/FirebaseManager.PhotoBlobs.cs`；舊照片複製選單「BlockPet/資料/複製舊照片到 PhotoBlobs」（`Editor/Data/PhotoBlobCopyMenu.cs`，Play 模式，只複製不刪）。刪除 SharedPhotos 的 `imageBase64Jpg`（2026-12-06 使用者同意）：選單「BlockPet/資料/刪除舊照片欄位（imageBase64Jpg）」（`Editor/Data/LegacyPhotoCleanupMenu.cs`，Play 模式；`FirebaseManager.PhotoCleanup.cs` 先檢查只讀、確認後每批 50 筆刪；PhotoBlobs 有同一張且內容一樣才刪，沒有或不一樣跳過並列在 Console；規則 `Scripts/Data/LegacyPhotoCleanup.cs`，測試 `LegacyPhotoCleanupTests.cs`；只處理自己所屬的營地）。照片屬於哪個營地看紀錄路徑，換營地後舊營地晚到的照片不放進新營地（`PhotoSync.BelongsToCurrentRoom`，2026-11-30）。修好之前跑錯的照片：開發工具 `Scripts/UI/Settings/WrongRoomPhotoTool.cs`（設定頁按住版本號 2 秒，只在 Development Build 和編輯器）：比對這次進營地收到的紀錄（最新 200 筆），列出跑錯的筆數；清除只從目前營地的相簿清單拿掉、先自動備份 `save_{營地}.backup-日期.json`、照片檔不刪（`PhotoSync.FindWrongRoomPhotos`、`SaveManager.RemovePhotosFromCurrentRoom`）；刪除營地時先刪 `PhotoBlobs/{roomId}` 再刪 `Rooms/{roomId}`（`DeleteRoom`）
 - 魚眼（5.27 ③；11-08 改成全片幅魚眼，沒有圓形暗角）：shader `Assets/Resources/Shaders/UIFisheye.shader`＋`Scripts/UI/FisheyeImage.cs`（套在 RawImage 上）；照片存原圖＋`PhotoMeta.fisheye` 標記（同步到營地），辨識用原圖；照片貼紙、最新貼紙、相簿縮圖、拍立得（先裁正方形、套顏色濾鏡，再套魚眼；下載的圖也有）顯示魚眼版
-- 相機模式的按鈕：沿用首頁舊按鈕物件 HomePage / Button(album)、Button(chat)，由 `CameraUIManager` 換圖示和功能：Button(album)＝關閉相機（拍完是重拍），Button(chat)＝翻轉鏡頭。使用中（2026-11-05 確認）；首頁模式下這兩顆不再使用
+- 相機模式的按鈕（2026-12-11 改外觀，設計文件 5.27 12-11）：`Scripts/CameraUIManager.Bar.cs` 執行時建立底部三顆（首頁同一套：50 毛玻璃圓＋72 紅色快門，中心距底 72、依螢幕寬縮放），按了走原本的處理；場景裡的舊按鈕物件 Button(album)、Button(chat)、相機鈕只在首頁模式用（相機模式藏起來），能不能按照舊由它們決定、新按鈕跟著。拍照中：左翻轉、中快門、右退出；拍完：左藏起來、中餵給寵物、右重拍。圖示在 `Resources/UI/Home9Skin`（`iconFlip`、`iconClose`、`iconRetake`、`buttonFeed`，由 `docs/home9/Tools/make_home9.py` 產生）
 
 ### 拍立得分割畫面（設計文件 5.26，2026-11-07，11-08 改版；取代 5.16 分割畫面與 5.14 ⑥ 照片檢視）
 - Scene：無（執行時自動建立，sortingOrder 37）
 - 主要 Prefab：無；素材 `Assets/Art/UI/Polaroid/Sprites/`（匯入設定 `Editor/TopBar/TopBarSpriteImporter.cs`）→ `Resources/UI/PolaroidSkin.asset`（`Scripts/UI/Polaroid/PolaroidSkin.cs`，由 `Editor/Polaroid/PolaroidSkinBuilder.cs` 自動填）；規格 `docs/polaroid/`
-- 主要腳本：`Scripts/UI/Polaroid/PolaroidScreen.cs`（入口 `Open`／`OpenToday`／`OpenLatest`／`OpenPhoto`、上方一排（誰拍的、類別小標籤、分享、下載）、卡片、卡片右下鉛筆、照片左下留言、留言框、卡片上的標題輸入、鍵盤）、`PolaroidScreen.Panel.cs`（下方面板只有裝飾頁：貼紙、畫框、濾鏡小分頁；下載與分享。2026-12-10 使用者決定拿掉寵物頁（營地、愛心、進化條、跳／歪頭），連同左右滑換頁、頁數小點；下面的留言框一律是留言；寫標題是點拍立得照片下面的空白處（或卡片右下的鉛筆），直接在卡片上打字（`_capInput`，鍵盤出來時整個畫面往上推），和設計 5.26 不同）、`PolaroidScreen.Stickers.cs`（卡片上的貼紙：貼、選取、拖、撕、寵物貼紙輕晃）、`PolaroidCard.cs`（卡片與貼紙的樣子，畫面和下載共用）、`PolaroidPhoto.cs`（裁正方形、套濾鏡）、`PolaroidExport.cs`（下載圖 1062 × 1293）、`PhotoComments.cs`（照片留言＝聊天室回覆這張照片，原本在 PhotoSplitView）
+- 主要腳本：`Scripts/UI/Polaroid/PolaroidScreen.cs`（入口 `Open`／`OpenToday`／`OpenLatest`／`OpenPhoto`、上方一排（誰拍的、類別小標籤、分享、下載）、卡片、卡片右下鉛筆、照片左下留言（2026-12-11：疊到照片 2/3 高、最多 6 則，規則 `Scripts/Polaroid/PolaroidRules.cs` 的 `CommentsFit`／`CommentsShown`／`CommentsOverflow`／`CommentY`，測試 `PolaroidRulesTests.cs`；超過時用 `RectMask2D` softness 讓最上面一則上緣淡出 28；新留言 0.35 秒往上推，`BuildComments`／`LayoutCommentPills`）、留言框、卡片上的標題輸入、鍵盤）、`PolaroidScreen.Panel.cs`（下方面板只有裝飾頁：貼紙、畫框、濾鏡小分頁；下載與分享。2026-12-10 使用者決定拿掉寵物頁（營地、愛心、進化條、跳／歪頭），連同左右滑換頁、頁數小點；下面的留言框一律是留言；寫標題是點拍立得照片下面的空白處（或卡片右下的鉛筆），直接在卡片上打字（`_capInput`，鍵盤出來時整個畫面往上推），和設計 5.26 不同）、`PolaroidScreen.Stickers.cs`（卡片上的貼紙：貼、選取、拖、撕、寵物貼紙輕晃）、`PolaroidCard.cs`（卡片與貼紙的樣子，畫面和下載共用）、`PolaroidPhoto.cs`（裁正方形、套濾鏡）、`PolaroidExport.cs`（下載圖 1062 × 1293）、`PhotoComments.cs`（照片留言＝聊天室回覆這張照片，原本在 PhotoSplitView）
 - 規則：`Scripts/Polaroid/PolaroidRules.cs`（獨立組件 `BlockPet.Polaroid`：每人貼紙上限、誰能換畫框／濾鏡／標題、貼上位置、標題字數、畫框清單、3 種濾鏡（萊卡暗角、富士底片、Y2K 日期戳）、再點一次取消、CSS 濾鏡算法）；待決 35 的暫定值都在這裡
 - 資料：`Scripts/FirebaseManager.Polaroid.cs`，`Rooms/{room}/polaroid/{照片鍵}/style`（畫框、濾鏡、標題）與 `/stickers/{id}`
 - 入口：首頁最新照片貼紙（`HandController.Stickers`）、相簿點照片（`AlbumScreenController`；舊相簿格子 `PhotoItemClick` → `AlbumUIManager`）、聊天室右上「營地照片」與點餵食照片（`ChatPhotoGesture`；「到營地看這張 ›」按鈕 2026-11-26 刪除）（`ChatScreenController`）；手機桌面小工具、推播還沒有點照片的入口
@@ -142,7 +142,8 @@
 - 讀多少（2026-11-28 資料分工規格 2.2 B，方案 2）：進入營地讀一次最新 50 則＋只收新訊息的小監聽（timestamp 從進入營地的時間開始）；打開聊天室監聽最新 50 則、「看更早的訊息」再從伺服器讀 50 則；離開聊天室停止聊天室監聽、保留小監聽。規則 `Scripts/Data/ChatFeed.cs`（獨立組件 `BlockPet.Data`，測試 `Tests/EditMode/ChatFeedTests.cs`），Firebase 實作 `Scripts/FirebaseManager.ChatFeed.cs`（Unity 編輯器另一種做法，2026-12-06：desktop 版 Firebase 在同一個聊天位置「先讀一次、再開監聽」會當機，所以編輯器進營地就開一個最新 50 則的監聽一直到離開營地，不做一次性讀取、沒有「看更早的訊息」；手機照原本）；轉盤彈幕只讀最新 5 則（`GetRecentChat`）
 - Scene：Feed.unity（ChatPage）
 - 主要 Prefab：`Assets/Prefabs/MessageRow.prefab` 只在 Chat.unity 裡被引用，Feed.unity 是否還用待確認
-- 主要腳本：`Scripts/UI/Chat/ChatScreenController.cs`、`Scripts/UI/Chat/ChatPhotoGesture.cs`（照片訊息手勢：點一下開拍立得分割畫面、長壓只出 emoji 列、左右滑出去回覆，上下拖交給捲動；2026-11-26）、`Scripts/ChatEntry.cs`、`Scripts/ChatMassage.cs`
+- 2026-12-11（設計 5.13 ③⑧）：長按選單拿掉中間的訊息預覽、emoji 列拿掉白底和陰影（emoji 30＋UGUI `Shadow`，按過的保留 42 圓淡黃底）；右下「回到最新」（`BuildToLatest`／`UpdateToLatest`／`OnToLatest`：往上捲超過一個訊息區高度出現、離底 80 內消失、捲著時別人的新訊息算紅色數字、點了 0.3 秒捲到底；在底部的判斷改成離底 80 以內）；右上相簿鈕加回（`ChatScreenController.AlbumIcon` 照設計稿 SVG 用圓角方塊和線段畫，點了 `PageManager.ShowAlbumFromChat`），相簿右上聊天鈕＋未讀數加回（`AlbumScreenController.OpenChat`）
+- 主要腳本：`Scripts/UI/Chat/ChatScreenController.cs`、`Scripts/UI/Chat/ChatPhotoGesture.cs`（訊息手勢：照片點一下開拍立得分割畫面、長壓只出 emoji 列；文字訊息點一下或長壓出選單（2026-12-11）；兩種都左右滑出去回覆，上下拖交給捲動；2026-11-26）、`Scripts/ChatEntry.cs`、`Scripts/ChatMassage.cs`
 - 舊版：`Scripts/ChatPanelToggle.cs`（已不使用：首頁聊天按鈕已拿掉，`CameraUIManager` 執行時會把它關掉）、`Scripts/UI/Chat/ChatUIController.cs`（場景裡已停用）、`Scripts/ChatUIHandler.cs`（是否還在使用待確認）、`Art/UI/Chat_UI/ChatScreen.uxml`
 
 ### 頭貼
@@ -167,7 +168,9 @@
 - 主要 Prefab：`Assets/Art/Test/ShopItemCard.prefab`
 - 分頁：家具／環境／穿搭／寵物蛋（2026-11-06：裝飾、道具分頁刪除；11-07 新增穿搭）
 - 入口（2026-12-10 設計 5.11 補充）：狀態欄的商店鈕；金幣膠囊不再進商店（改開買金幣）
+- 版面（2026-12-11，設計 5.11 ①）：圖鑑式版面，整頁從安全區域頂端開始（不會頂到動態島；取代 12-08 頂部對齊動態島）：米色底 #F3EBDD、頂部距頂 12 高 48（‹ 返回、「商店」、「金幣是營地共用的」、金幣膠囊）、營地試擺是 (14, 68) 362 × 236 的卡（`Mask` 裁圓角，卡裡沿用原本預覽座標、整塊移 (−14, −50)）、分頁列從 316 開始、沒有白色底部面板；返回鍵圖用 `PolaroidSkin.iconBack`（`MarketScreenController` 的 `BuildHeader`、`BuildPreview`、`Relayout`）
 - 主要腳本：`Scripts/UI/Market/MarketScreenController.cs`、`Scripts/UI/Market/MarketCatalog.cs`（商品與價格；穿搭從設定檔讀）、`Scripts/UI/Market/MarketInventoryStore.cs`（舊版配件／裝備，新版商店沒用到）；舊版相關：`MarketPageController.cs`、`MarketUIController.cs`、`ShopGridController.cs`、`Scripts/UI/Market/WebView/MarketWebViewBridge.cs`、`Art/UI/Market_UI/MarketScreen.uxml`，哪些還在用待確認
+- 下架（2026-12-11 使用者決定）：不是自己上傳美術的家具（拍立得燈串、營火、吊床、野餐墊、大照片畫架、燈籠、明信片信箱、露天投影幕）和環境（湖畔、樹屋、花田）從商店拿掉；留熊熊、骨頭、照片帳篷、15 件海底家具、寵物蛋、多一塊地、聖誕帽。買過的在進營地時刪掉（商店紀錄、營地裡擺的）、照下架前價格 × 數量退回營地帳戶（帳本「下架退款」）：規則 `Scripts/Economy/DelistRules.cs`（測試 `DelistRulesTests.cs`），執行 `Scripts/FirebaseManager.Delist.cs`；倉庫和營地也不顯示下架的（`RoomEditorController`、`DecorationManager`）
 
 ### 寵物穿搭（設計文件 5.11 ⑧，2026-11-07）
 - Scene：無（商店分頁、首頁寵物身上的穿搭都是執行時建立）
@@ -202,11 +205,13 @@
 - Scene：Feed.unity（SettingsPage）
 - 主要 Prefab：無（執行時建立）
 - 主要腳本：`Scripts/UI/Settings/SettingsScreenController.cs`
+- 動態島開關（2026-12-11，設計 5.30 ①）：「通知」下面「動態島」區塊，開關「在動態島顯示寵物」，預設關、存在手機（PlayerPrefs `BlockPet.Island.Enabled`），切換呼叫 `PetIslandSync.SetEnabled`
 - 舊版：`Scripts/UI/Settings/SettingsUIController.cs`（`Art/UI/Settings_UI/SettingsScreen.uxml`）
 
 ### 圖鑑（設計文件 5.23）
 - Scene：無（執行時自動建立，sortingOrder 38）
 - 主要 Prefab：無；素材 `Assets/Resources/UI/DexSkin.asset`（由 `Assets/Editor/Dex/DexSkinBuilder.cs` 從 `Assets/Art/UI/Dex/Sprites/` 自動填）
+- 頂部（2026-12-11，照設計稿 Dex，和商店同一套）：距安全區域頂端 12、高 48，‹ 返回（`PolaroidSkin.iconBack`）、「圖鑑」、「家人營地・一起收集 N / M」、右邊蛋籃；米色底 #F3EBDD、沒有頂部底條，清單從 68 開始（設計文件 5.23 ② 還是舊的 0～74）
 - 主要腳本：`Scripts/UI/Dex/DexScreen.cs`（主頁、詳細、還沒收到、圖鑑新增）、`Scripts/Economy/DexRules.cs`（系列與三種型目錄、格子名字 `FormName`／`FullName`（2026-12-10 起牧羊犬也用型的名字：一般型、極致型、彩虹型，不寫茶色／隕石牧羊犬，保留驚喜）、圖鑑規則、型的判斷 `TypeFor`）
 - 系列（2026-12-10 使用者決定）：牧羊犬（`bowbow`）、小丑魚（`fish`，三格用型的名字，格子和剪影用魚的圖 `DexSeries.breed`）、貓咪（`cat`，同日加回：蛋名小貓蛋、底色 #F6E2F4、鋸齒線暫用 #D58BC6）；兔子、萬聖節先拿掉。孵出來／進化照品種記（`DexRules.SeriesForBreed`）；以前記在牧羊犬系列的魚，讀的時候照那隻寵物的品種歸到小丑魚（`DexRules.ShownSeries`，`FirebaseManager.ParseDex` 帶 `DexBreedMap`，資料不搬；沒記 pet 的舊紀錄留在牧羊犬）；魚進化時從牧羊犬系列那筆移到小丑魚系列（`RecordDex` 找所有系列）、`Scripts/FirebaseManager.cs`（`LoadRoomDex`、`RecordDex`：`Rooms/{room}/dex`）；入口 `Scripts/UI/TopBar/MenuToggle.cs` 的圖鑑按鈕
 - 測試用：Editor 選單 BlockPet/Debug/圖鑑（`Assets/Editor/Dex/DexDebugMenu.cs`）
@@ -238,6 +243,7 @@
 - 送寵物出發已拿掉（`DepartureScreen`、`DepartureFlow`、`GraduationRules`、`FirebaseManager.Departure` 刪除；空間資訊冒險卡、轉盤「準備出發」標籤、出發聊天訊息也拿掉）。舊的 `Rooms/{room}/departure`、`departures` 資料留著、不再讀寫。
 - 資料：`Scripts/FirebaseManager.EggBasket.cs`：`eggBasket/{id}`（egg、by、byName、at；以前在商店買的數量也算，顯示「之前買的」）、`AddEggsToBasket`、`EggName`、`SendSystemMessage`（聊天室系統訊息 `ChatMessage.KindSystem`）；`petState` 欄位 `eggFrom`（"departure"＝任何人能餵、孵出固定品種 `eggBreed`）、`bornAt`、`genStartAt`、`generation`
 - 商店的蛋（小狗蛋 `egg_forest`、星空蛋；2026-12-06 拿掉三花蛋、城市蛋不賣了但舊的照樣孵牧羊犬）買了放進蛋籃，不說會孵出什麼；蛋→品種對照 `EggRules.BreedForEgg`／`IsBasketEgg`（測試在 `PetBreedsTests`）。空間資訊「蛋籃」列顯示顆數。
+- 商店的蛋（2026-12-11）：狗蛋 egg_forest、魚蛋 egg_star、貓蛋 egg_cat（`MarketCatalog`；品種 `EggRules.BreedForEgg`；貓蛋圖 `Resources/Shop/egg_cat.png`，`MarketScreenController.SpriteByName` 找不到場景清單的圖時從 `Resources/Shop/` 讀；原稿 `docs/home9/svg/egg_cat.svg`）
 - 孵蛋籃的蛋（2026-12-07）：商店買完蛋問「要現在孵嗎？」（「現在孵」／「先放進蛋籃」，`MarketScreenController.AfterEggBought`）；圖鑑右上「蛋籃」鈕（紅色數字＝顆數）打開蛋籃，每顆「孵這顆」（`DexScreen.OpenBasket`）。兩邊都走 `Scripts/UI/Home/BasketHatch.cs` → `FirebaseManager.HatchBasketEgg`：蛋放到第 1 塊地當主角（任何成員餵第一張照片、連點 20 下敲開），原本的主角一塊地時去休息、有空地就搬過去、都滿了問「讓 ○○ 去休息／去商店蓋一塊地」；魚最多 10 隻
 
 ### 多隻寵物、多塊地（設計 5.18 ⓪、5.23、5.24，2026-12-07；計畫 `docs/superpowers/plans/2026-12-07-multi-pet-lands.md`）
@@ -279,7 +285,19 @@
 - 主要 Prefab：無
 - 主要腳本：`Scripts/Widget/WidgetSync.cs`；小工具本體 `ios-widget/BlockPetWidget/`；加進 Xcode：`Assets/Editor/iOSWidgetPostBuild.cs`
 - 選營地（2026-12-08）：iOS 17 以上長按小工具「編輯小工具」選要顯示哪個營地（`SelectRoomIntent`／`RoomEntity`，kind 沿用 BlockPetWidget）；iOS 15、16 是另一個基本版（kind BlockPetWidgetBasic），顯示最後進的營地。
+- 2026-12-11 改版（設計 5.22「12-11」）：長方形寵物 134×112、拍立得只有照片；正方形滿版照片、寵物 56×52 在左下、不放字；iOS 17 點長方形的寵物＝`PetTapIntent` 記 App Group `petTap.{營地}` → 時間軸放跳起來那筆、3 秒後換回（`PetHop`），不開 App；其他地方 `widgetURL` → `picpals://camera?room=`
 - 資料：App Group `widget/rooms.json`（`WidgetIndex`：所有營地＋最後進的）、`widget/art/`（真的寵物圖 `pet_{ArtIndex}.png`、蛋、背景 `bg_{scene}.jpg`，換版本才重寫）、`widget/photos/{room}.jpg`；營地清單每 30 分鐘和換營地時更新，寵物型、背景、照片要進過那個營地才有。
+
+### 動態島（即時動態，設計文件 5.30，2026-12-11）
+- Scene：無（執行時自動建立，只在 iOS 16.1 以上實機有作用）
+- Unity：`Scripts/Widget/PetIslandSync.cs`（開關開著時，打開 App、回到前景、餵食後、換營地時更新：最後進的營地的寵物名字、台詞、寵物圖檔名；每次打開 App 輪換台詞）→ `Assets/Plugins/iOS/BlockPetIsland.mm`（發 NSNotification）；台詞規則 `Scripts/HomeRules/IslandLines.cs`（測試 `IslandLinesTests.cs`）
+- iOS：App 這邊 `ios-widget/MainApp/PetIslandApp.swift`（`BlockPetIslandBridge` 開始／更新／結束，一次只有一個）＋ `PetIslandLoader.m`（啟動時裝橋接）；兩邊共用 `ios-widget/BlockPetWidget/PetIslandShared.swift`（`PetIslandAttributes`、iOS 17 摸寵物 `PetIslandTapIntent`）；樣子 `ios-widget/BlockPetWidget/PetIsland.swift`（compact、minimal、展開、鎖定畫面）。`iOSWidgetPostBuild` 把檔案加進兩個 target、弱連結 ActivityKit／AppIntents、Info.plist 加 `NSSupportsLiveActivities`
+- 開關在設定頁（見「設定」）
+
+### 點了打開 App 去哪裡（網址，設計文件 5.30 ⑥，2026-12-11）
+- 網址 `picpals://camera?room=`、`picpals://photo?room=&id=`、`picpals://invite?code=`；scheme 由 `iOSWidgetPostBuild` 加進 Info.plist（加在後面，不動 Google 登入的）
+- 規則 `Scripts/HomeRules/DeepLinkRules.cs`（解析、分流，測試 `DeepLinkRulesTests.cs`）；執行 `Scripts/Widget/DeepLinkRouter.cs`（冷啟動 `Application.absoluteURL`、開著時 `deepLinkActivated`；等登入和開 App 分流做完；相機權限查 `BlockPetCameraLenses.mm` 的 `_BlockPet_CameraAuthStatus`）；邀請碼交給 `RoomRingController.PendingInviteCode` → 轉盤打開輸入邀請碼面板查（`LookupInvite`）
+- 通知文案 `Scripts/HomeRules/NotifyCopy.cs`（測試 `NotifyCopyTests.cs`）；推播還沒做，只有文案和網址
 
 ### 震動、分享等原生功能
 - Scene：無

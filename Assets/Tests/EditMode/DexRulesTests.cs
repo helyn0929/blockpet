@@ -140,7 +140,7 @@ namespace BlockPet.Tests
             for (int i = 3; i <= 9; i++) Assert.AreEqual("bowbow", DexRules.SeriesForBreed(i), $"舊資料 {i}");
             Assert.AreEqual("cat", DexRules.SeriesForBreed(PetBreeds.Cat));
             Assert.AreEqual(PetBreeds.Cat, DexRules.FindSeries(DexRules.CatSeries).breed);
-            Assert.AreEqual("小貓蛋", DexRules.FindSeries(DexRules.CatSeries).eggName);
+            Assert.AreEqual("貓蛋", DexRules.FindSeries(DexRules.CatSeries).eggName);
         }
 
         [Test]
@@ -169,7 +169,7 @@ namespace BlockPet.Tests
         {
             var dog = DexRules.FindSeries(DexRules.DefaultSeries);
             Assert.AreEqual("牧羊犬系列", dog.name);
-            Assert.AreEqual("小狗蛋", dog.eggName);
+            Assert.AreEqual("狗蛋", dog.eggName);
             Assert.AreEqual("一般型", DexRules.FormName(dog, DexRules.Evolved));
             Assert.AreEqual("極致型", DexRules.FormName(dog, DexRules.Extreme));
             Assert.AreEqual("彩虹型", DexRules.FormName(dog, DexRules.Rainbow));

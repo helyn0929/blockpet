@@ -217,9 +217,10 @@ namespace BlockPet.Tests
         [Test]
         public void 蛋籃的蛋固定孵出一個品種_但不說()
         {
-            Assert.AreEqual(0, EggRules.BreedForEgg("egg_forest"), "小狗蛋→牧羊犬");
+            Assert.AreEqual(0, EggRules.BreedForEgg("egg_forest"), "狗蛋→牧羊犬");
             Assert.AreEqual(0, EggRules.BreedForEgg("egg_city"), "城市蛋（商店不賣了，已經買的）→牧羊犬");
-            Assert.AreEqual(2, EggRules.BreedForEgg("egg_star"), "星空蛋→小丑魚");
+            Assert.AreEqual(2, EggRules.BreedForEgg("egg_star"), "魚蛋→小丑魚");
+            Assert.AreEqual(PetBreeds.Cat, EggRules.BreedForEgg("egg_cat"), "貓蛋→貓咪");
             Assert.IsFalse(EggRules.IsBasketEgg("egg_calico"), "三花蛋拿掉了");
             Assert.AreEqual(-1, EggRules.BreedForEgg("unknown"), "不認得的蛋");
             Assert.IsTrue(EggRules.IsBasketEgg("egg_star"));

@@ -240,7 +240,7 @@ namespace BlockPet.Widget
             var pets = PetCollectionManager.Instance;
             r.full = true;
             r.egg = fb.IsEgg;
-            r.pet = fb.IsEgg ? "pet_egg.png" : PetFile(fb.CurrentBreed, fb.CurrentEvolution != null ? fb.CurrentEvolution.type : null);
+            r.pet = CurrentPetFile(fb);
             var dm = DecorationManager.Instance;
             r.bg = fb.IsFirstEgg ? "" : BgFile(dm != null ? dm.MainSceneId : DecorationManager.PetDefaultScene());
             r.hearts = hearts;
@@ -281,6 +281,10 @@ namespace BlockPet.Widget
             catch { _index = new WidgetIndex(); }
             return _index;
         }
+
+        /// <summary>現在這個營地主角在 art/ 裡的圖檔名（動態島 PetIslandSync 也用這張）。</summary>
+        public static string CurrentPetFile(FirebaseManager fb) =>
+            fb.IsEgg ? "pet_egg.png" : PetFile(fb.CurrentBreed, fb.CurrentEvolution != null ? fb.CurrentEvolution.type : null);
 
         static string PetFile(int breed, string evolvedType) => $"pet_{PetBreeds.ArtIndex(breed, evolvedType)}.png";
         static string BgFile(string sceneId) => "bg_" + Safe(string.IsNullOrEmpty(sceneId) ? CampSceneRules.Default : sceneId) + ".jpg";

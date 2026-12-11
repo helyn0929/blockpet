@@ -1206,7 +1206,7 @@ namespace BlockPet.UI.Travel
             var bImg = SkinImage(back, _skin?.backSmall, Paper, 20, false);
             if (_skin == null || _skin.backSmall == null) Label(back, 0, 0, 40, 40, "‹", 20, Ink);
             Button(back, bImg, () => _thereLayer.gameObject.SetActive(false));
-            var t1 = Label(bar, 54, 8, 220, 20, $"{pet} 在{trip.toName}", 14, Ink);
+            var t1 = Label(bar, 54, 7.5f, 220, 21, $"{pet} 在{trip.toName}", 14, Ink);
             t1.alignment = TextAlignmentOptions.Left;
             t1.overflowMode = TextOverflowModes.Ellipsis;
             _thereSub = Label(bar, 54, 28, 220, 16, "", 11, SubText);

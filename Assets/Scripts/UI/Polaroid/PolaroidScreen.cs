@@ -14,7 +14,7 @@ namespace BlockPet.UI.Polaroid
     /// 拍立得分割畫面（設計文件 5.26；docs/polaroid/polaroid_spec.json）：取代 5.16 分割畫面與 5.14 ⑥ 照片檢視。
     /// 入口：首頁最新照片貼紙、相簿點照片、聊天室點照片（都打開這裡，左右滑換張）。
     /// - 上：返回、「小美拍的・3 分鐘前」、右上辨識類別。
-    /// - 中：拍立得卡片（畫框、照片＋濾鏡、照片左下最新 2 則留言、標題、大家的貼紙）。
+    /// - 中：拍立得卡片（畫框、照片＋濾鏡、照片左下的留言（2026-12-11：疊到照片 2/3 高、最多約 6 則）、標題、大家的貼紙）。
     /// - 下：分頁「貼紙／畫框／濾鏡」＋分享、下載；工具區；短滑動條；最底下整條留言框（打字時移到鍵盤上方）。
     /// 貼紙、畫框、濾鏡、標題存在 Rooms/{room}/polaroid（FirebaseManager.Polaroid），營地成員都看得到；規則在 PolaroidRules。
     /// 執行時自己建一個最上層的 Screen Space Overlay（sortingOrder 37），390 × 772 設計框等比縮放、放在安全區裡。
@@ -68,8 +68,11 @@ namespace BlockPet.UI.Polaroid
         // 留言
         bool _commentsDirty;
         int _shownComments = -1;
-        RectTransform _risePill;
-        CanvasGroup _riseGroup;
+        // 照片上的留言：裁切層（上緣淡出）、新留言進場動畫
+        RectMask2D _commentMask;
+        bool _commentFade;
+        readonly List<RectTransform> _commentPills = new List<RectTransform>();
+        CanvasGroup _riseIn, _riseOut;
         float _riseT = 1f;
 
         // 輸入
@@ -246,21 +249,19 @@ namespace BlockPet.UI.Polaroid
                 if (_flashT >= 0.5f) { _flashT = -1f; _flash.enabled = false; }
             }
 
-            // 新留言從下面浮上來（0.35 秒）
-            if (_riseT < 1f && _risePill != null)
+            // 新留言送出（0.35 秒）：新的在最下面淡入，舊的往上推一格，最上面那則從裁切層上緣淡出
+            if (_riseT < 1f && _commentPills.Count > 0)
             {
                 _riseT = Mathf.MoveTowards(_riseT, 1f, dt / 0.35f);
-                float e = 1f - (1f - _riseT) * (1f - _riseT);
-                _riseGroup.alpha = e;
-                _risePill.localPosition = new Vector3(_risePill.localPosition.x, _riseBaseY - 12f * (1f - e), 0f);
+                LayoutCommentPills(1f - (1f - _riseT) * (1f - _riseT));
             }
+            UpdateCommentFade();
 
             if (_commentsDirty) { _commentsDirty = false; BuildComments(); }
             UpdateStickers(dt);
             UpdatePanel(dt);
         }
 
-        float _riseBaseY;
 
         // ─── 換張 ──────────────────────────────────────────────────────
 
@@ -461,53 +462,118 @@ namespace BlockPet.UI.Polaroid
             return t.Year == DateTime.Today.Year ? $"{t.Month}/{t.Day}" : $"{t.Year}/{t.Month}/{t.Day}";
         }
 
-        // ─── 留言（照片左下，最新 2 則）────────────────────────────────
+        // ─── 留言（照片左下；2026-12-11 設計 5.26 ②：疊到照片 2/3 高）──────
 
+        /// <summary>
+        /// 最新的在最下面（離照片底 10），往上疊到照片高度的 2/3（最多 6 則，<see cref="PolaroidRules.CommentsFit"/>），放不下的舊留言不顯示。
+        /// 超過時裁切層的上緣放在最上面那則的上緣、淡出 28（RectMask2D softness），表示上面還有；沒超過時不淡出。
+        /// </summary>
         void BuildComments()
         {
             var m = Current;
             var layer = _card.commentLayer;
             for (int i = layer.childCount - 1; i >= 0; i--) Kill(layer.GetChild(i).gameObject);
-            _risePill = null;
+            _commentPills.Clear();
+            _commentMask = null;
+            _riseIn = _riseOut = null;
+            _riseT = 1f;
             if (m == null) return;
             var list = _captureComments != null ? _captureComments(m) : PhotoComments.Of(m);
             bool grew = _shownComments >= 0 && list.Count > _shownComments;
             _shownComments = list.Count;
 
-            int start = Mathf.Max(0, list.Count - 2);
-            float bottom = 10f; // 離照片下緣
-            for (int i = list.Count - 1; i >= start; i--)
+            int total = list.Count;
+            int shown = PolaroidRules.CommentsShown(total);
+            _commentFade = PolaroidRules.CommentsOverflow(total);
+            if (shown == 0) return;
+
+            // 裁切層：下緣往照片外多放 28（淡出只要出現在上緣），上緣＝最上面一則的上緣（超過時）或照片 2/3 高（沒超過時）
+            const float fade = PolaroidRules.CommentFade;
+            float clipTop = _commentFade ? PolaroidRules.CommentY(shown - 1) + PolaroidRules.CommentPillH : PolaroidRules.CommentAreaTop;
+            var clip = PUI.Place(layer, "CommentClip", 0, 0, PolaroidRules.PhotoSize, clipTop + fade);
+            clip.anchorMin = clip.anchorMax = clip.pivot = new Vector2(0f, 0f);
+            clip.anchoredPosition = new Vector2(0f, -fade);
+            _commentMask = clip.gameObject.AddComponent<RectMask2D>();
+            _lastSoftness = -1;
+
+            // 新留言：多建一則「要離開的」舊留言放在最上面那格的上面，推上去時從上緣淡出
+            bool leaving = grew && total > shown;
+            int count = shown + (leaving ? 1 : 0);
+            for (int j = 0; j < count; j++)
             {
-                var e = list[i];
-                bool mine = !string.IsNullOrEmpty(Me) && e.msg.senderId == Me;
-                string name = mine ? "我" : ChatMessage.GetBestDisplayName(e.msg);
-                if (string.IsNullOrEmpty(name)) name = "?";
-                string text = name + "：" + (e.msg.message ?? "").Replace("\n", " ");
-
-                var pill = PUI.Place(layer, "Comment", 10, 0, 100, 30);
-                pill.anchorMin = pill.anchorMax = pill.pivot = new Vector2(0f, 0f);
-                pill.anchoredPosition = new Vector2(10f, bottom);
-                var bg = PUI.Fill(PUI.Stretch(pill, "Bg"), _skin?.pillComment, true, new Color(27f / 255f, 23f / 255f, 18f / 255f, 0.55f), 15);
-                bg.raycastTarget = false;
-                var av = PUI.Place(pill, "Avatar", 4, 4, 22, 22);
-                UIShapes.AddRounded(av.gameObject, mine ? MeAvatar : ChatScreenController.PersonColor(name, false), 11).raycastTarget = false;
-                PUI.Label(_font, av, 0, 0, 22, 22, ChatScreenController.Initial(name, mine), 10, Color.white, TextAlignmentOptions.Center);
-                AvatarPhoto.Attach(av, e.msg.senderId);
-                var label = PUI.Label(_font, pill, 32, 0, 260, 30, text, 13, Color.white, TextAlignmentOptions.Left);
-                float tw = Mathf.Min(PolaroidRules.PhotoSize - 20f - 32f - 10f, Mathf.Ceil(label.GetPreferredValues(text).x));
-                label.rectTransform.sizeDelta = new Vector2(tw, 30f);
-                pill.sizeDelta = new Vector2(32f + tw + 10f, 30f);
-
-                if (grew && i == list.Count - 1)
-                {
-                    _risePill = pill;
-                    _riseGroup = pill.gameObject.AddComponent<CanvasGroup>();
-                    _riseGroup.alpha = 0f;
-                    _riseBaseY = pill.localPosition.y;
-                    _riseT = 0f;
-                }
-                bottom += 30f + 6f;
+                var e = list[total - 1 - j];
+                var pill = BuildCommentPill(clip, e);
+                _commentPills.Add(pill);
             }
+            if (grew)
+            {
+                _riseIn = _commentPills[0].gameObject.AddComponent<CanvasGroup>();
+                if (leaving) _riseOut = _commentPills[count - 1].gameObject.AddComponent<CanvasGroup>();
+                _riseT = 0f;
+                LayoutCommentPills(0f);
+            }
+            else LayoutCommentPills(1f);
+        }
+
+        /// <summary>一則留言膠囊（樣式照舊：深色半透明、頭像 22＋「名字：內容」13 白、一行截斷；左右各留 10；高 26）。</summary>
+        RectTransform BuildCommentPill(RectTransform parent, ChatEntry e)
+        {
+            const float h = PolaroidRules.CommentPillH;
+            bool mine = !string.IsNullOrEmpty(Me) && e.msg.senderId == Me;
+            string name = mine ? "我" : ChatMessage.GetBestDisplayName(e.msg);
+            if (string.IsNullOrEmpty(name)) name = "?";
+            string text = name + "：" + (e.msg.message ?? "").Replace("\n", " ");
+
+            var pill = PUI.Place(parent, "Comment", 10, 0, 100, h);
+            pill.anchorMin = pill.anchorMax = pill.pivot = new Vector2(0f, 0f);
+            var bg = PUI.Fill(PUI.Stretch(pill, "Bg"), _skin?.pillComment, true, new Color(27f / 255f, 23f / 255f, 18f / 255f, 0.55f), h / 2f);
+            bg.raycastTarget = false;
+            var av = PUI.Place(pill, "Avatar", 4, (h - 22f) / 2f, 22, 22);
+            UIShapes.AddRounded(av.gameObject, mine ? MeAvatar : ChatScreenController.PersonColor(name, false), 11).raycastTarget = false;
+            PUI.Label(_font, av, 0, 0, 22, 22, ChatScreenController.Initial(name, mine), 10, Color.white, TextAlignmentOptions.Center);
+            AvatarPhoto.Attach(av, e.msg.senderId);
+            var label = PUI.Label(_font, pill, 32, 0, 260, h, text, 13, Color.white, TextAlignmentOptions.Left);
+            float tw = Mathf.Min(PolaroidRules.PhotoSize - 20f - 32f - 10f, Mathf.Ceil(label.GetPreferredValues(text).x));
+            label.rectTransform.sizeDelta = new Vector2(tw, h);
+            pill.sizeDelta = new Vector2(32f + tw + 10f, h);
+            return pill;
+        }
+
+        /// <summary>t＝0：送出前的位置（舊的都低一格、新的透明）；t＝1：最後的位置。</summary>
+        void LayoutCommentPills(float t)
+        {
+            const float step = PolaroidRules.CommentPillH + PolaroidRules.CommentGap;
+            for (int j = 0; j < _commentPills.Count; j++)
+            {
+                var pill = _commentPills[j];
+                if (pill == null) continue;
+                // 位置在裁切層裡（裁切層的底在照片底下方 28）
+                float y = PolaroidRules.CommentFade + PolaroidRules.CommentY(j);
+                if (j == 0) y -= 8f * (1f - t);   // 新的在原地稍微浮上來
+                else y -= step * (1f - t);         // 舊的從下一格推上來
+                pill.anchoredPosition = new Vector2(10f, y);
+            }
+            if (_riseIn != null) _riseIn.alpha = t;
+            if (_riseOut != null) _riseOut.alpha = 1f - t;
+        }
+
+        int _lastSoftness = -1;
+
+        /// <summary>淡出寬度 28 是設計單位；RectMask2D 的 softness 用畫布單位，照卡片目前的縮放換算。</summary>
+        void UpdateCommentFade()
+        {
+            if (_commentMask == null) return;
+            int soft = 0;
+            if (_commentFade)
+            {
+                var canvas = _commentMask.GetComponentInParent<Canvas>();
+                float root = canvas != null ? canvas.rootCanvas.transform.lossyScale.y : 1f;
+                float k = root > 0f ? _commentMask.transform.lossyScale.y / root : 1f;
+                soft = Mathf.RoundToInt(PolaroidRules.CommentFade * k);
+            }
+            if (soft == _lastSoftness) return;
+            _lastSoftness = soft;
+            _commentMask.softness = new Vector2Int(0, soft);
         }
 
         // ─── 輸入（留言／標題）──────────────────────────────────────────

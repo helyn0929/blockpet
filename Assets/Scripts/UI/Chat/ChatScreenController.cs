@@ -10,11 +10,14 @@ namespace BlockPet.UI.Chat
 {
     /// <summary>
     /// 營地聊天室（設計稿「聊天室與相簿」Chat.dc.html、ChatMenu、ChatReply）：
-    /// - 頂部：返回、寵物頭像、空間名稱、「N 位成員・一起養 寵物」（右上相簿鈕 2026-12-07 拿掉）。
+    /// - 頂部：返回、寵物頭像、空間名稱、「N 位成員・一起養 寵物」、右邊相簿鈕（2026-12-07 拿掉，12-11 使用者決定加回，設計 5.13 ①）。
     /// - 訊息由舊到新、最新在最下面；自己的黃色靠右，別人的米白靠左（頭像＋名字）；跨日加日期。
     /// - 餵食照片也會出現（「餵了 寵物 一張照片」，FirebaseManager 存照片時自動發）。
-    /// - 訊息下方是 emoji（點一下按／取消）；點訊息：上方 emoji 列、下方「回覆／複製／收回（只有自己的）」。
+    /// - 訊息下方是 emoji（點一下按／取消）；點訊息：上方 emoji 列（2026-12-11 沒有白底，6 個 emoji 直接浮在遮罩上）、下方「回覆／複製」
+    ///   （收回 12-07 拿掉；中間的訊息預覽 12-11 拿掉）。
+    /// - 右下「回到最新」（2026-12-11，設計 5.13 ⑧）：往上捲超過一個訊息區高度才出現；捲著時有新訊息不自動捲到底、按鈕右上紅色數字；點了平滑捲到底。
     /// - 照片訊息（2026-11-26 使用者決定）：點一下進拍立得分割畫面、長壓只出 emoji 列、左右滑出去回覆，沒有點訊息的選單（ChatPhotoGesture）。
+    /// - 文字訊息（2026-12-11）：也可以左右滑出去回覆（ChatPhotoGesture）；點一下或長壓出選單。
     /// - 回覆：輸入框上方顯示在回誰，送出後訊息裡帶引用，點引用跳回原訊息並閃一下。
     /// 資料來自 <see cref="FirebaseManager.ChatEntries"/>（含 key 與 emoji），emoji 圖由 docs/chat/Tools/make_emoji_sprites.py 產生。
     /// 介面在執行時以 390 寬設計座標建立，依螢幕寬度等比縮放；鍵盤出現時輸入列跟著往上。
@@ -103,6 +106,15 @@ namespace BlockPet.UI.Chat
         float _menuT;
         RectTransform _menuDesign;   // 選單的設計座標層（長壓照片時算泡泡位置用）
 
+        // 右下「回到最新」（2026-12-11）
+        const float NearBottom = 80f;     // 離底部 80 以內算在底部（按鈕淡出、新訊息直接捲到底）
+        RectTransform _toLatest, _toLatestBadge;
+        CanvasGroup _toLatestGroup;
+        TMP_Text _toLatestBadgeText;
+        bool _toLatestOn;
+        int _unseen;                      // 往上捲時進來的新訊息數
+        float _scrollAnimT = 1f, _scrollAnimFrom;
+
         RectTransform _toast;
         CanvasGroup _toastGroup;
         TMP_Text _toastText;
@@ -132,6 +144,8 @@ namespace BlockPet.UI.Chat
             SetReply(null);
             _stickToBottom = true;
             _scrollBottomNext = true;
+            _unseen = 0;
+            _scrollAnimT = 1f;
             RefreshHeader();
             MarkRead();
         }
@@ -158,7 +172,14 @@ namespace BlockPet.UI.Chat
             if (_canvas != null) Destroy(_canvas.gameObject);
         }
 
-        void OnEntryAdded(ChatEntry e) { _dirty = true; if (isActiveAndEnabled) MarkRead(); }
+        void OnEntryAdded(ChatEntry e)
+        {
+            _dirty = true;
+            if (!isActiveAndEnabled) return;
+            MarkRead();
+            // 往上捲著時別人傳的新訊息：不自動捲到底，算進「回到最新」的紅色數字
+            if (!_stickToBottom && !_scrollBottomNext && DistFromBottom() > NearBottom && !IsMine(e)) _unseen++;
+        }
         void OnEntryChanged(ChatEntry e) => _dirty = true;
         void OnEntryRemoved(string key) { _dirty = true; if (key == _replyKey) SetReply(null); if (key == _menuKey) CloseMenu(); }
         /// <summary>伺服器上更早的訊息讀回來了：多顯示這幾則，畫面停在原本看的那則。</summary>
@@ -192,7 +213,7 @@ namespace BlockPet.UI.Chat
             if (_dirty)
             {
                 _dirty = false;
-                bool atBottom = _stickToBottom || _scrollBottomNext || _scroll.verticalNormalizedPosition <= 0.02f;
+                bool atBottom = _stickToBottom || _scrollBottomNext || DistFromBottom() <= NearBottom; // 2026-12-11：原本 normalized ≤ 0.02
                 RebuildMessages();
                 if (atBottom) ScrollToBottom();
                 _stickToBottom = false;
@@ -229,7 +250,63 @@ namespace BlockPet.UI.Chat
                 if (_menuKey == null && _menuT <= 0f) _menuLayer.gameObject.SetActive(false);
             }
 
+            UpdateToLatest(dt);
+
             _toastGroup.alpha = Mathf.MoveTowards(_toastGroup.alpha, Time.unscaledTime < _toastUntil ? 1f : 0f, dt / 0.2f);
+        }
+
+        // ─── 回到最新（2026-12-11，設計 5.13 ⑧）────────────────────────
+
+        /// <summary>現在離最底部多遠（設計單位）。</summary>
+        float DistFromBottom()
+        {
+            if (_scroll == null || _viewport == null) return 0f;
+            float over = _content.rect.height - _viewport.rect.height;
+            return over > 0f ? _scroll.verticalNormalizedPosition * over : 0f;
+        }
+
+        void UpdateToLatest(float dt)
+        {
+            // 點了之後平滑捲到底（0.3 秒）
+            if (_scrollAnimT < 1f)
+            {
+                _scrollAnimT = Mathf.MoveTowards(_scrollAnimT, 1f, dt / 0.3f);
+                float e = 1f - (1f - _scrollAnimT) * (1f - _scrollAnimT);
+                _scroll.verticalNormalizedPosition = Mathf.Lerp(_scrollAnimFrom, 0f, e);
+            }
+
+            float dist = DistFromBottom();
+            if (dist <= NearBottom) { _toLatestOn = false; _unseen = 0; }                       // 回到底部 80 以內就淡出
+            else if (dist > _viewport.rect.height || _unseen > 0) _toLatestOn = true;            // 往上捲超過一個訊息區高度（或有新訊息）才出現
+            if (_scrollAnimT < 1f) _toLatestOn = false;
+
+            _toLatestGroup.alpha = Mathf.MoveTowards(_toLatestGroup.alpha, _toLatestOn ? 1f : 0f, dt / 0.2f);
+            bool visible = _toLatestGroup.alpha > 0.001f;
+            _toLatestGroup.blocksRaycasts = _toLatestOn;
+            if (_toLatest.gameObject.activeSelf != visible) _toLatest.gameObject.SetActive(visible);
+
+            bool badge = _unseen > 0;
+            if (_toLatestBadge.gameObject.activeSelf != badge) _toLatestBadge.gameObject.SetActive(badge);
+            if (badge)
+            {
+                string t = _unseen > 99 ? "99+" : _unseen.ToString();
+                if (_toLatestBadgeText.text != t)
+                {
+                    _toLatestBadgeText.text = t;
+                    float w = Mathf.Max(20f, Mathf.Ceil(_toLatestBadgeText.GetPreferredValues(t).x) + 12f);
+                    _toLatestBadge.sizeDelta = new Vector2(w, 20f);
+                    _toLatestBadge.anchoredPosition = new Vector2(44f + 4f - w, 4f); // 右上角往外 4
+                }
+            }
+        }
+
+        void OnToLatest()
+        {
+            _scroll.StopMovement();
+            _scrollAnimFrom = _scroll.verticalNormalizedPosition;
+            _scrollAnimT = 0f;
+            _unseen = 0;
+            _toLatestOn = false;
         }
 
         // ─── 資料 ──────────────────────────────────────────────────────
@@ -618,10 +695,12 @@ namespace BlockPet.UI.Chat
             }
             else
             {
-                var b = bubble.gameObject.AddComponent<Button>();
-                b.targetGraphic = bg;
-                b.transition = Selectable.Transition.None;
-                b.onClick.AddListener(() => OpenMenu(key));
+                // 文字訊息（2026-12-11 使用者要求）：跟照片一樣左右滑出去回覆；點一下或長壓出選單（emoji＋回覆／複製／收回）
+                var g = bubble.gameObject.AddComponent<ChatPhotoGesture>();
+                g.follow = row;
+                g.onTap = () => OpenMenu(key);
+                g.onLongPress = () => OpenMenu(key);
+                g.onSwipe = () => { SetReply(key); _input.ActivateInputField(); };
             }
 
             // 時間：泡泡旁邊、靠下
@@ -757,19 +836,22 @@ namespace BlockPet.UI.Chat
 
             float w = DesignW - 32f;
             float y = 0f;
-            // emoji 列（已按過的有黃底）
+            // emoji 列（2026-12-11：拿掉白色膠囊底和陰影，6 個 emoji 直接浮在暗色遮罩上；emoji 30、陰影 0 2 rgba(0,0,0,0.3)；
+            // 每顆可按範圍 42 圓；自己按過的那顆保留 42 圓淡黃底 #FFF1C9）
             var bar = Place(_menuBox, "Emoji", 0, y, 6 * 44f + 12f, 52);
-            UIShapes.AddShadow(bar, new Color(0, 0, 0, 0.25f), 26, 20, 8);
-            UIShapes.AddRounded(Place(bar, "Fill", 0, 0, 6 * 44f + 12f, 52).gameObject, Card, 26).raycastTarget = false;
             for (int i = 0; i < EmojiKeys.Length; i++)
             {
                 string ek = EmojiKeys[i];
                 bool on = e.reactions.TryGetValue(ek, out var uids) && !string.IsNullOrEmpty(MyId) && uids.Contains(MyId);
                 var btn = Place(bar, ek, 6f + i * 44f, 5, 42, 42);
                 var bbg = UIShapes.AddRounded(btn.gameObject, on ? YellowSoft : new Color(1, 1, 1, 0), 21);
-                var img = Place(btn, "E", 9, 9, 24, 24).gameObject.AddComponent<Image>();
+                var img = Place(btn, "E", 6, 6, 30, 30).gameObject.AddComponent<Image>();
                 img.sprite = Emoji(ek);
+                img.preserveAspect = true;
                 img.raycastTarget = false;
+                var sh = img.gameObject.AddComponent<Shadow>(); // UGUI 的陰影沒有模糊，設計的 blur 4 做不出來
+                sh.effectColor = new Color(0f, 0f, 0f, 0.3f);
+                sh.effectDistance = new Vector2(0f, -2f);
                 var b = btn.gameObject.AddComponent<Button>();
                 b.targetGraphic = bbg;
                 b.transition = Selectable.Transition.None;
@@ -785,22 +867,7 @@ namespace BlockPet.UI.Chat
             }
             y += 8f;
 
-            // 這則訊息的預覽
-            string text = Snippet(e);
-            var preview = Place(_menuBox, "Preview", 0, y, 280, 40);
-            var pt = Label(preview, 13, 9, 254, 20, text, 15, Ink, TextAlignmentOptions.TopLeft);
-            var pref = pt.GetPreferredValues(text, 254f, 0f);
-            float pw = Mathf.Min(254f, Mathf.Ceil(pref.x) + 1f), ph = Mathf.Min(120f, Mathf.Ceil(pref.y));
-            pt.rectTransform.sizeDelta = new Vector2(pw, ph);
-            pt.overflowMode = TextOverflowModes.Ellipsis;
-            preview.sizeDelta = new Vector2(pw + 26f, ph + 18f);
-            var psh = UIShapes.AddShadow(preview, new Color(0, 0, 0, 0.2f), 16, 16, 6);
-            psh.transform.SetAsFirstSibling();
-            var pbg = UIShapes.AddRounded(Place(preview, "Bg", 0, 0, 0, 0).gameObject, mine ? Yellow : Card, 16);
-            StretchIn(pbg.rectTransform);
-            pbg.transform.SetSiblingIndex(1);
-            preview.anchoredPosition = new Vector2(mine ? w - preview.sizeDelta.x : 0f, -y);
-            y += preview.sizeDelta.y + 8f;
+            // 那則訊息的預覽 2026-12-11 拿掉（實機上是一塊空白的白色膠囊）：emoji 列下面直接是選單
 
             // 回覆／複製（「收回」2026-12-07 使用者決定拿掉：聊天室不能收回訊息）
             var items = new List<(string label, Color color, Action act)>
@@ -969,6 +1036,8 @@ namespace BlockPet.UI.Chat
             _viewport.sizeDelta = new Vector2(DesignW, _screenH - vpTop - kbDesign - bottomH);
 
             _toast.anchoredPosition = new Vector2(_toast.anchoredPosition.x, -(_screenH - kbDesign - bottomH - 52f));
+            // 回到最新：距右 12、距輸入區（含回覆列）上緣 14，鍵盤出來時跟著往上
+            _toLatest.anchoredPosition = new Vector2(DesignW - 12f - 44f, -(_screenH - kbDesign - bottomH - 14f - 44f));
             if (kbChanged) _scrollBottomNext = true; // 保持在最新訊息（不用整份重建）
         }
 
@@ -999,6 +1068,7 @@ namespace BlockPet.UI.Chat
             BuildMessagesArea();
             BuildHeader();
             BuildInput();
+            BuildToLatest();
             BuildMenu();
             BuildToast();
             go.SetActive(false); // 元件啟用時（OnEnable）才顯示
@@ -1035,7 +1105,7 @@ namespace BlockPet.UI.Chat
 
             // 第一行營地名稱 16 Black；第二行「N 位成員・一起養 寵物名」11 Bold #8A6A4E（RefreshHeader 填）。
             // 文字框高度要比字的行高高，不然 TMP 的「…」截斷會把整行藏起來（之前名稱是空的就是這個原因）
-            float textW = DesignW - 12f - 116f; // 相簿鈕拿掉，名字可以寫到右邊
+            float textW = DesignW - 12f - 44f - 10f - 116f; // 右邊留相簿鈕 44＋間距 10
             _roomName = Label(row, 116, 9, textW, 25, "", 16, Ink, TextAlignmentOptions.Left);
             _roomName.enableWordWrapping = false;
             _roomName.overflowMode = TextOverflowModes.Ellipsis;
@@ -1043,7 +1113,55 @@ namespace BlockPet.UI.Chat
             _roomSub.enableWordWrapping = false;
             _roomSub.overflowMode = TextOverflowModes.Ellipsis;
 
-            // 右上相簿鈕 2026-12-07 使用者決定拿掉（相簿和聊天室不再互相跳）
+            // 右邊相簿鈕（設計 5.13 ①，2026-12-11 加回）：44 × 44、圓角 14、底 #F2E9D8；相簿圖示 22 → 打開營地相簿（5.14），相簿按返回回到聊天室
+            var album = Place(row, "Album", DesignW - 12f - 44f, 10, 44, 44);
+            var abg = UIShapes.AddRounded(album.gameObject, Beige, 14);
+            AlbumIcon(Place(album, "Icon", 11, 11, 22, 22), Beige);
+            var ab = album.gameObject.AddComponent<Button>();
+            ab.targetGraphic = abg;
+            ab.onClick.AddListener(OpenAlbum);
+        }
+
+        void OpenAlbum()
+        {
+            if (pageManager == null) pageManager = FindObjectOfType<PageManager>(true);
+            pageManager?.ShowAlbumFromChat();
+        }
+
+        /// <summary>
+        /// 相簿圖示 22（設計稿 Chat 的 SVG，24 格：前面一張有山形的照片 rect 3,6 14×14 圓角 2.5、後面露出一個框、山形 3,17→7,13→10,16→12,14→17,19），
+        /// 線條 #3A2E22、粗 2.2。專案沒有這張圖，用圓角方塊和線段畫：照片框＝深色圓角方塊上疊一塊底色圓角方塊。
+        /// </summary>
+        void AlbumIcon(RectTransform box, Color bg)
+        {
+            const float sw = 2.2f;
+            float k = box.sizeDelta.x / 24f;
+            void Seg(Vector2 a, Vector2 b)
+            {
+                a *= k; b *= k;
+                Vector2 d = b - a;
+                var r = Place(box, "Line", 0, 0, d.magnitude + sw * k, sw * k);
+                r.pivot = new Vector2(0.5f, 0.5f);
+                Vector2 mid = (a + b) / 2f;
+                r.anchoredPosition = new Vector2(mid.x, -mid.y);
+                r.localRotation = Quaternion.Euler(0f, 0f, -Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+                UIShapes.AddRounded(r.gameObject, Ink, sw * k / 2f).raycastTarget = false;
+            }
+            void Rect(float x, float y, float w, float h, float rad, Color c) =>
+                UIShapes.AddRounded(Place(box, "Rect", x * k, y * k, w * k, h * k).gameObject, c, rad * k).raycastTarget = false;
+
+            // 後面露出的框：M7 3h11.5 A2.5 2.5 0 0 1 21 5.5 V17（圓角用一小段斜線代替）
+            Seg(new Vector2(7f, 3f), new Vector2(18.5f, 3f));
+            Seg(new Vector2(18.5f, 3f), new Vector2(21f, 5.5f));
+            Seg(new Vector2(21f, 5.5f), new Vector2(21f, 17f));
+            // 前面的照片：外框（線條外緣）＋內部底色
+            Rect(3f - sw / 2f, 6f - sw / 2f, 14f + sw, 14f + sw, 2.5f + sw / 2f, Ink);
+            Rect(3f + sw / 2f, 6f + sw / 2f, 14f - sw, 14f - sw, Mathf.Max(0.5f, 2.5f - sw / 2f), bg);
+            // 山形 m3 17 4-4 3 3 2-2 5 5
+            Seg(new Vector2(3.6f, 16.4f), new Vector2(7f, 13f));
+            Seg(new Vector2(7f, 13f), new Vector2(10f, 16f));
+            Seg(new Vector2(10f, 16f), new Vector2(12f, 14f));
+            Seg(new Vector2(12f, 14f), new Vector2(16.4f, 18.4f));
         }
 
         void BuildMessagesArea()
@@ -1163,6 +1281,53 @@ namespace BlockPet.UI.Chat
             _menuBox = Place(scaled, "Box", 16, 230, DesignW - 32f, 300);
             _menuBox.pivot = new Vector2(0.5f, 1f);
             _menuLayer.gameObject.SetActive(false);
+        }
+
+        /// <summary>右下「回到最新」：44 圓、底 #FFFCF4、邊 1.5 #EFE6D4、陰影 0 4 12 rgba(30,30,20,0.18)；向下箭頭 20（#3A2E22、粗 2.6）。</summary>
+        void BuildToLatest()
+        {
+            _toLatest = Place(_design, "ToLatest", DesignW - 56f, 600, 44, 44);
+            _toLatestGroup = _toLatest.gameObject.AddComponent<CanvasGroup>();
+            _toLatestGroup.alpha = 0f;
+            UIShapes.AddShadow(_toLatest, new Color(30f / 255f, 30f / 255f, 20f / 255f, 0.18f), 22, 12, 4);
+            var edge = UIShapes.AddRounded(Place(_toLatest, "Edge", 0, 0, 44, 44).gameObject, Divider, 22);
+            UIShapes.AddRounded(Place(_toLatest, "Fill", 1.5f, 1.5f, 41, 41).gameObject, Card, 20.5f).raycastTarget = false;
+
+            // 向下箭頭（24 格的 M12 5v14 M5 12l7 7 7-7 縮到 20），線粗 2.6、圓頭
+            var arrow = Place(_toLatest, "Arrow", 12, 12, 20, 20);
+            const float sw = 2.6f, k = 20f / 24f;
+            void Bar(Vector2 a, Vector2 b)
+            {
+                a *= k; b *= k;
+                Vector2 d = b - a;
+                var r = Place(arrow, "Line", 0, 0, d.magnitude + sw, sw);
+                r.pivot = new Vector2(0.5f, 0.5f);
+                Vector2 mid = (a + b) / 2f;
+                r.anchoredPosition = new Vector2(mid.x, -mid.y);
+                r.localRotation = Quaternion.Euler(0f, 0f, -Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+                UIShapes.AddRounded(r.gameObject, Ink, sw / 2f).raycastTarget = false;
+            }
+            Bar(new Vector2(12f, 5f), new Vector2(12f, 19f));
+            Bar(new Vector2(5f, 12f), new Vector2(12f, 19f));
+            Bar(new Vector2(19f, 12f), new Vector2(12f, 19f));
+
+            var b = _toLatest.gameObject.AddComponent<Button>();
+            b.targetGraphic = edge;
+            b.onClick.AddListener(OnToLatest);
+
+            // 紅色數字：高 20、最少寬 20、底 #E86B4F、邊 2 #FFF8EC、白字 10 Black；超過 99 寫「99+」
+            _toLatestBadge = Place(_toLatest, "Badge", 28, -4, 20, 20);
+            var bEdge = UIShapes.AddRounded(Place(_toLatestBadge, "Edge", 0, 0, 0, 0).gameObject, Paper, 10);
+            StretchIn(bEdge.rectTransform);
+            bEdge.raycastTarget = false;
+            var bFill = UIShapes.AddRounded(Place(_toLatestBadge, "Fill", 0, 0, 0, 0).gameObject, Hex(0xE86B4F), 8);
+            StretchIn(bFill.rectTransform, 2, 2, 2, 2);
+            bFill.raycastTarget = false;
+            _toLatestBadgeText = Label(_toLatestBadge, 0, 0, 0, 0, "", 10, Color.white, TextAlignmentOptions.Center);
+            StretchIn(_toLatestBadgeText.rectTransform);
+            _toLatestBadgeText.enableWordWrapping = false;
+            _toLatestBadge.gameObject.SetActive(false);
+            _toLatest.gameObject.SetActive(false);
         }
 
         void BuildToast()

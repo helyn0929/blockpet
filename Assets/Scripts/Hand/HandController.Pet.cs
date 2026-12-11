@@ -220,7 +220,8 @@ namespace BlockPet.Hand
         void UpdatePet(bool cooling)
         {
             // 相機拍照餵食時首頁被藏起來，回到首頁才冒反應（太久就不冒了）
-            if (_pendingLine.HasValue && _home)
+            // 照片還在飛、寵物還在翻跟斗時先等，翻完才冒反應（2026-12-11）
+            if (_pendingLine.HasValue && _home && _flights.Count == 0 && _cameraFlight == null && !BlockPet.Feed.PetSpin.Playing)
             {
                 if (Time.unscaledTime - _pendingAt < 6f) ShowReaction(_pendingLine.Value);
                 _pendingLine = null;

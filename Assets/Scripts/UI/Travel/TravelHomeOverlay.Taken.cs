@@ -143,7 +143,7 @@ namespace BlockPet.UI.Travel
                 var p = fb.FriendProfile(r.from);
                 string country = p != null ? PostcardRules.CountryName(p.country) : "";
                 string camp = CampName(fb, r.from);
-                var nameT = Label(card, 22, y + 6f, W - 44f, 22, (country.Length > 0 ? country + "  " : "") + camp, 15, Ink, TextAlignmentOptions.Left);
+                var nameT = Label(card, 22, y + 5.5f, W - 44f, 23, (country.Length > 0 ? country + "  " : "") + camp, 15, Ink, TextAlignmentOptions.Left);
                 nameT.overflowMode = TextOverflowModes.Ellipsis;
                 string pet = p != null && !string.IsNullOrEmpty(p.pet) ? p.pet + "・" : "";
                 Label(card, 22, y + 30f, W - 44f, 18, pet + Ago(now - r.at), 12, SubText, TextAlignmentOptions.Left);

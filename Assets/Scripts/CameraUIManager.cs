@@ -18,7 +18,7 @@ using System;
 /// </summary>
 public enum UIMode { Home, CameraPreview, PhotoTaken }
 
-public class CameraUIManager : MonoBehaviour
+public partial class CameraUIManager : MonoBehaviour
 {
     [Header("Buttons")]
     [SerializeField] Button cameraButton;
@@ -67,7 +67,7 @@ public class CameraUIManager : MonoBehaviour
 
     /// <summary>Home 狀態且不在冷卻中時為 true（給手牌的「拍照」牌用）。</summary>
     /// <summary>中間的快門鈕（相機模式時）；鏡頭列放在它正上方（5.27）。</summary>
-    public RectTransform ShutterRect => cameraButton != null ? (RectTransform)cameraButton.transform : null;
+    public RectTransform ShutterRect => _barShutter != null ? (RectTransform)_barShutter.transform : cameraButton != null ? (RectTransform)cameraButton.transform : null;
 
     public bool IsCameraReady => mode == UIMode.Home && (cameraButton == null || cameraButton.interactable);
 
@@ -82,10 +82,12 @@ public class CameraUIManager : MonoBehaviour
 
     void LateUpdate()
     {
-        bool visible = !(hideHomeButtons && mode == UIMode.Home);
+        // 相機模式改用新的底部三顆（CameraUIManager.Bar.cs，5.27 12-11）；場景裡原本的三顆只在首頁模式用
+        bool visible = mode == UIMode.Home && !hideHomeButtons;
         SetVisible(cameraButton, visible);
         SetVisible(chatButton, visible);
         SetVisible(albumButton, visible);
+        UpdateCameraBar();
     }
 
     static void SetVisible(Button b, bool visible)
@@ -128,9 +130,12 @@ public class CameraUIManager : MonoBehaviour
         WireButton(cameraButton, OnCameraButtonPressed);
         WireButton(chatButton,   OnChatButtonPressed);
         WireButton(albumButton,  OnAlbumButtonPressed);
+        BuildCameraBar();
 
         ApplyState(UIMode.Home);
     }
+
+    void OnDestroy() => OnDestroyCameraBar();
 
     void Update()
     {

@@ -206,7 +206,7 @@ namespace BlockPet.UI.Travel
             }
 
             float y = 244f;
-            var name = Label(card, 18, y, 274, 28, string.IsNullOrEmpty(p.name) ? "營地" : p.name, 20, Ink);
+            var name = Label(card, 18, y - 1f, 274, 30, string.IsNullOrEmpty(p.name) ? "營地" : p.name, 20, Ink);
             name.overflowMode = TextOverflowModes.Ellipsis;
             y += 30f;
             string pet2 = string.IsNullOrEmpty(p.pet) ? "" : p.pet + "・";

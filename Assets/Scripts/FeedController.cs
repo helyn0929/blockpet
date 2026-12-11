@@ -44,8 +44,10 @@ public class FeedController : MonoBehaviour
         if (vision.Ok) Debug.Log($"[FeedController] 照片辨識：{vision.category}（{vision.confidence:P0}）");
         SaveManager.Instance.SavePhoto(photo, vision.category, vision.confidence, fisheye);
 
-        // 2. 顯示飛行的照片
+        // 2. 顯示飛行的照片：回到首頁時照片從畫面中間縮小飛到寵物身上、寵物吃掉翻跟斗（2026-12-11，HandController）
         if (flyingPhotoObject != null) flyingPhotoObject.SetActive(true);
+        var hand = FindObjectOfType<BlockPet.Hand.HandController>();
+        if (hand != null) hand.PlayCameraFeed(photo);
 
         // 3. 存入資料並更新相簿 UI(short memory)
         //if (AlbumManager.Instance != null) AlbumManager.Instance.AddPhoto(photo);

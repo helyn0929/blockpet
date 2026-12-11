@@ -2811,6 +2811,7 @@ public partial class FirebaseManager : MonoBehaviour
         _coinsListening = true;
         _coinsRef = RoomRoot().Child("economy").Child("coins");
         _coinsRef.ValueChanged += HandleRoomCoinsChanged;
+        SettleDelisted(); // 2026-12-11 下架商品：刪掉買過的、退金幣（FirebaseManager.Delist.cs）
     }
 
     void StopCoinsListening()
